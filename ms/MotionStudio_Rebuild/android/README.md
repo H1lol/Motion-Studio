@@ -1,29 +1,27 @@
 # Motion Studio — Android app (Kotlin + C++)
 
-The Android application is a single Kotlin/Compose module that drives the C++
-engine in `../native/cpp` over JNI. There is no Flutter, no Dart and no widget
-layer between the UI and the renderer.
+The Android application is a single Kotlin module that drives the C++ engine in
+`../native/cpp` over JNI. The Compose UI that used to live here has been
+removed: the user interface is the TypeScript/Tailwind web app at the repository
+root, and this module keeps the device-side plumbing and the engine bridge.
 
 ```
 android/
 ├── settings.gradle.kts          project + :app
 ├── build.gradle.kts             AGP 8.7.2, Kotlin 2.0.21
 └── app/
-    ├── build.gradle.kts         Compose, NDK/CMake wiring, SDK 35 / min 29
+    ├── build.gradle.kts         Compose runtime, NDK/CMake wiring, SDK 35 / min 29
     └── src/
         ├── main/
         │   ├── cpp/
         │   │   ├── CMakeLists.txt      builds native/cpp + the JNI library
         │   │   └── ms_jni_bridge.cpp   JNI over the C ABI
         │   └── kotlin/com/motionstudio/app/
-        │       ├── MainActivity.kt      ComponentActivity + Compose
         │       ├── native/NativeEngine.kt
-        │       ├── editor/EditorEngine.kt
+        │       ├── editor/EditorEngine.kt, TimelineRuler.kt
         │       ├── audio/NativeAudioPlayer.kt   AudioTrack <- engine PCM
         │       ├── data/ProjectStore.kt, SettingsStore.kt
-        │       ├── model/ProjectDoc.kt
-        │       └── ui/ StarterScreen, EditorScreen, TimelinePane,
-        │              PreviewView, SettingsScreen, MoreSheet, theme/
+        │       └── model/ProjectDoc.kt
         └── test/kotlin/...           JVM tests for the native JSON contract
 ```
 
@@ -63,9 +61,10 @@ so the desktop test binaries are not built for Android.
 
 ## Current state
 
-Working: launch → starter panel → new/open project → native frame preview →
-scrub/play timeline → import media (SAF) → split/undo/redo → save + 10-minute
-autosave → master gain → 3D LUT looks → PNG frame export.
+Working: the engine builds and loads over JNI, and the Kotlin side keeps the
+project/settings stores, preview-quality selection, the timeline ruler math and
+the `AudioTrack` player, all covered by JVM unit tests. There is no launcher
+activity in the manifest, because the UI is the web app, not this APK.
 
 Not wired to the device yet: hardware video decode (imports are probed/decoded
 through the engine's CLI paths) and video encoding (the native export path

@@ -64,8 +64,11 @@ set(MS_CORE_SOURCES
   release_check.cpp
 )
 
-# Optional UI sources if present
-foreach(f ui/panel_host.cpp ui/panels/edit_panels.cpp ui/panels/all_panels.cpp ui/edit_workspace.cpp ui/error_ui.cpp engine/engine.cpp)
+# The C++ panel/workspace UI (ui/panel_host.cpp, ui/panels/*, ui/edit_workspace.cpp)
+# and its desktop shells (tools/ms_app.cpp, tools/ms_shell.cpp) were removed:
+# the web app in src/ is the only UI. The engine sources stay, including the
+# headless error-screen model in ui/error_ui.cpp.
+foreach(f ui/error_ui.cpp engine/engine.cpp)
   if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/${f})
     list(APPEND MS_CORE_SOURCES ${f})
   endif()
@@ -121,15 +124,6 @@ add_executable(ms_clip_length_test tools/ms_clip_length_test.cpp)
 target_link_libraries(ms_clip_length_test PRIVATE motionstudio_native)
 target_include_directories(ms_clip_length_test PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/include)
-
-if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/tools/ms_app.cpp)
-  add_executable(ms_app tools/ms_app.cpp)
-  target_link_libraries(ms_app PRIVATE ms_core)
-endif()
-if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/tools/ms_shell.cpp)
-  add_executable(ms_shell tools/ms_shell.cpp)
-  target_link_libraries(ms_shell PRIVATE ms_core)
-endif()
 
 add_executable(ms_17_22_test tools/ms_17_22_test.cpp)
 target_link_libraries(ms_17_22_test PRIVATE ms_core)

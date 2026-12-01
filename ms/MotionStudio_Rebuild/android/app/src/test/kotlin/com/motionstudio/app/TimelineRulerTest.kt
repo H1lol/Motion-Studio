@@ -1,8 +1,8 @@
 package com.motionstudio.app
 
 import androidx.compose.ui.unit.dp
-import com.motionstudio.app.ui.rulerLabel
-import com.motionstudio.app.ui.rulerStep
+import com.motionstudio.app.editor.rulerLabel
+import com.motionstudio.app.editor.rulerStep
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

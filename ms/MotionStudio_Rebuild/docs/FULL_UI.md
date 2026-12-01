@@ -1,6 +1,10 @@
-# Full C++ UI — shipped
+# Full C++ UI — removed
 
-Binary: `ms_app` (Linux command-driven front-end to the full panel set).
+> The C++ panel UI (`ui/panel_host.cpp`, `ui/panels/*`, `ui/edit_workspace.cpp`),
+> its headers and the `ms_app` / `ms_shell` desktop shells were removed. The
+> engine in `native/cpp` and the TypeScript/Tailwind web UI at the repository
+> root are what ship; this document is kept as a design reference for the panel
+> set that was dropped.
 
 ## Panels (14)
 
@@ -27,15 +31,12 @@ Edit · Motion · Nodes · Color · Audio · Render · Dev
 Visibility is enforced by `workspace_mask()` — empty panels are not “shown empty”; they are **hidden**.
 
 ## Build
-```bash
-g++ -std=c++17 -I native/cpp/include \
-  native/cpp/ui/*.cpp native/cpp/ui/panels/*.cpp \
-  native/cpp/effects/cpu_effects.cpp native/cpp/comp/layer_stack.cpp \
-  native/cpp/effects/msp/msp_registry.cpp \
-  native/cpp/render/image_buffer.cpp native/cpp/render/render_backends.cpp \
-  native/cpp/engine/project_session.cpp \
-  native/cpp/tools/ms_app.cpp \
-  -o ms_app
-```
 
-Qt (or other) can later implement widgets that call the same `IPanel` methods — logic is already here.
+The panel sources and the `ms_app` shell no longer exist. Build the engine and
+its test suite instead:
+
+```bash
+cmake -S native/cpp -B native/cpp/build -DCMAKE_BUILD_TYPE=Release -DMS_BUILD_TESTS=ON
+cmake --build native/cpp/build -j"$(nproc)"
+ctest --test-dir native/cpp/build --output-on-failure
+```

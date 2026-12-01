@@ -12,14 +12,15 @@ Open-source NLE + motion graphics foundation.
 | Timeline / graph | MLT (optional) + own session model |
 | Decode | libav (optional) / FFmpeg CLI |
 | Effects | CPU builtins + frei0r catalog |
-| UI | **Kotlin + Jetpack Compose** (`android/`), one `MainActivity` |
+| UI | **TypeScript + Tailwind** (web app at the repository root) |
 | Bridge | JNI over the C ABI in `native/cpp/bridge/ms_bridge.h` |
 | License | **GPL-3.0** (see `LICENSE`) |
 
-> **Architecture change (2026-11-12):** the Flutter/Dart UI was removed. The
-> Android app is now Kotlin + Jetpack Compose calling the C++ engine over JNI —
-> no Dart, no Flutter engine, no widget layer in between. See
-> `android/README.md` for the module layout and build commands.
+> **Architecture change (2026-12-01):** the Kotlin/Compose and C++ panel UIs
+> were removed. The user interface is the TypeScript + Tailwind web app at the
+> repository root; `native/cpp` keeps the engine, and `android/` keeps the JNI
+> bridge and the device-side plumbing. See `android/README.md` for the module
+> layout and build commands.
 
 ---
 
