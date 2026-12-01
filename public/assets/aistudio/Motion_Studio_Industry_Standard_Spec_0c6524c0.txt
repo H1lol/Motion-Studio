@@ -1,0 +1,488 @@
+================================================================================
+MOTION STUDIO - INDUSTRY-STANDARD FEATURE SPECIFICATION
+Compositing (Nuke) + Procedural/FX (Houdini) + Motion Graphics (After Effects)
++ Full 3D/DCC (Blender) + Editing and Finishing
+Prepared: 26 November 2026
+================================================================================
+
+PRIORITY TAGS
+  [P0] Foundation. Without it the app is not usable.
+  [P1] Professional. Needed for real paid production work.
+  [P2] Studio / advanced. Needed to compete in large pipelines.
+
+CONTENTS
+  01 Design principles            14 Shading, texturing, UV
+  02 Core architecture            15 Lighting, cameras, rendering
+  03 UI / UX                      16 Compositing
+  04 Project and asset system     17 Roto, paint, key, track
+  05 Node and layer systems       18 Motion graphics
+  06 Animation                    19 Editing, audio, finishing
+  07 Image, color, media I/O      20 Scripting, plugins, SDK
+  08 3D scene and viewport        21 Pipeline and collaboration
+  09 Modeling                     22 Performance, platforms, mobile
+  10 Sculpting and retopology     23 Reliability, security, QA
+  11 Rigging and character        24 Standards, licensing, docs
+  12 Procedural and simulation    25 Roadmap and acceptance tests
+  13 Hair, fur, crowds, terrain
+
+
+01. DESIGN PRINCIPLES
+--------------------------------------------------------------------------------
+[P0] Non-destructive: every edit can be changed, bypassed or removed later.
+[P0] One evaluation engine shared by nodes, layers, timeline and 3D.
+[P0] Linear-light, color-managed, 32-bit float capable from day one.
+[P0] Deterministic: same input gives the same output on every run and machine
+     (document any GPU/CPU tolerance).
+[P0] Never lose work: autosave, crash recovery, atomic saves.
+[P0] Everything in the UI is also available to scripts and headless mode.
+[P1] Open formats first; no lock-in.
+[P1] Resolution and frame-rate independent.
+
+
+02. CORE ARCHITECTURE
+--------------------------------------------------------------------------------
+Evaluation engine
+ [P0] Dependency graph with dirty propagation and lazy evaluation
+ [P0] Multithreaded task scheduler; UI thread never blocks
+ [P0] Cancelable and progressive evaluation
+ [P0] Tiled / scanline / region-of-interest image processing
+ [P1] Time-dependent evaluation (retime, frame offsets, temporal access)
+ [P1] Cycle detection, feedback/solver loops with explicit caching
+ [P2] Distributed evaluation across machines
+Data model
+ [P0] Typed data: image, deep image, geometry, volume, points, curves,
+      material, light, camera, audio, scalar, vector, matrix, string
+ [P0] Undo/redo as transactions, covering scripts too
+ [P0] Versioned file format with forward migration and backward warnings
+ [P1] Human-diffable text form of project files (for version control)
+ [P1] Copy-on-write geometry and attribute sharing
+Memory and cache
+ [P0] RAM cache + disk cache with size limits and visible cache state
+ [P0] Content-hash cache keys
+ [P1] GPU memory manager with out-of-core fallback
+ [P1] Background pre-render and proxy generation
+GPU layer
+ [P0] CPU reference path for every core operation
+ [P0] Hardware abstraction: Vulkan, Metal, Direct3D 12 as targets
+ [P1] Compute backends for NVIDIA, AMD, Intel, Apple
+ [P1] Multi-GPU selection; recovery from device loss and driver crashes
+
+
+03. UI / UX
+--------------------------------------------------------------------------------
+ [P0] Dockable, splittable panels; saved workspaces: Edit, Motion, Comp,
+      Model, Sculpt, Rig, Animate, FX, Shade, Light, Render
+ [P0] Viewer(s): pan, zoom, A/B wipe, channel view, gain/gamma, pixel probe,
+      safe areas, overlays, full screen, second monitor
+ [P0] Node editor, layer stack, timeline, curve editor, dope sheet,
+      outliner, properties, spreadsheet (geometry data), console
+ [P0] Command search palette; fully remappable hotkeys
+ [P0] Presets for familiar keymaps (Blender, Maya, Nuke, AE styles)
+ [P0] Numeric fields with scrubbing, math expressions and units
+ [P1] High-DPI, multi-monitor, UI scaling, theming
+ [P1] Accessibility: contrast, color-blind-safe wire colors, keyboard use,
+      reduced motion
+ [P1] Localization with Unicode and right-to-left text
+ [P1] Pen pressure/tilt, 3D mouse, control surfaces, MIDI
+ [P0] Clear progress, error messages that name the failing node and why
+ [P0] First-run setup, sample projects, in-app tooltips
+
+
+04. PROJECT AND ASSET SYSTEM
+--------------------------------------------------------------------------------
+ [P0] Relative and variable-based paths; relink missing media
+ [P0] Collect/package project with all dependencies
+ [P0] Autosave, incremental versions, recovery file
+ [P0] Image sequence detection, frame padding, missing-frame policy
+ [P0] Proxies with one-click switching
+ [P1] Asset browser: thumbnails, tags, search, drag and drop
+ [P1] Asset publishing, versions, dependencies, status
+ [P1] Linked references with local overrides
+ [P1] Reusable packaged node tools (HDA / Gizmo equivalent) with versioning
+ [P2] Asset resolver plugin so studios can map IDs to files
+
+
+05. NODE AND LAYER SYSTEMS
+--------------------------------------------------------------------------------
+ [P0] Contexts: Image, Geometry, Material, Animation, Simulation, Scene, Output
+ [P0] Typed sockets, valid-connection feedback, automatic conversions shown
+ [P0] Group, nest, expose parameters, bypass, solo, preview any node
+ [P0] Backdrops, notes, reroutes, auto-layout, minimap, search
+ [P0] Expressions and parameter linking between nodes
+ [P0] Layer stack as a second view of the same graph (AE-style workflow)
+ [P1] Loops, switches, variables, per-element fields
+ [P1] Node profiler (time and memory per node)
+ [P1] Compare two script versions; copy/paste graphs as text
+ [P2] Compile hot subgraphs to native or GPU code
+
+
+06. ANIMATION
+--------------------------------------------------------------------------------
+ [P0] Keyframe any parameter; auto-key
+ [P0] Bezier, linear, stepped interpolation; tangent controls; easing presets
+ [P0] Curve editor, dope sheet, markers, frame ranges, playback ranges
+ [P0] Parenting, constraints (position, rotation, scale, aim, path)
+ [P0] Sub-frame accuracy; correct fractional frame rates (23.976, 29.97)
+ [P1] Animation layers, non-linear animation clips, blending
+ [P1] Onion skinning, motion paths, ghosting, pose library
+ [P1] Drivers and expressions; audio-driven animation
+ [P1] Bake, resample, reduce keys, retime curves
+ [P2] Motion capture import, cleanup, retargeting; facial capture
+
+
+07. IMAGE, COLOR AND MEDIA I/O
+--------------------------------------------------------------------------------
+Color management
+ [P0] OpenColorIO configs; ACES 2.0 and a simple sRGB/Rec.709 default
+ [P0] Correct input, working, display and output transforms
+ [P0] LUTs (.cube and others), exposure and view controls
+ [P1] ASC CDL, ACES metadata file (AMF), per-shot looks
+ [P1] HDR: Rec.2020, P3, PQ, HLG; scopes and HDR metadata
+ [P2] Display calibration and reference monitor output
+Images
+ [P0] EXR (multi-part, multi-layer, half/full float, tiled), PNG, TIFF, JPEG,
+      DPX, HDR, TGA
+ [P1] Deep EXR, PSD with layers, camera RAW, SVG, PDF/AI vector import
+ [P0] Straight vs premultiplied alpha handled explicitly
+ [P1] Metadata preserved through the graph; data window and display window
+ [P1] Pixel aspect ratio, anamorphic, overscan
+Video and audio
+ [P0] Decode/encode through FFmpeg: common MOV/MP4/MKV, WAV
+ [P0] Variable frame rate detection and conforming
+ [P0] Hardware decode/encode where available
+ [P1] ProRes, DNxHR, H.264, H.265, AV1 (check patent and licence terms)
+ [P1] Timecode, reel names, color tags, multichannel audio
+ [P2] Camera raw video SDKs, SDI/HDMI monitoring cards, IMF and DCP delivery
+
+
+08. 3D SCENE AND VIEWPORT
+--------------------------------------------------------------------------------
+ [P0] Scene hierarchy, collections, instancing, visibility, selection sets
+ [P0] Transforms, pivots, units, up-axis conversion, large-coordinate care
+ [P0] Meshes, curves, points, volumes, cameras, lights, empties
+ [P0] Viewport modes: wireframe, solid, material preview, rendered
+ [P0] Gizmos, snapping, numeric input, measure tools
+ [P1] OpenUSD native: layers, references, payloads, variants, overrides
+ [P1] Render-delegate architecture (Hydra) so renderers can be swapped
+ [P1] Millions of instances: culling, LOD, lazy loading, bounding-box mode
+ [P0] Import/export: glTF, OBJ, PLY, STL
+ [P1] USD, Alembic, FBX
+ [P1] OpenVDB; custom attributes survive round trips
+ [P2] Point clouds and Gaussian splats; CAD formats
+
+
+09. MODELING
+--------------------------------------------------------------------------------
+ [P0] Vertex/edge/face editing; extrude, inset, bevel, loop cut, knife,
+      bridge, merge, dissolve, fill, separate, join
+ [P0] Modifiers: mirror, array, subdivision, boolean, solidify, bevel,
+      deform, decimate, remesh, shrinkwrap
+ [P0] OpenSubdiv subdivision with creases
+ [P0] Normals tools, mesh validation and repair
+ [P1] Robust booleans, curve and surface modeling, lattices, retopo snapping
+ [P1] Custom attributes, vertex groups, symmetry, proportional editing
+ [P2] NURBS / hard-surface CAD-style tools
+
+
+10. SCULPTING AND RETOPOLOGY
+--------------------------------------------------------------------------------
+ [P1] Brushes, masks, face sets, symmetry, layers
+ [P1] Multiresolution, dynamic topology, voxel remesh
+ [P1] Stable performance on multi-million polygon meshes
+ [P1] Auto and manual retopology
+ [P1] Bake normal, displacement, AO, curvature maps
+ [P2] Vector displacement, pose brushes, cloth brushes
+
+
+11. RIGGING AND CHARACTER
+--------------------------------------------------------------------------------
+ [P0] Bones, skinning, weight painting, IK/FK
+ [P0] Shape keys / blendshapes, corrective shapes
+ [P1] Spline IK, stretch, space switching, custom control shapes
+ [P1] Dual quaternion skinning, weight transfer, mirroring
+ [P1] Node-based procedural rigging and auto-rig templates
+ [P2] Muscle/tissue deformation, full-body solver, facial rig system,
+      fast cached playback of heavy rigs
+
+
+12. PROCEDURAL AND SIMULATION (HOUDINI-CLASS)
+--------------------------------------------------------------------------------
+Procedural core
+ [P0] Attributes on points, vertices, edges, primitives and whole geometry
+ [P0] Scatter, copy-to-points, instance, noise, group, merge, transfer
+ [P0] For-each loops and geometry spreadsheet
+ [P1] Fast per-element expression language (compiled, parallel, GPU capable)
+ [P1] Volume and signed-distance-field operations
+ [P1] Procedural assets usable by non-programmers
+ [P2] Task graph for wedging and batch generation (PDG-style)
+ [P2] Procedural engine embeddable in other apps and game engines
+Solvers
+ [P0] Common solver framework: substeps, caching, resume, reset, determinism
+ [P0] Particles with forces, collisions, events
+ [P1] Rigid bodies, constraints, fracture
+ [P1] Cloth and soft body
+ [P1] Pyro: smoke, fire, explosions (sparse volumes, upres)
+ [P1] Liquids: FLIP/APIC, meshing, whitewater
+ [P2] Hair/wire dynamics, granular materials (sand, snow via MPM),
+      ocean systems, two-way coupling between solvers
+ [P1] Cache to VDB, Alembic, USD; scrub cached results instantly
+ [P1] Collision visualization and solver debugging views
+
+
+13. HAIR, FUR, CROWDS, TERRAIN
+--------------------------------------------------------------------------------
+ [P1] Curve-based grooming: guides, comb, clump, curl, noise, cut
+ [P1] Interpolated render curves and level of detail
+ [P2] Crowd agents, clips, state machines, avoidance
+ [P2] Heightfields, erosion, masks, vegetation scattering
+
+
+14. SHADING, TEXTURING, UV
+--------------------------------------------------------------------------------
+ [P0] Physically based node material system
+ [P0] Layered surface model (OpenPBR is the open reference to follow)
+ [P0] UV unwrap, seams, pack, distortion display
+ [P0] UDIM tiles
+ [P1] MaterialX import/export; Open Shading Language
+ [P1] Texture painting with layers, masks, projection, PBR channels
+ [P1] Texture baking; tiled, mipmapped texture cache
+ [P2] Ptex, texture streaming, look-development variants and light rigs
+
+
+15. LIGHTING, CAMERAS, RENDERING
+--------------------------------------------------------------------------------
+Cameras and lights
+ [P0] Focal length, sensor, aperture, depth of field, shutter, motion blur
+ [P0] Point, spot, sun, area, mesh, environment lights
+ [P1] IES profiles, light linking, light groups, physical sky
+Renderers
+ [P0] Fast realtime/raster renderer for preview
+ [P0] Unbiased path tracer, CPU and GPU, with matching results
+ [P1] Volumes, subsurface, hair, displacement, caustics handling
+ [P1] Adaptive sampling, denoising, light sampling for many lights
+ [P1] Progressive interactive render with region rendering
+ [P2] Path guiding, spectral options, out-of-core scenes
+Outputs
+ [P0] AOVs / render passes
+ [P1] Cryptomatte, deep output, motion vectors, depth, position, normals
+ [P1] Third-party renderer support through the delegate interface
+Render management
+ [P0] Command-line headless render; frame ranges; resume failed frames
+ [P0] Render queue with logs and notifications
+ [P2] Render farm integration (OpenCue and commercial managers)
+
+
+16. COMPOSITING (NUKE-CLASS)
+--------------------------------------------------------------------------------
+Foundation
+ [P0] Unlimited named channels and layers; shuffle/remap
+ [P0] 32-bit float linear pipeline; values above 1.0 and below 0 preserved
+ [P0] Bounding box and format handling
+ [P0] Merge operations (over, plus, screen, multiply, in, out, atop...)
+ [P0] Transform concatenation to avoid repeated filtering; filter choice
+Nodes
+ [P0] Grade, color correct, exposure, curves, hue, clamp, colorspace
+ [P0] Blur, sharpen, defocus, dilate/erode, edge, median, glow
+ [P0] Transform, crop, reformat, corner pin, warp
+ [P0] Noise, ramps, shapes, text, constant
+ [P1] Lens distortion and undistortion, ST maps
+ [P1] Time offset, retime, optical flow, motion blur from vectors
+ [P1] Grain match, denoise, light wrap, despill
+ [P1] Deep compositing: read, merge, holdout, convert
+ [P1] 3D compositing: cameras, cards, geometry, projection, relight, particles
+ [P1] Custom pixel-kernel node (GPU, BlinkScript-style)
+ [P1] Contact sheet, metadata tools, expression node
+ [P2] Stereo and multi-view, 360/VR, matte painting projection workflows
+
+
+17. ROTO, PAINT, KEYING, TRACKING, CLEAN-UP
+--------------------------------------------------------------------------------
+ [P0] Bezier and B-spline roto, per-point feather, hierarchy, motion blur
+ [P0] Paint: brush, clone, reveal, erase; frame-range strokes; editable
+ [P0] Keyers: chroma, luma, difference; screen-color and edge controls
+ [P0] 2D point tracking, stabilize, match-move
+ [P1] Planar tracking
+ [P1] 3D camera solve, lens solve, point cloud, object tracking, survey data
+ [P1] Clean plate and temporal object removal
+ [P2] Import/export of tracking and roto data to other tools
+
+
+18. MOTION GRAPHICS (AFTER EFFECTS-CLASS)
+--------------------------------------------------------------------------------
+ [P0] Compositions, nested comps, layers, in/out points, trim, split
+ [P0] Blend modes, track mattes, masks, adjustment layers, null objects
+ [P0] 2D and 2.5D layers, cameras, lights
+ [P0] Shape layers: paths, fills, strokes, trim paths, repeaters, merge paths
+ [P0] Text engine: variable fonts, kerning, shaping for complex scripts
+      (including Indic and Arabic), per-character animators, text on path
+ [P0] Effects library and animation presets
+ [P0] Expressions with an editor, autocomplete and error reporting
+ [P1] Motion blur, time remap, frame blending, echo
+ [P1] Puppet/mesh warp, path morphing
+ [P1] Data-driven graphics (CSV/JSON), batch versioning
+ [P1] Templates with exposed controls; responsive timing and layout
+ [P1] Particle and generator effects
+ [P1] Lottie export for supported vector features
+ [P2] Live/broadcast graphics playout
+
+
+19. EDITING, AUDIO AND FINISHING
+--------------------------------------------------------------------------------
+Editing
+ [P0] Multitrack timeline; insert, overwrite, ripple, roll, slip, slide
+ [P0] Source and program monitors, bins, markers, snapping, nesting
+ [P0] Transitions, speed ramps, titles
+ [P1] Multicam, sync by timecode or audio, proxy editing
+ [P1] Captions and subtitles (SRT, WebVTT)
+ [P1] Interchange: OpenTimelineIO, EDL, XML, AAF
+ [P1] Send any clip to compositing and back without rendering out
+Audio
+ [P0] Waveforms, gain, fades, keyframes, sample-accurate sync
+ [P1] Mixer, buses, EQ, compression, noise reduction, loudness metering
+ [P1] Audio plugin hosting (for example VST3)
+Finishing
+ [P1] Primary and secondary grading, color wheels, qualifiers, windows
+ [P1] Waveform, vectorscope, parade, histogram
+ [P0] Export presets and batch export queue
+ [P1] Conform, burn-ins, slates, delivery QC checks
+
+
+20. SCRIPTING, PLUGINS AND SDK
+--------------------------------------------------------------------------------
+ [P0] Python API covering the whole application; script editor and logs
+ [P0] Headless mode and command-line interface
+ [P0] Stable, versioned C/C++ plugin API with documented ABI policy
+ [P1] OpenFX plugin hosting (1.5 adds color management and wider GPU support)
+ [P1] Custom nodes, importers, exporters, panels, tools
+ [P1] Event hooks (on load, save, render, publish)
+ [P1] Plugin manager with permissions, crash isolation, safe mode
+ [P2] Marketplace / extension repository with signing
+
+
+21. PIPELINE AND COLLABORATION
+--------------------------------------------------------------------------------
+ [P1] Project templates, environment configuration, studio defaults
+ [P1] Production tracking integration (Flow/ShotGrid, ftrack, Kitsu)
+ [P1] Version control hooks (Git LFS, Perforce); file locking
+ [P1] Review: playlists, version compare, frame-accurate notes, annotations
+ [P1] Shot and asset naming rules with validation before publish
+ [P1] VES camera report and shoot metadata ingest
+ [P2] Live multi-user editing, roles and permissions, audit history
+ [P2] Offline/air-gapped operation and floating deployment for studios
+
+
+22. PERFORMANCE, PLATFORMS AND MOBILE
+--------------------------------------------------------------------------------
+Platforms
+ [P0] Windows, Linux (primary for studios), macOS
+ [P1] Android / iPadOS / iOS with a touch-first interface
+Targets to define and measure (suggested starting goals)
+ - UI response to input: under 100 ms
+ - Cold start: under 5 s on reference hardware
+ - 1080p simple timeline: realtime playback
+ - 4K cached playback: realtime
+ - Cancel any long task: under 1 s
+ - No memory growth across repeated open/render/close tests
+Mobile specifics
+ [P0] Shared C++ core, thin UI shell; touch, pen, keyboard, mouse
+ [P0] Strict memory budgets, tiling, proxies, thermal and battery handling
+ [P0] Safe resume when the OS suspends or kills the app
+ [P1] Open desktop projects; clearly flag unsupported features
+ [P2] Remote or cloud rendering for heavy scenes
+
+
+23. RELIABILITY, SECURITY AND QA
+--------------------------------------------------------------------------------
+ [P0] Unit, integration, file-compatibility and render regression tests
+ [P0] Image-diff tests with tolerances on CPU and each GPU vendor
+ [P0] Continuous integration builds on all supported platforms
+ [P0] Crash reporting (opt-in) with symbols
+ [P0] Fuzz testing of every file parser
+ [P0] Scripts embedded in project files do NOT run without user trust
+ [P1] Sandboxed plugins or separate processes where practical
+ [P1] Signed installers and updates; dependency vulnerability tracking
+ [P1] Benchmark suite that fails the build on large slowdowns
+ [P1] Long-term support releases
+
+
+24. STANDARDS, LICENSING AND DOCUMENTATION
+--------------------------------------------------------------------------------
+VFX Reference Platform CY2027 (target for major 2027 releases)
+  C++ standard ......... C++20
+  Python ............... 3.13.x
+  Qt / PySide .......... 6.8.x (relevant if you use or interoperate with Qt)
+  ACES ................. 2.0
+  OpenColorIO .......... 2.6.x
+  OpenEXR .............. 3.5.x
+  Imath ................ 3.2.x
+  OpenVDB .............. 14.x
+  OpenSubdiv ........... 3.8.x
+  Alembic .............. 1.8.x
+  Ptex ................. 2.5.x
+  FBX .................. 2020.2 or later 2020 releases
+  Boost ................ 1.91
+  NumPy ................ 2.4.x
+  oneTBB ............... 2023.x
+  Linux ................ gcc 14.2, glibc 2.34
+  macOS ................ deployment target 14.0
+  Windows .............. VS Build Tools 14.44+, SDK 10.0.22621+
+  Some entries are exact versions, others are minimum/maximum limits.
+  Check https://vfxplatform.com before locking a release.
+
+Other open standards to adopt
+  OpenUSD, MaterialX, OpenPBR, OSL, OpenImageIO, OpenFX, OpenTimelineIO,
+  glTF, Cryptomatte
+Useful libraries to evaluate
+  Embree, Open Path Guiding Library, FFmpeg, HarfBuzz, FreeType
+
+Licensing (important for a GPL v3 project; get legal advice where unsure)
+ [P0] Keep a licence inventory of every library, font, LUT and asset
+ [P0] Check GPL v3 compatibility before linking anything
+ - The Autodesk FBX SDK is proprietary; consider an open FBX parser such as
+   ufbx for import
+ - Proprietary camera, video I/O and GPU SDKs may conflict with GPL linking
+ - H.264, H.265 and ProRes involve patent or trademark/certification issues
+ - Do not copy other products' code, icons, names or protected assets
+ [P1] State a clear plugin licensing policy and contributor rules
+
+Documentation
+ [P0] User manual, node reference, install guide, system requirements
+ [P0] API reference with working examples; file format documentation
+ [P1] Tutorials per discipline, sample projects, migration guides
+ [P1] Release notes, deprecation policy, contributor guide
+
+
+25. ROADMAP AND ACCEPTANCE TESTS
+--------------------------------------------------------------------------------
+Build in this order. Do not start all four products at once.
+
+Phase 1 - Core
+  Evaluation engine, file format, undo, cache, color management, media I/O,
+  viewer, node editor, timeline, Python, test system
+Phase 2 - Editing + motion graphics
+  Timeline editing, layers, shapes, text, animation, effects, export
+Phase 3 - Compositing
+  Multichannel nodes, merge, grade, roto, paint, key, 2D/planar tracking
+Phase 4 - 3D basics
+  Scene, viewport, modeling, UV, materials, lights, renderer, USD
+Phase 5 - Procedural and animation
+  Attributes, procedural nodes, rigging, particles, rigid bodies
+Phase 6 - Advanced and studio
+  Pyro, liquids, cloth, hair, deep, farm, collaboration, crowds
+
+"Industry standard" acceptance tests (the app passes only if it can):
+  [ ] Ingest plates, key, roto, track, composite and deliver a shot in ACES
+  [ ] Round-trip EXR, USD and Alembic with another major tool without loss
+      of the data both support
+  [ ] Track a camera, place a rendered CG object, and composite its passes
+  [ ] Build a reusable procedural asset and a cached simulation
+  [ ] Produce an animated title package and export delivery versions
+  [ ] Conform an edit from OpenTimelineIO or EDL with correct timecode
+  [ ] Render the same project headless on another machine with matching output
+  [ ] Survive a forced crash and recover the work
+  [ ] Run a third-party OpenFX plugin and a user's Python tool
+  [ ] Complete a short film made by artists who are not the developers
+
+================================================================================
+END OF SPECIFICATION
+================================================================================

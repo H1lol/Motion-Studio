@@ -1,0 +1,5 @@
+{
+  "name": "MotionStudio",
+  "description": "Motion graphics, compositing, keyframe animation, node graph, and non-linear video editing studio.",
+  "requestFramePermissions": []
+}

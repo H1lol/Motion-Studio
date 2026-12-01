@@ -1,0 +1,684 @@
+import React, { useRef, useState } from 'react';
+import {
+  Copy,
+  Diamond,
+  Eye,
+  EyeOff,
+  Plus,
+  Search,
+  Sparkles,
+  Trash2,
+  Upload,
+} from 'lucide-react';
+import type {
+  AppliedEffect,
+  KeyframeProperty,
+  LayerTransform,
+  MediaAsset,
+  MotionProject,
+  StudioLayer,
+  StudioSettings,
+} from '../engine/types';
+import { EFFECTS_CATALOG, instantiateEffect } from '../engine/effectsCatalog';
+import { evaluateLayerTransform } from '../engine/interpolator';
+
+interface InspectorPanelProps {
+  project: MotionProject;
+  settings: StudioSettings;
+  currentTime: number;
+  selectedLayer: StudioLayer | null;
+  activeTab: 'inspector' | 'effects' | 'media';
+  onTabChange: (tab: 'inspector' | 'effects' | 'media') => void;
+  onUpdateLayer: (id: string, patch: Partial<StudioLayer>) => void;
+  onUpdateTransform: (id: string, prop: keyof LayerTransform, value: number) => void;
+  onToggleKeyframe: (id: string, prop: KeyframeProperty) => void;
+  onDuplicateLayer: (id: string) => void;
+  onDeleteLayer: (id: string) => void;
+  onAddEffect: (layerId: string, effect: AppliedEffect) => void;
+  onUpdateEffectParam: (layerId: string, effectId: string, key: string, value: number) => void;
+  onToggleEffect: (layerId: string, effectId: string) => void;
+  onRemoveEffect: (layerId: string, effectId: string) => void;
+  onImportMedia: (files: FileList) => void;
+  onAddMediaToTimeline: (asset: MediaAsset) => void;
+}
+
+export const InspectorPanel: React.FC<InspectorPanelProps> = ({
+  project,
+  settings,
+  currentTime,
+  selectedLayer,
+  activeTab,
+  onTabChange,
+  onUpdateLayer,
+  onUpdateTransform,
+  onToggleKeyframe,
+  onDuplicateLayer,
+  onDeleteLayer,
+  onAddEffect,
+  onUpdateEffectParam,
+  onToggleEffect,
+  onRemoveEffect,
+  onImportMedia,
+  onAddMediaToTimeline,
+}) => {
+  const [fxQuery, setFxQuery] = useState('');
+  const [fxCategory, setFxCategory] = useState<string>('All');
+  const mediaInputRef = useRef<HTMLInputElement>(null);
+
+  const evaluated = selectedLayer ? evaluateLayerTransform(selectedLayer, currentTime) : null;
+
+  const filteredCatalog = EFFECTS_CATALOG.filter((fx) => {
+    const matchesSearch =
+      !fxQuery.trim() ||
+      fx.name.toLowerCase().includes(fxQuery.toLowerCase()) ||
+      fx.category.toLowerCase().includes(fxQuery.toLowerCase());
+    const matchesCat = fxCategory === 'All' || fx.category === fxCategory;
+    return matchesSearch && matchesCat;
+  });
+
+  const renderKeyframeButton = (prop: KeyframeProperty) => {
+    if (!selectedLayer) return null;
+    const hasKfAtTime = (selectedLayer.keyframes[prop] ?? []).some(
+      (k) => Math.abs(k.time - currentTime) < 0.06,
+    );
+    const hasAnyKf = (selectedLayer.keyframes[prop]?.length ?? 0) > 0;
+    return (
+      <button
+        type="button"
+        onClick={() => onToggleKeyframe(selectedLayer.id, prop)}
+        aria-label={`Toggle keyframe for ${prop}`}
+        className="p-1 rounded hover:bg-white/5 cursor-pointer shrink-0"
+        style={{
+          color: hasKfAtTime
+            ? '#f59e0b'
+            : hasAnyKf
+              ? 'var(--ms-accent)'
+              : 'var(--ms-text-dim)',
+        }}
+      >
+        <Diamond className="w-3.5 h-3.5" />
+      </button>
+    );
+  };
+
+  return (
+    <aside
+      aria-label="Inspector and Effects Dock"
+      className="w-full lg:w-80 xl:w-96 border-t lg:border-t-0 lg:border-l flex flex-col min-h-0 shrink-0"
+      style={{
+        backgroundColor: 'var(--ms-panel)',
+        borderColor: 'var(--ms-border)',
+      }}
+    >
+      {/* Dock Tabs */}
+      <div
+        className="flex items-center border-b px-2 h-10 gap-1 shrink-0"
+        style={{
+          backgroundColor: 'var(--ms-panel-alt)',
+          borderColor: 'var(--ms-border)',
+        }}
+      >
+        {(
+          [
+            ['inspector', 'Inspector'],
+            ['effects', 'Effects'],
+            ['media', 'Media'],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => onTabChange(id)}
+            className="flex-1 py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors whitespace-nowrap"
+            style={{
+              backgroundColor: activeTab === id ? 'var(--ms-surface)' : 'transparent',
+              color: activeTab === id ? 'var(--ms-accent)' : 'var(--ms-text-muted)',
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {/* Tab Body */}
+      <div className="flex-1 min-h-0 overflow-y-auto p-4 flex flex-col gap-5">
+        {activeTab === 'inspector' && (
+          <>
+            {!selectedLayer || !evaluated ? (
+              <div className="py-12 text-center text-xs" style={{ color: 'var(--ms-text-muted)' }}>
+                Select a layer in the Composition or Timeline to edit transform, blending, masks, and properties.
+              </div>
+            ) : (
+              <>
+                {/* Layer Header */}
+                <div className="flex items-center justify-between gap-2 pb-3 border-b" style={{ borderColor: 'var(--ms-border)' }}>
+                  <input
+                    aria-label="Layer name"
+                    value={selectedLayer.name}
+                    onChange={(e) => onUpdateLayer(selectedLayer.id, { name: e.target.value })}
+                    className="min-w-0 flex-1 px-2.5 py-1.5 rounded-md border text-sm font-semibold"
+                    style={{
+                      backgroundColor: 'var(--ms-panel-alt)',
+                      borderColor: 'var(--ms-border)',
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => onDuplicateLayer(selectedLayer.id)}
+                    aria-label="Duplicate layer"
+                    className="p-2 rounded-md border cursor-pointer"
+                    style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onDeleteLayer(selectedLayer.id)}
+                    aria-label="Delete layer"
+                    className="p-2 rounded-md border text-rose-400 cursor-pointer"
+                    style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                {/* Transform Section */}
+                <div className="flex flex-col gap-3">
+                  <div className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--ms-text-muted)' }}>
+                    Transform
+                  </div>
+
+                  {(
+                    [
+                      ['x', 'Position X', -960, 960, 1, 'px'],
+                      ['y', 'Position Y', -540, 540, 1, 'px'],
+                      ['scale', 'Scale', 10, 300, 1, '%'],
+                      ['rotation', 'Rotation', -180, 180, 1, '°'],
+                      ['opacity', 'Opacity', 0, 100, 1, '%'],
+                    ] as const
+                  ).map(([prop, label, min, max, step, unit]) => {
+                    const val = Math.round(evaluated[prop] * 10) / 10;
+                    return (
+                      <div key={prop} className="flex flex-col gap-1">
+                        <div className="flex items-center justify-between text-xs">
+                          <div className="flex items-center gap-1.5">
+                            {renderKeyframeButton(prop)}
+                            <span>{label}</span>
+                          </div>
+                          <span className="font-mono tabular-nums" style={{ color: 'var(--ms-accent)' }}>
+                            {val}{unit}
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          aria-label={label}
+                          min={min}
+                          max={max}
+                          step={step}
+                          value={val}
+                          onChange={(e) => onUpdateTransform(selectedLayer.id, prop, Number(e.target.value))}
+                          className="w-full accent-violet-500 cursor-pointer"
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Text / Shape / Audio Content Properties */}
+                {selectedLayer.type === 'text' && (
+                  <div className="flex flex-col gap-3 pt-3 border-t" style={{ borderColor: 'var(--ms-border)' }}>
+                    <div className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--ms-text-muted)' }}>
+                      Typography
+                    </div>
+                    <input
+                      aria-label="Text content"
+                      value={selectedLayer.text ?? ''}
+                      onChange={(e) => onUpdateLayer(selectedLayer.id, { text: e.target.value })}
+                      className="w-full px-2.5 py-1.5 rounded border text-sm"
+                      style={{ backgroundColor: 'var(--ms-panel-alt)', borderColor: 'var(--ms-border)' }}
+                    />
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="text-[11px] block mb-1" style={{ color: 'var(--ms-text-muted)' }}>
+                          Font Size
+                        </label>
+                        <input
+                          type="number"
+                          aria-label="Font size"
+                          min={12}
+                          max={240}
+                          value={selectedLayer.fontSize ?? 64}
+                          onChange={(e) => onUpdateLayer(selectedLayer.id, { fontSize: Number(e.target.value) })}
+                          className="w-full px-2 py-1 rounded border text-xs font-mono"
+                          style={{ backgroundColor: 'var(--ms-panel-alt)', borderColor: 'var(--ms-border)' }}
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[11px] block mb-1" style={{ color: 'var(--ms-text-muted)' }}>
+                          Fill Color
+                        </label>
+                        <input
+                          type="color"
+                          aria-label="Text fill color"
+                          value={selectedLayer.fillColor ?? '#ffffff'}
+                          onChange={(e) => onUpdateLayer(selectedLayer.id, { fillColor: e.target.value })}
+                          className="w-full h-7 rounded border cursor-pointer bg-transparent"
+                          style={{ borderColor: 'var(--ms-border)' }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {(selectedLayer.type === 'shape' || selectedLayer.type === '3d') && (
+                  <div className="flex flex-col gap-3 pt-3 border-t" style={{ borderColor: 'var(--ms-border)' }}>
+                    <div className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--ms-text-muted)' }}>
+                      Geometry & Appearance
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="text-[11px] block mb-1" style={{ color: 'var(--ms-text-muted)' }}>
+                          Shape
+                        </label>
+                        <select
+                          aria-label="Shape kind"
+                          value={selectedLayer.shapeKind ?? 'rounded'}
+                          onChange={(e) =>
+                            onUpdateLayer(selectedLayer.id, {
+                              shapeKind: e.target.value as StudioLayer['shapeKind'],
+                            })
+                          }
+                          className="w-full px-2 py-1 rounded border text-xs"
+                          style={{ backgroundColor: 'var(--ms-panel-alt)', borderColor: 'var(--ms-border)' }}
+                        >
+                          <option value="rounded">Rounded Rect</option>
+                          <option value="rect">Rectangle</option>
+                          <option value="circle">Ellipse</option>
+                          <option value="ring">Ring</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="text-[11px] block mb-1" style={{ color: 'var(--ms-text-muted)' }}>
+                          Fill Color
+                        </label>
+                        <input
+                          type="color"
+                          aria-label="Shape fill color"
+                          value={
+                            selectedLayer.fillColor && selectedLayer.fillColor !== 'transparent'
+                              ? selectedLayer.fillColor
+                              : '#6d28d9'
+                          }
+                          onChange={(e) => onUpdateLayer(selectedLayer.id, { fillColor: e.target.value })}
+                          className="w-full h-7 rounded border cursor-pointer bg-transparent"
+                          style={{ borderColor: 'var(--ms-border)' }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Blending & Timing */}
+                <div className="flex flex-col gap-2.5 pt-3 border-t" style={{ borderColor: 'var(--ms-border)' }}>
+                  <div className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--ms-text-muted)' }}>
+                    Blending & Timing
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-[11px] block mb-1" style={{ color: 'var(--ms-text-muted)' }}>
+                        Blend Mode
+                      </label>
+                      <select
+                        aria-label="Blend mode"
+                        value={selectedLayer.blendMode}
+                        onChange={(e) =>
+                          onUpdateLayer(selectedLayer.id, {
+                            blendMode: e.target.value as StudioLayer['blendMode'],
+                          })
+                        }
+                        className="w-full px-2 py-1 rounded border text-xs"
+                        style={{ backgroundColor: 'var(--ms-panel-alt)', borderColor: 'var(--ms-border)' }}
+                      >
+                        <option value="normal">Normal</option>
+                        <option value="screen">Screen</option>
+                        <option value="multiply">Multiply</option>
+                        <option value="overlay">Overlay</option>
+                        <option value="add">Add</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="text-[11px] block mb-1" style={{ color: 'var(--ms-text-muted)' }}>
+                        Duration (s)
+                      </label>
+                      <input
+                        type="number"
+                        aria-label="Layer duration"
+                        min={0.2}
+                        max={project.duration}
+                        step={0.1}
+                        value={selectedLayer.duration}
+                        onChange={(e) =>
+                          onUpdateLayer(selectedLayer.id, {
+                            duration: Math.max(0.2, Number(e.target.value)),
+                          })
+                        }
+                        className="w-full px-2 py-1 rounded border text-xs font-mono"
+                        style={{ backgroundColor: 'var(--ms-panel-alt)', borderColor: 'var(--ms-border)' }}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Masks */}
+                <div className="flex flex-col gap-2 pt-3 border-t" style={{ borderColor: 'var(--ms-border)' }}>
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--ms-text-muted)' }}>
+                      Masks ({selectedLayer.masks.length})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdateLayer(selectedLayer.id, {
+                          masks: [
+                            ...selectedLayer.masks,
+                            {
+                              id: `msk_${Date.now()}`,
+                              name: `Mask ${selectedLayer.masks.length + 1}`,
+                              shape: 'ellipse',
+                              feather: 0,
+                              inverted: false,
+                              enabled: true,
+                              widthPct: 80,
+                              heightPct: 80,
+                            },
+                          ],
+                        })
+                      }
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded border text-[11px] cursor-pointer"
+                      style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
+                    >
+                      <Plus className="w-3 h-3" />
+                      <span>Add Mask</span>
+                    </button>
+                  </div>
+                  {selectedLayer.masks.map((m) => (
+                    <div
+                      key={m.id}
+                      className="p-2.5 rounded-lg border flex flex-col gap-2 text-xs"
+                      style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="font-medium">{m.name}</span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onUpdateLayer(selectedLayer.id, {
+                              masks: selectedLayer.masks.filter((x) => x.id !== m.id),
+                            })
+                          }
+                          className="text-rose-400 text-[11px] cursor-pointer"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <select
+                          value={m.shape}
+                          onChange={(e) =>
+                            onUpdateLayer(selectedLayer.id, {
+                              masks: selectedLayer.masks.map((x) =>
+                                x.id === m.id ? { ...x, shape: e.target.value as 'rect' | 'ellipse' } : x,
+                              ),
+                            })
+                          }
+                          className="px-2 py-1 rounded border text-[11px]"
+                          style={{ backgroundColor: 'var(--ms-panel)', borderColor: 'var(--ms-border)' }}
+                        >
+                          <option value="ellipse">Ellipse</option>
+                          <option value="rect">Rectangle</option>
+                        </select>
+                        <input
+                          type="range"
+                          min={20}
+                          max={120}
+                          value={m.widthPct}
+                          onChange={(e) =>
+                            onUpdateLayer(selectedLayer.id, {
+                              masks: selectedLayer.masks.map((x) =>
+                                x.id === m.id ? { ...x, widthPct: Number(e.target.value) } : x,
+                              ),
+                            })
+                          }
+                          className="accent-violet-500"
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+          </>
+        )}
+
+        {activeTab === 'effects' && (
+          <>
+            {/* Active Layer Effect Stack */}
+            <div className="flex flex-col gap-2.5">
+              <div className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--ms-text-muted)' }}>
+                {selectedLayer ? `Active Effects · ${selectedLayer.name}` : 'Select a layer to add effects'}
+              </div>
+
+              {selectedLayer && selectedLayer.effects.length === 0 && (
+                <p className="text-xs py-2" style={{ color: 'var(--ms-text-dim)' }}>
+                  No effects applied to this layer yet.
+                </p>
+              )}
+
+              {selectedLayer?.effects.map((fx) => {
+                const def = EFFECTS_CATALOG.find((d) => d.id === fx.definitionId);
+                return (
+                  <div
+                    key={fx.id}
+                    className="p-3 rounded-lg border flex flex-col gap-2.5"
+                    style={{
+                      backgroundColor: 'var(--ms-panel-alt)',
+                      borderColor: 'var(--ms-border)',
+                    }}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold">{fx.name}</span>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => onToggleEffect(selectedLayer.id, fx.id)}
+                          aria-label={`Toggle ${fx.name}`}
+                          className="p-1 rounded cursor-pointer"
+                        >
+                          {fx.enabled ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5 opacity-40" />}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onRemoveEffect(selectedLayer.id, fx.id)}
+                          aria-label={`Remove ${fx.name}`}
+                          className="p-1 rounded text-rose-400 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {def?.params.map((p) => (
+                      <div key={p.key} className="flex flex-col gap-1">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span style={{ color: 'var(--ms-text-muted)' }}>{p.label}</span>
+                          <span className="font-mono tabular-nums">
+                            {fx.params[p.key] ?? p.defaultValue}
+                            {p.unit ?? ''}
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={p.min}
+                          max={p.max}
+                          step={p.step}
+                          value={fx.params[p.key] ?? p.defaultValue}
+                          onChange={(e) =>
+                            onUpdateEffectParam(selectedLayer.id, fx.id, p.key, Number(e.target.value))
+                          }
+                          className="accent-violet-500 cursor-pointer"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Searchable Effects Browser */}
+            <div className="flex flex-col gap-2.5 pt-3 border-t" style={{ borderColor: 'var(--ms-border)' }}>
+              <div className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--ms-text-muted)' }}>
+                Effects Catalog
+              </div>
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2" style={{ color: 'var(--ms-text-dim)' }} />
+                <input
+                  type="text"
+                  placeholder="Search effects..."
+                  aria-label="Search effects"
+                  value={fxQuery}
+                  onChange={(e) => setFxQuery(e.target.value)}
+                  className="w-full pl-8 pr-3 py-1.5 rounded-md border text-xs"
+                  style={{
+                    backgroundColor: 'var(--ms-panel-alt)',
+                    borderColor: 'var(--ms-border)',
+                  }}
+                />
+              </div>
+              <div className="flex flex-wrap gap-1">
+                {['All', 'Blur', 'Color', 'Stylize', 'Glow', 'Distortion'].map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setFxCategory(cat)}
+                    className="px-2 py-1 rounded text-[11px] cursor-pointer"
+                    style={{
+                      backgroundColor: fxCategory === cat ? 'var(--ms-surface)' : 'transparent',
+                      color: fxCategory === cat ? 'var(--ms-accent)' : 'var(--ms-text-muted)',
+                    }}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                {filteredCatalog.map((fx) => {
+                  const available = fx.builtin || settings.installedPackIds.includes(fx.id);
+                  return (
+                    <div
+                      key={fx.id}
+                      className="flex items-center justify-between gap-2 p-2.5 rounded-lg border"
+                      style={{
+                        backgroundColor: 'var(--ms-panel-alt)',
+                        borderColor: 'var(--ms-border)',
+                      }}
+                    >
+                      <div className="min-w-0">
+                        <div className="text-xs font-medium truncate">{fx.name}</div>
+                        <div className="text-[11px]" style={{ color: 'var(--ms-text-dim)' }}>
+                          {fx.category} · {fx.builtin ? 'Built-in' : fx.packName}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={!selectedLayer}
+                        onClick={() => {
+                          if (!selectedLayer) return;
+                          onAddEffect(selectedLayer.id, instantiateEffect(fx));
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded border text-[11px] font-medium cursor-pointer disabled:opacity-40 shrink-0"
+                        style={{
+                          borderColor: available ? 'var(--ms-accent)' : 'var(--ms-border)',
+                          color: available ? 'var(--ms-accent)' : 'var(--ms-text-muted)',
+                        }}
+                      >
+                        <Sparkles className="w-3 h-3" />
+                        <span>Apply</span>
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </>
+        )}
+
+        {activeTab === 'media' && (
+          <div className="flex flex-col gap-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--ms-text-muted)' }}>
+                Project Media ({project.media.length})
+              </span>
+              <button
+                type="button"
+                onClick={() => mediaInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium cursor-pointer"
+                style={{ backgroundColor: 'var(--ms-accent)', color: 'var(--ms-accent-fg)' }}
+              >
+                <Upload className="w-3.5 h-3.5" />
+                <span>Import</span>
+              </button>
+              <input
+                ref={mediaInputRef}
+                type="file"
+                accept="image/*,video/*,audio/*"
+                multiple
+                className="hidden"
+                onChange={(e) => {
+                  if (e.target.files && e.target.files.length > 0) {
+                    onImportMedia(e.target.files);
+                  }
+                  e.target.value = '';
+                }}
+              />
+            </div>
+
+            {project.media.length === 0 ? (
+              <div className="py-10 text-center text-xs border rounded-lg p-4" style={{ borderColor: 'var(--ms-border)', color: 'var(--ms-text-muted)' }}>
+                Import images, videos, or audio stems from your device to composite them into the timeline.
+              </div>
+            ) : (
+              <div className="flex flex-col gap-2">
+                {project.media.map((asset) => (
+                  <div
+                    key={asset.id}
+                    className="p-2.5 rounded-lg border flex items-center justify-between gap-2.5"
+                    style={{
+                      backgroundColor: 'var(--ms-panel-alt)',
+                      borderColor: 'var(--ms-border)',
+                    }}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs font-medium truncate">{asset.name}</div>
+                      <div className="text-[11px]" style={{ color: 'var(--ms-text-dim)' }}>
+                        {asset.kind} · {(asset.sizeBytes / 1024).toFixed(0)} KB
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onAddMediaToTimeline(asset)}
+                      className="px-2.5 py-1 rounded border text-[11px] font-medium cursor-pointer shrink-0"
+                      style={{ borderColor: 'var(--ms-accent)', color: 'var(--ms-accent)' }}
+                    >
+                      Add
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </aside>
+  );
+};
