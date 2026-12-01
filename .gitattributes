@@ -1,0 +1,3 @@
+# Golden images are raw pixels, not text: a text-mode round trip rewrites
+# 0xFF alpha bytes as UTF-8 replacement sequences and breaks the pixel tests.
+*.pam binary
