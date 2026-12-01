@@ -91,6 +91,51 @@ android {
     }
 }
 
+// --- Bundled web UI ---------------------------------------------------------
+// The WebView loads the Vite build of the repository-root UI. `syncWebUi`
+// rebuilds that UI from src/ and mirrors the output into assets/web on every
+// build, so the bundle inside the APK cannot fall behind the TypeScript
+// sources it is generated from.
+val webUiRoot: File = generateSequence(project.projectDir) { it.parentFile }
+    .firstOrNull { it.resolve("vite.config.ts").isFile }
+    ?: error("Cannot locate the web UI (vite.config.ts) above ${project.projectDir}")
+val webUiDist: File = webUiRoot.resolve("dist")
+val webUiAssets: Directory = layout.projectDirectory.dir("src/main/assets/web")
+val npmExecutable: String =
+    if (System.getProperty("os.name").startsWith("Win", ignoreCase = true)) "npm.cmd" else "npm"
+
+val buildWebUi by tasks.registering(Exec::class) {
+    group = "build"
+    description = "Builds the TypeScript/Tailwind UI at ${webUiRoot.name} into dist/."
+    workingDir = webUiRoot
+    commandLine(npmExecutable, "run", "build")
+    // The UI's npm dependencies are managed outside this Gradle build.
+    doFirst {
+        check(webUiRoot.resolve("node_modules/vite").isDirectory) {
+            "Web UI dependencies are missing. Run `npm install` (or `bun install`) in " +
+                "$webUiRoot first."
+        }
+    }
+    inputs.dir(webUiRoot.resolve("src")).withPropertyName("webUiSources")
+    inputs.file(webUiRoot.resolve("index.html")).withPropertyName("webUiIndex")
+    inputs.file(webUiRoot.resolve("vite.config.ts")).withPropertyName("webUiViteConfig")
+    inputs.dir(webUiRoot.resolve("public")).withPropertyName("webUiPublic")
+    outputs.dir(webUiDist)
+}
+
+val syncWebUi by tasks.registering(Sync::class) {
+    group = "build"
+    description = "Copies the built UI into assets/web, dropping stale bundles."
+    dependsOn(buildWebUi)
+    from(webUiDist)
+    into(webUiAssets)
+}
+
+// AGP merges src/main/assets after preBuild, so the copy is always in place
+// before packaging. Depending on preBuild (rather than assemble) covers every
+// variant, the unit-test tasks and the IDE's build action.
+tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(syncWebUi) }
+
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
     implementation(composeBom)

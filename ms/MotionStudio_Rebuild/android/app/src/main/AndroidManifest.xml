@@ -16,6 +16,22 @@
         android:label="@string/app_name"
         android:largeHeap="true"
         android:supportsRtl="true"
-        android:theme="@style/Theme.MotionStudio" />
+        android:theme="@style/Theme.MotionStudio">
+
+        <!-- The only screen: a WebView over the web UI bundled in assets/web.
+             configChanges keeps the WebView (and its JS state) alive across
+             rotations instead of recreating it. -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode|density"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.MotionStudio">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
 
 </manifest>

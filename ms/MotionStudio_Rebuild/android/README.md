@@ -16,7 +16,9 @@ android/
         │   ├── cpp/
         │   │   ├── CMakeLists.txt      builds native/cpp + the JNI library
         │   │   └── ms_jni_bridge.cpp   JNI over the C ABI
+        │   ├── assets/web/          Generated: Vite build of the web UI (see below)
         │   └── kotlin/com/motionstudio/app/
+        │       ├── MainActivity.kt     WebView shell (the app's only screen)
         │       ├── native/NativeEngine.kt
         │       ├── editor/EditorEngine.kt, TimelineRuler.kt
         │       ├── audio/NativeAudioPlayer.kt   AudioTrack <- engine PCM
@@ -38,6 +40,7 @@ android/
 ## Build
 
 ```bash
+npm install                      # once, at the repository root (the web UI)
 export JAVA_HOME=/path/to/jdk17
 export ANDROID_HOME=/path/to/android-sdk
 cd android
@@ -46,6 +49,9 @@ gradle :app:testDebugUnitTest    # JVM tests
 ```
 
 `local.properties` must contain `sdk.dir` for your machine (git-ignored).
+
+The Gradle build needs Node and the web UI's npm dependencies (installed above),
+because it builds and bundles that UI — see the next section.
 
 Requirements: JDK 17, Android SDK 35, NDK 27.0.12077973, CMake 3.22.1.
 The engine is compiled by CMake from `../native/cpp` with `MS_BUILD_TESTS=OFF`
@@ -61,10 +67,34 @@ so the desktop test binaries are not built for Android.
 
 ## Current state
 
-Working: the engine builds and loads over JNI, and the Kotlin side keeps the
-project/settings stores, preview-quality selection, the timeline ruler math and
-the `AudioTrack` player, all covered by JVM unit tests. There is no launcher
-activity in the manifest, because the UI is the web app, not this APK.
+Working: `MainActivity` opens a WebView over the web UI bundled in `assets/web`
+(the Vite build of the TypeScript/Tailwind app), served from an https origin
+that is answered out of the APK — no network needed, no `file://` module
+restrictions. The engine still builds and loads over JNI; the Kotlin stores,
+preview-quality selection, timeline ruler math and `AudioTrack` player are
+covered by JVM unit tests.
+
+Not working in the APK: the UI's `fetch('/api/engine/...')` calls target the Node
+dev server (`server.ts`), which is not bundled, so those requests fail and the
+UI runs without the HTTP engine path. Google Fonts links in `index.html` need
+network too and silently fall back to system fonts offline.
+
+## The bundled UI (`assets/web`)
+
+`src/main/assets/web` is generated, not committed. Two Gradle tasks keep it in
+step with the TypeScript sources at the repository root
+(`android/app/build.gradle.kts`):
+
+- `buildWebUi` runs `npm run build` there, producing `dist/`. Gradle skips it
+  when `src/`, `index.html`, `vite.config.ts`, `public/` and `dist/` are
+  unchanged.
+- `syncWebUi` mirrors `dist/` into `src/main/assets/web`, deleting bundles from
+  previous builds. `preBuild` depends on it, so `assembleDebug`,
+  `assembleRelease`, `test*` and the IDE's build action all refresh the bundle
+  before packaging — the APK cannot ship a UI older than `src/`.
+
+So changing the UI needs no manual copy step: rebuild the APK. To refresh the
+bundle without assembling, run `./gradlew :app:syncWebUi` in `android/`.
 
 Not wired to the device yet: hardware video decode (imports are probed/decoded
 through the engine's CLI paths) and video encoding (the native export path

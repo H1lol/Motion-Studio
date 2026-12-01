@@ -7,11 +7,24 @@ on:
       - "ms/MotionStudio_Rebuild/android/**"
       - "ms/MotionStudio_Rebuild/native/**"
       - ".github/workflows/android.yml"
+      # The APK bundles the web UI, so a change to it must rebuild the APK.
+      - "src/**"
+      - "public/**"
+      - "index.html"
+      - "vite.config.ts"
+      - "package.json"
+      - "bun.lock"
     tags: ["v*"]
   pull_request:
     paths:
       - "ms/MotionStudio_Rebuild/android/**"
       - "ms/MotionStudio_Rebuild/native/**"
+      - "src/**"
+      - "public/**"
+      - "index.html"
+      - "vite.config.ts"
+      - "package.json"
+      - "bun.lock"
   workflow_dispatch:
 
 permissions:
@@ -88,6 +101,18 @@ jobs:
 
       - name: Gradle info
         run: ./gradlew --version
+
+      # The APK bundles the Vite build of the repository-root UI; Gradle's
+      # syncWebUi task rebuilds it (see app/build.gradle.kts), so the UI's
+      # dependencies have to be installed before the Gradle build starts.
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install web UI dependencies
+        working-directory: .
+        run: npm install --no-audit --no-fund
 
       - name: Unit tests
         run: ./gradlew :app:testDebugUnitTest --stacktrace
