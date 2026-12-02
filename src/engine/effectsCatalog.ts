@@ -31,6 +31,15 @@ export const EFFECTS_CATALOG: EffectDefinition[] = [
     ],
   },
   {
+    id: 'org.motionstudio.sharpen',
+    name: 'Sharpen',
+    category: 'Blur',
+    builtin: true,
+    params: [
+      { key: 'amount', label: 'Amount', min: 0, max: 3, step: 0.05, defaultValue: 0.6 },
+    ],
+  },
+  {
     id: 'org.motionstudio.brightness_contrast',
     name: 'Brightness & Contrast',
     category: 'Color',
@@ -67,6 +76,16 @@ export const EFFECTS_CATALOG: EffectDefinition[] = [
       { key: 'black', label: 'Black', min: 0, max: 0.5, step: 0.01, defaultValue: 0 },
       { key: 'white', label: 'White', min: 0.5, max: 1, step: 0.01, defaultValue: 1 },
       { key: 'gamma', label: 'Gamma', min: 0.2, max: 3, step: 0.05, defaultValue: 1.2 },
+    ],
+  },
+  {
+    id: 'org.motionstudio.white_balance',
+    name: 'White Balance',
+    category: 'Color',
+    builtin: true,
+    params: [
+      { key: 'temperature', label: 'Temperature', min: -1, max: 1, step: 0.05, defaultValue: 0 },
+      { key: 'tint', label: 'Tint', min: -1, max: 1, step: 0.05, defaultValue: 0 },
     ],
   },
   {
@@ -139,6 +158,16 @@ export const EFFECTS_CATALOG: EffectDefinition[] = [
       { key: 'angle', label: 'Angle', min: 0, max: 360, step: 5, defaultValue: 225, unit: 'deg' },
       { key: 'warmth', label: 'Warmth', min: 0, max: 1, step: 0.05, defaultValue: 0.75 },
       { key: 'spread', label: 'Spread', min: 0.15, max: 1.5, step: 0.05, defaultValue: 0.85 },
+    ],
+  },
+  {
+    id: 'org.motionstudio.noise',
+    name: 'Film Grain',
+    category: 'Stylize',
+    builtin: true,
+    params: [
+      { key: 'amount', label: 'Amount', min: 0, max: 1, step: 0.02, defaultValue: 0.15 },
+      { key: 'seed', label: 'Seed', min: 1, max: 9999, step: 1, defaultValue: 1 },
     ],
   },
   {
