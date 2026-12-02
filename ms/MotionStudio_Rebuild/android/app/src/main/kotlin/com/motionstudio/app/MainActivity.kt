@@ -2,7 +2,9 @@ package com.motionstudio.app
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.Intent
 import android.graphics.Bitmap
+import android.net.Uri
 import android.os.Bundle
 import android.util.Base64
 import android.view.KeyEvent
@@ -12,6 +14,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.core.content.FileProvider
 import com.motionstudio.app.export.BridgeExporter
 import com.motionstudio.app.export.ExportSettings
 import com.motionstudio.app.native.NativeEngine
@@ -276,6 +279,94 @@ class MainActivity : Activity() {
             }
         }
 
+        // ---- Editing primitives -----------------------------------------------
+
+        @JavascriptInterface
+        fun undo(): String {
+            return try {
+                if (!NativeEngine.available) return JSONObject().put("ok", false).toString()
+                JSONObject().put("ok", NativeEngine.nativeUndo()).toString()
+            } catch (t: Throwable) {
+                JSONObject().put("ok", false).put("error", t.message).toString()
+            }
+        }
+
+        @JavascriptInterface
+        fun redo(): String {
+            return try {
+                if (!NativeEngine.available) return JSONObject().put("ok", false).toString()
+                JSONObject().put("ok", NativeEngine.nativeRedo()).toString()
+            } catch (t: Throwable) {
+                JSONObject().put("ok", false).put("error", t.message).toString()
+            }
+        }
+
+        @JavascriptInterface
+        fun importMedia(path: String): String {
+            return try {
+                if (!NativeEngine.available) return JSONObject().put("ok", false).put("error", "native missing").toString()
+                val id = NativeEngine.nativeImportMedia(path)
+                JSONObject().put("ok", id > 0).put("mediaId", id).toString()
+            } catch (t: Throwable) {
+                JSONObject().put("ok", false).put("error", t.message).toString()
+            }
+        }
+
+        @JavascriptInterface
+        fun addClip(trackId: Int, mediaId: Int, start: Double, duration: Double): String {
+            return try {
+                if (!NativeEngine.available) return JSONObject().put("ok", false).toString()
+                val id = NativeEngine.nativeAddClip(trackId, mediaId, start, duration)
+                JSONObject().put("ok", id > 0).put("clipId", id).toString()
+            } catch (t: Throwable) {
+                JSONObject().put("ok", false).put("error", t.message).toString()
+            }
+        }
+
+        @JavascriptInterface
+        fun effectAdd(trackId: Int, clipId: Int, baseId: String): String {
+            return try {
+                if (!NativeEngine.available) return JSONObject().put("ok", false).toString()
+                val index = NativeEngine.nativeEffectAdd(trackId, clipId, baseId)
+                JSONObject().put("ok", index >= 0).put("index", index).toString()
+            } catch (t: Throwable) {
+                JSONObject().put("ok", false).put("error", t.message).toString()
+            }
+        }
+
+        @JavascriptInterface
+        fun effectSetParam(trackId: Int, clipId: Int, index: Int, name: String, value: Float): String {
+            return try {
+                if (!NativeEngine.available) return JSONObject().put("ok", false).toString()
+                val ok = NativeEngine.nativeEffectSetParam(trackId, clipId, index, name, value)
+                JSONObject().put("ok", ok).toString()
+            } catch (t: Throwable) {
+                JSONObject().put("ok", false).put("error", t.message).toString()
+            }
+        }
+
+        @JavascriptInterface
+        fun effectSetEnabled(trackId: Int, clipId: Int, index: Int, enabled: Boolean): String {
+            return try {
+                if (!NativeEngine.available) return JSONObject().put("ok", false).toString()
+                val ok = NativeEngine.nativeEffectSetEnabled(trackId, clipId, index, enabled)
+                JSONObject().put("ok", ok).toString()
+            } catch (t: Throwable) {
+                JSONObject().put("ok", false).put("error", t.message).toString()
+            }
+        }
+
+        @JavascriptInterface
+        fun effectRemove(trackId: Int, clipId: Int, index: Int): String {
+            return try {
+                if (!NativeEngine.available) return JSONObject().put("ok", false).toString()
+                val ok = NativeEngine.nativeEffectRemove(trackId, clipId, index)
+                JSONObject().put("ok", ok).toString()
+            } catch (t: Throwable) {
+                JSONObject().put("ok", false).put("error", t.message).toString()
+            }
+        }
+
         /**
          * Full device export driven only by NativeEngine + MediaCodec.
          *
@@ -285,7 +376,8 @@ class MainActivity : Activity() {
          *   "bitrateMbps": 8, "codec": "h264" | "hevc",
          *   "startSec": 0, "endSec": 0,
          *   "outputName": "export.mp4",
-         *   "project": { ... }   // optional full document
+         *   "project": { ... },
+         *   "timelineEnd": 12.5   // preferred; falls back to endSec or 10s
          * }
          */
         @JavascriptInterface
@@ -312,6 +404,9 @@ class MainActivity : Activity() {
                     ExportSettings.Codec.HEVC else ExportSettings.Codec.H264
                 val startSec = root.optDouble("startSec", 0.0).coerceAtLeast(0.0)
                 val endSec = root.optDouble("endSec", 0.0)
+                val timelineEnd = root.optDouble("timelineEnd", 0.0)
+                    .let { if (it > 0.1) it else endSec.coerceAtLeast(10.0) }
+                    .coerceAtLeast(1.0)
                 val outputName = root.optString("outputName", "motionstudio_export.mp4")
                     .replace(Regex("[^A-Za-z0-9._-]"), "_")
                     .ifBlank { "motionstudio_export.mp4" }
@@ -325,8 +420,6 @@ class MainActivity : Activity() {
                     startSec = startSec,
                     endSec = endSec,
                 )
-
-                val timelineEnd = 30.0.coerceAtLeast(endSec).coerceAtLeast(1.0)
 
                 val dir = File(cacheDir, "exports").apply { mkdirs() }
                 val outFile = File(dir, outputName)
@@ -362,6 +455,37 @@ class MainActivity : Activity() {
                     .toString()
             } catch (t: Throwable) {
                 JSONObject().put("ok", false).put("error", t.message ?: "export failed").toString()
+            }
+        }
+
+        /**
+         * Opens the system share sheet for a previously exported file (absolute path
+         * returned by export()). Uses FileProvider so the receiving app can read it.
+         */
+        @JavascriptInterface
+        fun shareExport(path: String): String {
+            return try {
+                val file = File(path)
+                if (!file.exists() || !file.isFile) {
+                    return JSONObject().put("ok", false).put("error", "file not found").toString()
+                }
+                val uri: Uri = FileProvider.getUriForFile(
+                    this@MainActivity,
+                    "${packageName}.fileprovider",
+                    file,
+                )
+                val intent = Intent(Intent.ACTION_SEND).apply {
+                    type = "video/mp4"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                // JavascriptInterface runs on a binder thread; hop to main for the chooser.
+                runOnUiThread {
+                    startActivity(Intent.createChooser(intent, "Share export"))
+                }
+                JSONObject().put("ok", true).toString()
+            } catch (t: Throwable) {
+                JSONObject().put("ok", false).put("error", t.message ?: "share failed").toString()
             }
         }
     }
