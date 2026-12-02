@@ -7,5 +7,15 @@
     native <methods>;
 }
 
+# JavascriptInterface methods are discovered by name from the WebView. If R8
+# renames them the bridge silently breaks on release builds.
+-keepclassmembers class com.motionstudio.app.MainActivity$EngineBridge {
+    @android.webkit.JavascriptInterface <methods>;
+}
+-keep class com.motionstudio.app.MainActivity$EngineBridge { *; }
+
+# FileProvider used to share exported MP4s.
+-keep class androidx.core.content.FileProvider { *; }
+
 # Keep the metadata Compose and Kotlin reflection read at runtime.
 -keepattributes *Annotation*, Signature, InnerClasses, EnclosingMethod
