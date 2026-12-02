@@ -46,8 +46,6 @@ int main() {
   ImageBuffer src = make_source(w, h);
   int failures = 0;
 
-  // Some effects are deliberately identity at their defaults (saturation 1.0,
-  // hue 0°, crop 0). Push them off-default so the test proves real work.
   struct Case { const char* id; bool must_change; std::unordered_map<std::string, double> params; };
   using P = std::unordered_map<std::string, double>;
   const Case cases[] = {
@@ -65,7 +63,11 @@ int main() {
       {"box_blur", true, P{{"radius", 4.0}}},
       {"crop", true, P{{"left", 0.25}}},
       {"threshold", true, P{{"level", 0.45}}},
+      {"invert", true, P{}},
       {"chromakey_simple", true, P{}},
+      {"chromakey", true, P{{"tolerance", 0.18}, {"softness", 0.08}, {"spill", 0.55}}},
+      {"unsharp_mask", true, P{{"amount", 1.2}, {"radius", 2.0}, {"threshold", 0.01}}},
+      {"poster_edge", true, P{{"levels", 5.0}, {"edge_amount", 1.4}, {"mix", 0.9}}},
       {"chromatic_aberration", true, P{{"amount", 0.8}}},
       {"rgb_split", true, P{{"distance", 6.0}}},
       {"kaleidoscope", true, P{{"segments", 6.0}}},
@@ -99,10 +101,6 @@ int main() {
     std::printf("ok   %-18s mean diff %6.2f\n", c.id, diff);
   }
 
-  // The parameters the picker actually ships with (EffectsSheet.kt). Adding an
-  // effect must change the picture; several used to be neutral at their defaults
-  // (opacity 1.0, levels gamma 1.0, crop 0, white balance 0), so they looked
-  // broken until a slider was touched. Keep this table in step with the sheet.
   struct ShipCase { const char* id; P params; };
   const ShipCase shipped[] = {
       {"gaussian_blur", P{{"radius", 4.0}}},
@@ -120,6 +118,8 @@ int main() {
       {"posterize", P{{"levels", 8.0}}},
       {"threshold", P{{"level", 0.5}}},
       {"chromakey", P{{"tolerance", 0.2}}},
+      {"unsharp_mask", P{{"amount", 0.8}, {"radius", 1.5}, {"threshold", 0.02}}},
+      {"poster_edge", P{{"levels", 6.0}, {"edge_amount", 1.2}, {"mix", 0.85}}},
       {"duotone", P{{"dark_r", 0.06}, {"dark_g", 0.09}, {"dark_b", 0.16},
                      {"light_r", 1.0}, {"light_g", 0.86}, {"light_b", 0.64},
                      {"mix", 1.0}}},
@@ -154,7 +154,6 @@ int main() {
     std::printf("ok   %-20s %6.2f\n", c.id, diff);
   }
 
-  // Unknown ids must report EffectNotFound rather than pretend success.
   ImageBuffer dummy;
   Error unknown = cpu_effect_apply("definitely_not_an_effect", src, dummy,
                                    std::unordered_map<std::string, double>{});
