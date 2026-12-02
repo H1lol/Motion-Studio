@@ -71,7 +71,6 @@ Error cpu_hue_shift(const ImageBuffer& in, ImageBuffer& out, float degrees) {
   uint8_t* d = out.data();
   const float rad = degrees * 3.14159265358979f / 180.f;
   const float cs = std::cos(rad), sn = std::sin(rad);
-  // Rotation about the grey axis derived from the two chroma planes.
   const float m[3][3] = {
       {0.213f + cs * 0.787f - sn * 0.213f, 0.715f - cs * 0.715f - sn * 0.715f, 0.072f - cs * 0.072f + sn * 0.928f},
       {0.213f - cs * 0.213f + sn * 0.143f, 0.715f + cs * 0.285f + sn * 0.140f, 0.072f - cs * 0.072f - sn * 0.283f},
@@ -246,7 +245,7 @@ Error cpu_glow(const ImageBuffer& in, ImageBuffer& out, float amount, float radi
     for (int c = 0; c < 3; ++c) {
       float base = s[c] / 255.f;
       float bloom = b[c] / 255.f * amount;
-      d[c] = to8(1.f - (1.f - base) * (1.f - bloom)); // screen blend
+      d[c] = to8(1.f - (1.f - base) * (1.f - bloom));
     }
     d[3] = s[3];
     s += 4; b += 4; d += 4;
@@ -278,9 +277,6 @@ Error cpu_box_blur(const ImageBuffer& in, ImageBuffer& out, int radius) {
     std::memcpy(out.data(), in.data(), static_cast<size_t>(w) * h * 4);
     return Error::success();
   }
-  // The average runs on premultiplied colour, like the gaussian blur: on a
-  // straight-alpha buffer a transparent neighbour would average in as black and
-  // darken every soft edge.
   std::vector<uint8_t> pre;
   premultiply_rgba(in, pre);
   std::vector<uint8_t> tmp(static_cast<size_t>(w) * h * 4, 0);
@@ -289,7 +285,6 @@ Error cpu_box_blur(const ImageBuffer& in, ImageBuffer& out, int radius) {
     y = std::clamp(y, 0, h - 1);
     return buf.data() + (static_cast<size_t>(y) * w + x) * 4;
   };
-  // Horizontal pass: running sum keeps this O(n) instead of O(n·r).
   const int span = radius * 2 + 1;
   for (int y = 0; y < h; ++y) {
     long sum[4] = {0, 0, 0, 0};
@@ -305,7 +300,6 @@ Error cpu_box_blur(const ImageBuffer& in, ImageBuffer& out, int radius) {
       for (int c = 0; c < 4; ++c) sum[c] += add[c] - sub[c];
     }
   }
-  // Vertical pass over the horizontal result.
   for (int x = 0; x < w; ++x) {
     long sum[4] = {0, 0, 0, 0};
     for (int k = -radius; k <= radius; ++k) {
@@ -328,8 +322,6 @@ Error cpu_crop(const ImageBuffer& in, ImageBuffer& out,
                float left, float right, float top, float bottom) {
   if (!need_input(in, out)) return Error::make(ErrorCode::InvalidArgument, "empty input");
   const int w = in.width(), h = in.height();
-  // Fractions of each edge; the outside is cleared so the effect works as a
-  // framing tool without needing a second input layer.
   const int x0 = static_cast<int>(std::clamp(left, 0.f, 0.98f) * w);
   const int x1 = w - static_cast<int>(std::clamp(right, 0.f, 0.98f) * w);
   const int y0 = static_cast<int>(std::clamp(top, 0.f, 0.98f) * h);
@@ -355,7 +347,6 @@ bool cpu_effect_try(const std::string& id,
     return it == params.end() ? def : it->second;
   };
 
-  // Accept both the bare id and the reverse-DNS form the plugin host uses.
   auto is = [&](const char* bare) {
     return id == bare || id == std::string("org.motionstudio.") + bare;
   };
@@ -417,10 +408,24 @@ bool cpu_effect_try(const std::string& id,
              static_cast<float>(get("top", 0.0)), static_cast<float>(get("bottom", 0.0)));
     return true;
   }
-  // These have real implementations in cpu_effects_extra.cpp but were never
-  // reachable from the dispatcher.
   if (is("threshold") || is("binarize")) {
     cpu_threshold(in, out, static_cast<float>(get("level", 0.5)));
+    return true;
+  }
+  if (is("invert")) {
+    cpu_invert(in, out);
+    return true;
+  }
+  // Full YCbCr chroma key with soft edges and spill suppression.
+  if (is("chromakey") || is("chroma_key") || is("key")) {
+    cpu_chromakey(in, out,
+                  static_cast<float>(get("key_r", 0.1)),
+                  static_cast<float>(get("key_g", 0.8)),
+                  static_cast<float>(get("key_b", 0.1)),
+                  static_cast<float>(get("tolerance", 0.18)),
+                  static_cast<float>(get("softness", 0.08)),
+                  static_cast<float>(get("spill", 0.55)),
+                  static_cast<float>(get("despill_balance", 0.0)));
     return true;
   }
   if (is("chromakey_simple")) {
@@ -431,8 +436,20 @@ bool cpu_effect_try(const std::string& id,
                          static_cast<float>(get("tolerance", 0.2)));
     return true;
   }
-  // Warps and screens live in cpu_effects_screen.cpp so this dispatcher stays
-  // a list of names rather than a second implementation file.
+  if (is("unsharp_mask") || is("unsharp")) {
+    cpu_unsharp_mask(in, out,
+                     static_cast<float>(get("amount", 0.8)),
+                     static_cast<float>(get("radius", 1.5)),
+                     static_cast<float>(get("threshold", 0.02)));
+    return true;
+  }
+  if (is("poster_edge")) {
+    cpu_poster_edge(in, out,
+                    static_cast<int>(get("levels", 6.0)),
+                    static_cast<float>(get("edge_amount", 1.2)),
+                    static_cast<float>(get("mix", 0.85)));
+    return true;
+  }
   if (cpu_effect_screen_try(id, in, out, params)) return true;
   if (cpu_effect_motion_try(id, in, out, params)) return true;
   if (cpu_effect_looks_try(id, in, out, params)) return true;
