@@ -6,6 +6,7 @@ import {
   MoreVertical,
   Pencil,
   Plus,
+  Search,
   Settings,
   Trash2,
   Upload,
@@ -17,6 +18,13 @@ interface StarterHomeProps {
   projects: MotionProject[];
   onOpenProject: (id: string) => void;
   onNewProject: () => void;
+  onCreateFromTemplate?: (template: {
+    name: string;
+    width: number;
+    height: number;
+    fps: number;
+    duration: number;
+  }) => void;
   onImportProjectFile: (file: File) => void;
   onImportMediaDirect: (files: FileList) => void;
   onRenameProject: (id: string, name: string) => void;
@@ -29,6 +37,7 @@ export const StarterHome: React.FC<StarterHomeProps> = ({
   projects,
   onOpenProject,
   onNewProject,
+  onCreateFromTemplate,
   onImportProjectFile,
   onImportMediaDirect,
   onRenameProject,
@@ -41,6 +50,7 @@ export const StarterHome: React.FC<StarterHomeProps> = ({
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
 
   const startRename = (proj: MotionProject) => {
     setRenamingId(proj.id);
@@ -97,94 +107,142 @@ export const StarterHome: React.FC<StarterHomeProps> = ({
 
       <main className="flex-1 w-full max-w-6xl mx-auto px-6 py-10 flex flex-col gap-10">
         {/* Primary Hero Actions */}
-        <section className="flex flex-col md:flex-row md:items-end justify-between gap-6 pb-8 border-b" style={{ borderColor: 'var(--ms-border)' }}>
-          <div className="max-w-xl">
-            <h1 className="font-display text-3xl md:text-4xl font-bold tracking-tight text-balance">
-              Create and composite frame by frame
-            </h1>
-            <p className="mt-2.5 text-sm md:text-base leading-relaxed" style={{ color: 'var(--ms-text-muted)' }}>
-              Multi-layer keyframe timelines, node compositing, color grading scopes, 3D stage transforms, and direct export in one workspace.
-            </p>
+        <section className="flex flex-col gap-6 pb-8 border-b" style={{ borderColor: 'var(--ms-border)' }}>
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
+            <div className="max-w-xl">
+              <h1 className="font-display text-3xl md:text-4xl font-bold tracking-tight text-balance">
+                Create and composite frame by frame
+              </h1>
+              <p className="mt-2.5 text-sm md:text-base leading-relaxed" style={{ color: 'var(--ms-text-muted)' }}>
+                Multi-layer keyframe timelines, node compositing, color grading scopes, 3D stage transforms, scripting, and direct export in one workspace.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 shrink-0">
+              <button
+                type="button"
+                onClick={onNewProject}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                style={{
+                  backgroundColor: 'var(--ms-accent)',
+                  color: 'var(--ms-accent-fg)',
+                }}
+              >
+                <Plus className="w-4 h-4" />
+                <span>New Project</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => projectFileRef.current?.click()}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium border transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                style={{
+                  backgroundColor: 'var(--ms-panel)',
+                  borderColor: 'var(--ms-border)',
+                  color: 'var(--ms-text)',
+                }}
+              >
+                <FolderOpen className="w-4 h-4" />
+                <span>Open Project</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => mediaFileRef.current?.click()}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium border transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                style={{
+                  backgroundColor: 'var(--ms-panel)',
+                  borderColor: 'var(--ms-border)',
+                  color: 'var(--ms-text)',
+                }}
+              >
+                <Upload className="w-4 h-4" />
+                <span>Import Media</span>
+              </button>
+
+              <input
+                ref={projectFileRef}
+                type="file"
+                accept=".json,.msproj"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) onImportProjectFile(file);
+                  e.target.value = '';
+                }}
+              />
+              <input
+                ref={mediaFileRef}
+                type="file"
+                accept="image/*,video/*,audio/*"
+                multiple
+                className="hidden"
+                onChange={(e) => {
+                  if (e.target.files && e.target.files.length > 0) {
+                    onImportMediaDirect(e.target.files);
+                  }
+                  e.target.value = '';
+                }}
+              />
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 shrink-0">
-            <button
-              type="button"
-              onClick={onNewProject}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              style={{
-                backgroundColor: 'var(--ms-accent)',
-                color: 'var(--ms-accent-fg)',
-              }}
-            >
-              <Plus className="w-4 h-4" />
-              <span>New Project</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => projectFileRef.current?.click()}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium border transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              style={{
-                backgroundColor: 'var(--ms-panel)',
-                borderColor: 'var(--ms-border)',
-                color: 'var(--ms-text)',
-              }}
-            >
-              <FolderOpen className="w-4 h-4" />
-              <span>Open Project</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => mediaFileRef.current?.click()}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium border transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              style={{
-                backgroundColor: 'var(--ms-panel)',
-                borderColor: 'var(--ms-border)',
-                color: 'var(--ms-text)',
-              }}
-            >
-              <Upload className="w-4 h-4" />
-              <span>Import Media</span>
-            </button>
-
-            <input
-              ref={projectFileRef}
-              type="file"
-              accept=".json,.msproj"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) onImportProjectFile(file);
-                e.target.value = '';
-              }}
-            />
-            <input
-              ref={mediaFileRef}
-              type="file"
-              accept="image/*,video/*,audio/*"
-              multiple
-              className="hidden"
-              onChange={(e) => {
-                if (e.target.files && e.target.files.length > 0) {
-                  onImportMediaDirect(e.target.files);
-                }
-                e.target.value = '';
-              }}
-            />
-          </div>
+          {onCreateFromTemplate && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-medium mr-1" style={{ color: 'var(--ms-text-dim)' }}>
+                Quick Templates:
+              </span>
+              {[
+                { name: '1080p Motion Reel', width: 1920, height: 1080, fps: 30, duration: 8 },
+                { name: 'Vertical Social 9:16', width: 1080, height: 1920, fps: 60, duration: 10 },
+                { name: '4K Mastering Comp', width: 3840, height: 2160, fps: 24, duration: 12 },
+                { name: 'Square Broadcast 1:1', width: 1080, height: 1080, fps: 30, duration: 6 },
+              ].map((tpl) => (
+                <button
+                  key={tpl.name}
+                  type="button"
+                  onClick={() => onCreateFromTemplate(tpl)}
+                  className="px-3 py-1.5 rounded-md border text-xs cursor-pointer transition-colors whitespace-nowrap"
+                  style={{
+                    backgroundColor: 'var(--ms-panel)',
+                    borderColor: 'var(--ms-border)',
+                    color: 'var(--ms-text-muted)',
+                  }}
+                >
+                  {tpl.name} · {tpl.width}×{tpl.height}
+                </button>
+              ))}
+            </div>
+          )}
         </section>
 
         {/* Recent Projects */}
         <section className="flex flex-col gap-5">
-          <div className="flex items-center justify-between">
-            <h2 className="font-display text-lg font-semibold tracking-tight">
-              Recent Projects
-            </h2>
-            <span className="text-xs font-mono tabular-nums" style={{ color: 'var(--ms-text-muted)' }}>
-              {projects.length} {projects.length === 1 ? 'project' : 'projects'}
-            </span>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <h2 className="font-display text-lg font-semibold tracking-tight">
+                Recent Projects
+              </h2>
+              <span className="text-xs font-mono tabular-nums" style={{ color: 'var(--ms-text-muted)' }}>
+                {projects.length} {projects.length === 1 ? 'project' : 'projects'}
+              </span>
+            </div>
+
+            <div className="relative w-full sm:w-64">
+              <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2" style={{ color: 'var(--ms-text-dim)' }} />
+              <input
+                type="text"
+                aria-label="Filter recent projects"
+                placeholder="Search projects..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full pl-8 pr-3 py-1.5 rounded-lg border text-xs outline-none"
+                style={{
+                  backgroundColor: 'var(--ms-panel)',
+                  borderColor: 'var(--ms-border)',
+                }}
+              />
+            </div>
           </div>
 
           {projects.length === 0 ? (
@@ -217,7 +275,12 @@ export const StarterHome: React.FC<StarterHomeProps> = ({
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-              {projects.map((proj) => {
+              {projects
+                .filter((proj) =>
+                  !searchQuery.trim() ||
+                  proj.name.toLowerCase().includes(searchQuery.trim().toLowerCase()),
+                )
+                .map((proj) => {
                 const isRenaming = renamingId === proj.id;
                 const aspectRatio = proj.width / proj.height;
                 const previewTitle = proj.layers.find((l) => l.type === 'text')?.text || proj.name;

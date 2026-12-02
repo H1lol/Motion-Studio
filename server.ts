@@ -2,10 +2,17 @@ import express from 'express';
 import { createServer as createViteServer } from 'vite';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
+import { once } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
 import { deflateSync } from 'node:zlib';
+import {
+  computeSyntheticScopeData,
+  evaluateLayerTransform,
+  isLayerActiveAtTime,
+} from './src/engine/interpolator';
+import type { ColorGradeSettings, MotionProject } from './src/engine/types';
 
 const ROOT_DIR = process.cwd();
 const PORT = 3000;
@@ -245,11 +252,214 @@ function clampNumber(val: unknown, min: number, max: number, def: number): numbe
   return Math.min(max, Math.max(min, n));
 }
 
+function parseHexColor(hex: unknown, fallback: [number, number, number] = [12, 12, 18]): [number, number, number] {
+  if (typeof hex !== 'string') return fallback;
+  const clean = hex.trim().replace(/^#/, '');
+  if (clean.length === 3) {
+    const r = parseInt(clean[0] + clean[0], 16);
+    const g = parseInt(clean[1] + clean[1], 16);
+    const b = parseInt(clean[2] + clean[2], 16);
+    if (Number.isFinite(r) && Number.isFinite(g) && Number.isFinite(b)) return [r, g, b];
+  } else if (clean.length >= 6) {
+    const r = parseInt(clean.slice(0, 2), 16);
+    const g = parseInt(clean.slice(2, 4), 16);
+    const b = parseInt(clean.slice(4, 6), 16);
+    if (Number.isFinite(r) && Number.isFinite(g) && Number.isFinite(b)) return [r, g, b];
+  }
+  return fallback;
+}
+
+function renderSoftwareFrameRgba(
+  project: MotionProject,
+  timeSec: number,
+  width: number,
+  height: number,
+): Buffer {
+  const rgba = Buffer.alloc(width * height * 4);
+  const [bgR, bgG, bgB] = parseHexColor(project.backgroundColor, [12, 12, 18]);
+  for (let i = 0; i < rgba.length; i += 4) {
+    rgba[i] = bgR;
+    rgba[i + 1] = bgG;
+    rgba[i + 2] = bgB;
+    rgba[i + 3] = 255;
+  }
+
+  const projW = Math.max(1, project.width || 1920);
+  const projH = Math.max(1, project.height || 1080);
+  const scaleX = width / projW;
+  const scaleY = height / projH;
+  const layers = Array.isArray(project.layers) ? project.layers : [];
+  const anySolo = layers.some((l) => l.solo && l.type !== 'audio');
+  const visualLayers = [...layers]
+    .reverse()
+    .filter((l) => l.type !== 'audio' && l.type !== 'camera' && l.type !== 'light');
+
+  const blendPixel = (
+    px: number,
+    py: number,
+    sr: number,
+    sg: number,
+    sb: number,
+    alpha: number,
+    additive: boolean,
+  ) => {
+    if (px < 0 || px >= width || py < 0 || py >= height || alpha <= 0) return;
+    const idx = (py * width + px) * 4;
+    if (additive) {
+      rgba[idx] = Math.min(255, Math.round(rgba[idx] + sr * alpha));
+      rgba[idx + 1] = Math.min(255, Math.round(rgba[idx + 1] + sg * alpha));
+      rgba[idx + 2] = Math.min(255, Math.round(rgba[idx + 2] + sb * alpha));
+    } else {
+      const inv = 1 - alpha;
+      rgba[idx] = Math.round(rgba[idx] * inv + sr * alpha);
+      rgba[idx + 1] = Math.round(rgba[idx + 1] * inv + sg * alpha);
+      rgba[idx + 2] = Math.round(rgba[idx + 2] * inv + sb * alpha);
+    }
+    rgba[idx + 3] = 255;
+  };
+
+  for (const layer of visualLayers) {
+    if (anySolo && !layer.solo) continue;
+    if (!isLayerActiveAtTime(layer, timeSec)) continue;
+    const t = evaluateLayerTransform(layer, timeSec);
+    if (t.opacity <= 0.1) continue;
+
+    const alpha = Math.min(1, Math.max(0, t.opacity / 100));
+    const additive = layer.blendMode === 'screen' || layer.blendMode === 'add';
+    const s = Math.max(0.05, t.scale / 100);
+    const cx = width / 2 + t.x * scaleX;
+    const cy = height / 2 + t.y * scaleY;
+
+    const baseW =
+      layer.type === 'text'
+        ? Math.max(120, (layer.text?.length ?? 10) * (layer.fontSize ?? 64) * 0.56)
+        : layer.width ?? 320;
+    const baseH =
+      layer.type === 'text'
+        ? Math.max(36, (layer.fontSize ?? 64) * 1.15)
+        : layer.height ?? 180;
+
+    const hw = Math.max(2, (baseW * scaleX * s) / 2);
+    const hh = Math.max(2, (baseH * scaleY * s) / 2);
+    const rad = (t.rotation * Math.PI) / 180;
+    const cosR = Math.cos(-rad);
+    const sinR = Math.sin(-rad);
+    const boundR = Math.ceil(Math.hypot(hw, hh)) + 2;
+
+    const x0 = Math.max(0, Math.floor(cx - boundR));
+    const x1 = Math.min(width - 1, Math.ceil(cx + boundR));
+    const y0 = Math.max(0, Math.floor(cy - boundR));
+    const y1 = Math.min(height - 1, Math.ceil(cy + boundR));
+
+    const hasFill = Boolean(layer.fillColor && layer.fillColor !== 'transparent');
+    const [fr, fg, fb] = parseHexColor(layer.fillColor, [167, 139, 250]);
+    const strokeW = (layer.strokeWidth ?? 0) * scaleX * s;
+    const [sr, sg, sb] = parseHexColor(layer.strokeColor, [196, 181, 253]);
+
+    if (layer.type === 'adjustment') {
+      for (let py = 0; py < height; py++) {
+        for (let px = 0; px < width; px++) {
+          blendPixel(px, py, 167, 139, 250, 0.08 * alpha, false);
+        }
+      }
+      continue;
+    }
+
+    const isEllipse = layer.shapeKind === 'circle' || layer.shapeKind === 'ring';
+    const isRing = layer.shapeKind === 'ring';
+    const cornerR = layer.shapeKind === 'rounded' ? Math.min(hw, hh, (layer.cornerRadius ?? 20) * scaleX * s) : 0;
+
+    for (let py = y0; py <= y1; py++) {
+      for (let px = x0; px <= x1; px++) {
+        const dx = px - cx;
+        const dy = py - cy;
+        const lx = dx * cosR - dy * sinR;
+        const ly = dx * sinR + dy * cosR;
+
+        if (isEllipse) {
+          const nx = lx / hw;
+          const ny = ly / hh;
+          const dist = Math.hypot(nx, ny);
+          if (dist > 1) continue;
+          const rimThresh = Math.max(0.02, strokeW / Math.max(1, Math.min(hw, hh)));
+          if (strokeW > 0 && dist >= 1 - rimThresh) {
+            blendPixel(px, py, sr, sg, sb, alpha, additive);
+          } else if (!isRing && hasFill) {
+            blendPixel(px, py, fr, fg, fb, alpha, additive);
+          }
+        } else {
+          const ax = Math.abs(lx);
+          const ay = Math.abs(ly);
+          if (ax > hw || ay > hh) continue;
+          if (cornerR > 0) {
+            const qx = ax - (hw - cornerR);
+            const qy = ay - (hh - cornerR);
+            if (qx > 0 && qy > 0 && qx * qx + qy * qy > cornerR * cornerR) continue;
+          }
+          if (layer.type === 'text') {
+            // Render crisp typographic bar segments for fallback text representation
+            const barBand = Math.abs(ly) <= hh * 0.42;
+            const charCount = Math.max(3, Math.min(18, (layer.text || 'TEXT').length));
+            const u = (lx + hw) / (2 * hw);
+            const cell = (u * charCount) % 1;
+            if (barBand && cell > 0.14 && cell < 0.86) {
+              blendPixel(px, py, fr, fg, fb, alpha * 0.92, additive);
+            }
+          } else {
+            const onStroke =
+              strokeW > 0 && (hw - ax <= strokeW || hh - ay <= strokeW);
+            if (onStroke) {
+              blendPixel(px, py, sr, sg, sb, alpha, additive);
+            } else if (hasFill) {
+              blendPixel(px, py, fr, fg, fb, alpha, additive);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  const grade: Partial<ColorGradeSettings> = project.colorGrade || {};
+  const exposure = typeof grade.exposure === 'number' ? grade.exposure : 0;
+  const contrast = (typeof grade.contrast === 'number' ? grade.contrast : 100) / 100;
+  const saturation = (typeof grade.saturation === 'number' ? grade.saturation : 100) / 100;
+  const temp = typeof grade.temperature === 'number' ? grade.temperature : 0;
+  if (exposure !== 0 || contrast !== 1 || saturation !== 1 || temp !== 0) {
+    const expMul = Math.pow(2, exposure * 0.5);
+    for (let i = 0; i < rgba.length; i += 4) {
+      let r = rgba[i] * expMul;
+      let g = rgba[i + 1] * expMul;
+      let b = rgba[i + 2] * expMul;
+      r = (r - 127.5) * contrast + 127.5 + temp * 0.6;
+      g = (g - 127.5) * contrast + 127.5;
+      b = (b - 127.5) * contrast + 127.5 - temp * 0.6;
+      const luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      r = luma + (r - luma) * saturation;
+      g = luma + (g - luma) * saturation;
+      b = luma + (b - luma) * saturation;
+      rgba[i] = Math.min(255, Math.max(0, Math.round(r)));
+      rgba[i + 1] = Math.min(255, Math.max(0, Math.round(g)));
+      rgba[i + 2] = Math.min(255, Math.max(0, Math.round(b)));
+    }
+  }
+
+  return rgba;
+}
+
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: '25mb' }));
 
   app.get('/api/engine/health', async (_req, res) => {
+    if (!fs.existsSync(DAEMON_PATH)) {
+      res.json({
+        ok: true,
+        engine: 'MotionStudio Web Engine (Node.js)',
+        decoderBackend: 'js-software',
+        fonts: ['Archivo', 'Bebas', 'Inter', 'Oswald', 'Playfair'],
+      });
+      return;
+    }
     try {
       const health = await nativeEngine.request({ op: 'health' });
       res.json(health);
@@ -284,6 +494,45 @@ async function startServer() {
       const cached = frameCache.get(cacheKey);
       if (cached) {
         res.json({ ok: true, cached: true, ...cached });
+        return;
+      }
+
+      if (!fs.existsSync(DAEMON_PATH)) {
+        const typedProj = projRec as unknown as MotionProject;
+        const histogram = computeSyntheticScopeData(
+          Array.isArray(typedProj.layers) ? typedProj.layers : [],
+          time,
+          typedProj.colorGrade || {
+            exposure: 0,
+            contrast: 100,
+            saturation: 100,
+            temperature: 0,
+            tint: 0,
+            highlights: 0,
+            shadows: 0,
+            lift: [0, 0, 0],
+            gamma: [1, 1, 1],
+            gain: [1, 1, 1],
+          },
+        );
+        const msprojJson = JSON.stringify(slimProject);
+        let framePngDataUrl: string | undefined;
+        if (body.requirePng === true) {
+          const rgba = renderSoftwareFrameRgba(typedProj, time, width, height);
+          const png = encodeRgbaToPng(rgba, width, height);
+          framePngDataUrl = `data:image/png;base64,${png.toString('base64')}`;
+        }
+        res.json({
+          ok: true,
+          cached: false,
+          ...(framePngDataUrl ? { framePngDataUrl } : {}),
+          width,
+          height,
+          frameMs: 0,
+          decoderBackend: 'js-canvas',
+          histogram,
+          msprojJson,
+        });
         return;
       }
 
@@ -406,86 +655,141 @@ async function startServer() {
       args.push(outPath);
 
       const started = Date.now();
-      await new Promise<void>((resolve, reject) => {
-        if (!fs.existsSync(DAEMON_PATH)) {
-          reject(new Error('Native C++ daemon binary not built yet'));
-          return;
+      if (!fs.existsSync(DAEMON_PATH)) {
+        const typedProj = projRec as unknown as MotionProject;
+        if (codec === 'PNG Sequence') {
+          const rgba = renderSoftwareFrameRgba(typedProj, 0, width, height);
+          fs.writeFileSync(outPath, encodeRgbaToPng(rgba, width, height));
+        } else {
+          await new Promise<void>((resolve, reject) => {
+            const ff = spawn('ffmpeg', args, {
+              cwd: ROOT_DIR,
+              stdio: ['pipe', 'ignore', 'pipe'],
+            });
+            let ffErr = '';
+            let settled = false;
+            const timer = setTimeout(() => {
+              if (settled) return;
+              settled = true;
+              ff.kill('SIGKILL');
+              reject(new Error('Export timed out'));
+            }, 240000);
+
+            ff.stderr.on('data', (chunk) => {
+              ffErr += chunk.toString();
+              if (ffErr.length > 4000) ffErr = ffErr.slice(-4000);
+            });
+            ff.stdin.on('error', () => {
+              // Ignore EPIPE if ffmpeg terminates early
+            });
+            ff.on('error', (err) => {
+              if (settled) return;
+              settled = true;
+              clearTimeout(timer);
+              reject(err);
+            });
+            ff.on('exit', (code) => {
+              if (settled) return;
+              settled = true;
+              clearTimeout(timer);
+              if (code === 0) resolve();
+              else reject(new Error(ffErr || `FFmpeg exited with code ${code}`));
+            });
+
+            void (async () => {
+              try {
+                for (let f = 0; f < expectedFrames; f++) {
+                  if (settled || ff.stdin.destroyed) break;
+                  const buf = renderSoftwareFrameRgba(typedProj, f / fps, width, height);
+                  if (!ff.stdin.write(buf)) {
+                    await once(ff.stdin, 'drain');
+                  }
+                }
+                if (!ff.stdin.destroyed) ff.stdin.end();
+              } catch {
+                // Handled by ff exit/error listeners
+              }
+            })();
+          });
         }
-        const renderer = spawn(DAEMON_PATH, ['--pipe-export'], {
-          cwd: ROOT_DIR,
-          stdio: ['pipe', 'pipe', 'pipe'],
-        });
-        const ff = spawn('ffmpeg', args, {
-          cwd: ROOT_DIR,
-          stdio: ['pipe', 'ignore', 'pipe'],
-        });
+      } else {
+        await new Promise<void>((resolve, reject) => {
+          const renderer = spawn(DAEMON_PATH, ['--pipe-export'], {
+            cwd: ROOT_DIR,
+            stdio: ['pipe', 'pipe', 'pipe'],
+          });
+          const ff = spawn('ffmpeg', args, {
+            cwd: ROOT_DIR,
+            stdio: ['pipe', 'ignore', 'pipe'],
+          });
 
-        let ffErr = '';
-        let rErr = '';
-        let settled = false;
-        const timer = setTimeout(() => {
-          if (settled) return;
-          settled = true;
-          renderer.kill('SIGKILL');
-          ff.kill('SIGKILL');
-          reject(new Error('Export timed out'));
-        }, 240000);
+          let ffErr = '';
+          let rErr = '';
+          let settled = false;
+          const timer = setTimeout(() => {
+            if (settled) return;
+            settled = true;
+            renderer.kill('SIGKILL');
+            ff.kill('SIGKILL');
+            reject(new Error('Export timed out'));
+          }, 240000);
 
-        ff.stderr.on('data', (chunk) => {
-          ffErr += chunk.toString();
-          if (ffErr.length > 4000) ffErr = ffErr.slice(-4000);
-        });
-        renderer.stderr.on('data', (chunk) => {
-          rErr += chunk.toString();
-        });
-        ff.stdin.on('error', () => {
-          // Ignore EPIPE if ffmpeg terminates early (e.g., single PNG frame)
-        });
+          ff.stderr.on('data', (chunk) => {
+            ffErr += chunk.toString();
+            if (ffErr.length > 4000) ffErr = ffErr.slice(-4000);
+          });
+          renderer.stderr.on('data', (chunk) => {
+            rErr += chunk.toString();
+          });
+          ff.stdin.on('error', () => {
+            // Ignore EPIPE if ffmpeg terminates early (e.g., single PNG frame)
+          });
 
-        renderer.stdout.pipe(ff.stdin);
-        renderer.stdin.end(
-          JSON.stringify({
-            project: slimProject,
-            mediaPaths,
-            width,
-            height,
-            fps,
-            duration: exportDuration,
-          }) + '\n',
-        );
+          renderer.stdout.pipe(ff.stdin);
+          renderer.stdin.end(
+            JSON.stringify({
+              project: slimProject,
+              mediaPaths,
+              width,
+              height,
+              fps,
+              duration: exportDuration,
+            }) + '\n',
+          );
 
-        let rendererExitCode: number | null = null;
-        renderer.on('exit', (code) => {
-          rendererExitCode = code;
-          if (code !== 0 && !settled) {
-            ff.stdin.destroy();
-          }
+          let rendererExitCode: number | null = null;
+          renderer.on('exit', (code) => {
+            rendererExitCode = code;
+            if (code !== 0 && !settled) {
+              ff.stdin.destroy();
+            }
+          });
+          renderer.on('error', (err) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            ff.kill('SIGKILL');
+            reject(err);
+          });
+          ff.on('error', (err) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            renderer.kill('SIGKILL');
+            reject(err);
+          });
+          ff.on('exit', (code) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            if (code === 0 && (rendererExitCode === null || rendererExitCode === 0)) {
+              resolve();
+            } else {
+              reject(new Error(rErr || ffErr || `FFmpeg exited with code ${code}`));
+            }
+          });
         });
-        renderer.on('error', (err) => {
-          if (settled) return;
-          settled = true;
-          clearTimeout(timer);
-          ff.kill('SIGKILL');
-          reject(err);
-        });
-        ff.on('error', (err) => {
-          if (settled) return;
-          settled = true;
-          clearTimeout(timer);
-          renderer.kill('SIGKILL');
-          reject(err);
-        });
-        ff.on('exit', (code) => {
-          if (settled) return;
-          settled = true;
-          clearTimeout(timer);
-          if (code === 0 && (rendererExitCode === null || rendererExitCode === 0)) {
-            resolve();
-          } else {
-            reject(new Error(rErr || ffErr || `FFmpeg exited with code ${code}`));
-          }
-        });
-      });
+      }
 
       const stat = fs.statSync(outPath);
       res.json({

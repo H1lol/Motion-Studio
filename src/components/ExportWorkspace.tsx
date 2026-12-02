@@ -1,6 +1,24 @@
 import React, { useState } from 'react';
-import { Download, FileJson, ImageDown, Pause, Play, RotateCw, X } from 'lucide-react';
+import {
+  Box,
+  Download,
+  FileCode2,
+  FileJson,
+  FileText,
+  ImageDown,
+  Pause,
+  Play,
+  RotateCw,
+  Subtitles,
+  X,
+} from 'lucide-react';
 import type { MotionProject, RenderJob } from '../engine/types';
+import {
+  exportCaptionsToSrt,
+  exportProjectToEdl,
+  exportProjectToLottie,
+  exportProjectToObj,
+} from '../engine/interchange';
 
 interface ExportWorkspaceProps {
   project: MotionProject;
@@ -21,6 +39,16 @@ const PRESETS: Record<
   Master: { width: 3840, height: 2160, fps: 30, codec: 'ProRes 422', bitrateMbps: 120 },
   Custom: { width: 1920, height: 1080, fps: 30, codec: 'WebM VP9', bitrateMbps: 18 },
 };
+
+function downloadTextFile(filename: string, content: string, mime = 'text/plain') {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
 
 export const ExportWorkspace: React.FC<ExportWorkspaceProps> = ({
   project,
@@ -44,10 +72,10 @@ export const ExportWorkspace: React.FC<ExportWorkspaceProps> = ({
   };
 
   const estSizeMb = ((bitrateMbps * project.duration) / 8).toFixed(1);
+  const safeSlug = project.name.toLowerCase().replace(/[^a-z0-9]+/g, '_') || 'composition';
 
   const handleAddJob = () => {
     const cfg = PRESETS[preset];
-    const safeName = project.name.toLowerCase().replace(/[^a-z0-9]+/g, '_');
     const ext =
       codec === 'ProRes 422'
         ? 'mov'
@@ -69,7 +97,7 @@ export const ExportWorkspace: React.FC<ExportWorkspaceProps> = ({
       status: 'rendering',
       progress: 8,
       createdAt: 'Just now',
-      outputName: `${safeName}_${preset.toLowerCase()}.${ext}`,
+      outputName: `${safeSlug}_${preset.toLowerCase()}.${ext}`,
     });
   };
 
@@ -190,6 +218,59 @@ export const ExportWorkspace: React.FC<ExportWorkspaceProps> = ({
               <FileJson className="w-3.5 h-3.5" />
               <span>Save .msproj</span>
             </button>
+          </div>
+
+          {/* Pipeline & Interchange Formats */}
+          <div className="pt-4 border-t flex flex-col gap-2" style={{ borderColor: 'var(--ms-border)' }}>
+            <div className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--ms-text-muted)' }}>
+              Pipeline Interchange & Subtitles
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  downloadTextFile(`${safeSlug}.lottie.json`, exportProjectToLottie(project), 'application/json')
+                }
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-medium cursor-pointer"
+                style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
+              >
+                <FileCode2 className="w-3.5 h-3.5" style={{ color: 'var(--ms-accent)' }} />
+                <span>Lottie JSON</span>
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  downloadTextFile(`${safeSlug}.edl`, exportProjectToEdl(project), 'text/plain')
+                }
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-medium cursor-pointer"
+                style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
+              >
+                <FileText className="w-3.5 h-3.5" style={{ color: 'var(--ms-accent)' }} />
+                <span>CMX 3600 EDL</span>
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  downloadTextFile(`${safeSlug}.srt`, exportCaptionsToSrt(project.captions ?? []), 'text/plain')
+                }
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-medium cursor-pointer"
+                style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
+              >
+                <Subtitles className="w-3.5 h-3.5" style={{ color: 'var(--ms-accent)' }} />
+                <span>Subtitles (.srt)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  downloadTextFile(`${safeSlug}.obj`, exportProjectToObj(project), 'text/plain')
+                }
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-medium cursor-pointer"
+                style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
+              >
+                <Box className="w-3.5 h-3.5" style={{ color: 'var(--ms-accent)' }} />
+                <span>3D Scene (.obj)</span>
+              </button>
+            </div>
           </div>
         </div>
 

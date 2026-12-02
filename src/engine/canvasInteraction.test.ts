@@ -1,0 +1,80 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  computeRotationAngleDeg,
+  computeScaledTransform,
+  computeTimelineTickStep,
+  generateTimelineTicks,
+  getLayersAtPoint,
+  hitTestLayerAtPoint,
+  hitTestSelectionHandles,
+} from './canvasInteraction';
+import { createNewLayer } from './projectStore';
+
+test('hitTestLayerAtPoint detects rotated layer and cycles overlapping stack', () => {
+  const top = createNewLayer('shape', 10, 1);
+  top.id = 'lyr_top';
+  top.width = 200;
+  top.height = 100;
+  top.transform.rotation = 90; // rotated so height becomes X span (100px) and width becomes Y span (200px)
+
+  const bottom = createNewLayer('shape', 10, 2);
+  bottom.id = 'lyr_bottom';
+  bottom.width = 300;
+  bottom.height = 300;
+
+  const stack = [top, bottom];
+
+  // At (0, 80) -> inside top (rotated 90deg -> Y half-span is 100) and inside bottom
+  const hitTop = hitTestLayerAtPoint(stack, 1, 0, 80);
+  assert.equal(hitTop?.id, 'lyr_top');
+
+  // Cycling from top reveals bottom layer underneath
+  const hitNext = hitTestLayerAtPoint(stack, 1, 0, 80, undefined, {
+    selectedLayerId: 'lyr_top',
+    cycleOverlapping: true,
+  });
+  assert.equal(hitNext?.id, 'lyr_bottom');
+
+  // At (130, 0) -> outside top's rotated X half-span (50+16=66), hits bottom!
+  const hitEdge = hitTestLayerAtPoint(stack, 1, 130, 0);
+  assert.equal(hitEdge?.id, 'lyr_bottom');
+  assert.equal(getLayersAtPoint(stack, 1, 800, 800).length, 0);
+});
+
+test('hitTestSelectionHandles detects corner scale, top rotate lollipop, and center move', () => {
+  const layer = createNewLayer('shape', 10, 1);
+  layer.width = 400;
+  layer.height = 200;
+  layer.transform.scale = 100;
+
+  assert.equal(hitTestSelectionHandles(layer, 1, 200, 100, [layer], undefined, 30), 'scale-se');
+  assert.equal(hitTestSelectionHandles(layer, 1, -200, -100, [layer], undefined, 30), 'scale-nw');
+  assert.equal(hitTestSelectionHandles(layer, 1, 0, -145, [layer], undefined, 45), 'rotate');
+  assert.equal(hitTestSelectionHandles(layer, 1, 0, 0, [layer], undefined, 30), 'move');
+});
+
+test('computeScaledTransform and computeRotationAngleDeg calculate clamped transform math', () => {
+  assert.equal(computeScaledTransform(100, 100, 150), 150);
+  assert.equal(computeScaledTransform(100, 100, 1000), 500);
+  assert.equal(computeScaledTransform(100, 100, 1), 10);
+
+  assert.equal(computeRotationAngleDeg(0, 0, 0, -100), 0);
+  assert.equal(computeRotationAngleDeg(0, 0, 100, 0), 90);
+  assert.equal(computeRotationAngleDeg(0, 0, -100, 0), -90);
+  assert.equal(computeRotationAngleDeg(0, 0, 100, -12, true), 90);
+});
+
+test('timeline tick generation scales beyond 6 seconds cleanly up to 600s', () => {
+  assert.equal(computeTimelineTickStep(8), 1);
+  assert.equal(computeTimelineTickStep(25), 2);
+  assert.equal(computeTimelineTickStep(60), 5);
+
+  const ticks25 = generateTimelineTicks(25);
+  assert.equal(ticks25[0], 0);
+  assert.equal(ticks25[ticks25.length - 1], 25);
+  assert.ok(ticks25.includes(20));
+
+  const ticks60 = generateTimelineTicks(60);
+  assert.equal(ticks60[ticks60.length - 1], 60);
+});

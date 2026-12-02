@@ -49,11 +49,12 @@ export async function renderFrameViaNativeEngine(
   width: number,
   height: number,
   signal?: AbortSignal,
+  requirePng = false,
 ): Promise<NativeRenderResponse> {
   const res = await fetch('/api/engine/render', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ project, time, width, height }),
+    body: JSON.stringify({ project, time, width, height, requirePng }),
     signal,
   });
   return (await res.json()) as NativeRenderResponse;

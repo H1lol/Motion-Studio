@@ -1,10 +1,15 @@
 import React, { useRef, useState } from 'react';
 import {
+  ArrowDown,
+  ArrowUp,
   Copy,
+  Crosshair,
   Diamond,
   Eye,
   EyeOff,
+  FunctionSquare,
   Plus,
+  RotateCcw,
   Search,
   Sparkles,
   Trash2,
@@ -21,6 +26,7 @@ import type {
 } from '../engine/types';
 import { EFFECTS_CATALOG, instantiateEffect } from '../engine/effectsCatalog';
 import { evaluateLayerTransform } from '../engine/interpolator';
+import { evaluateExpression } from '../engine/expressions';
 
 interface InspectorPanelProps {
   project: MotionProject;
@@ -31,9 +37,11 @@ interface InspectorPanelProps {
   onTabChange: (tab: 'inspector' | 'effects' | 'media') => void;
   onUpdateLayer: (id: string, patch: Partial<StudioLayer>) => void;
   onUpdateTransform: (id: string, prop: keyof LayerTransform, value: number) => void;
+  onUpdateLayerTransform?: (id: string, patch: Partial<LayerTransform>) => void;
   onToggleKeyframe: (id: string, prop: KeyframeProperty) => void;
   onDuplicateLayer: (id: string) => void;
   onDeleteLayer: (id: string) => void;
+  onReorderLayer?: (id: string, dir: 'up' | 'down') => void;
   onAddEffect: (layerId: string, effect: AppliedEffect) => void;
   onUpdateEffectParam: (layerId: string, effectId: string, key: string, value: number) => void;
   onToggleEffect: (layerId: string, effectId: string) => void;
@@ -51,9 +59,11 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   onTabChange,
   onUpdateLayer,
   onUpdateTransform,
+  onUpdateLayerTransform,
   onToggleKeyframe,
   onDuplicateLayer,
   onDeleteLayer,
+  onReorderLayer,
   onAddEffect,
   onUpdateEffectParam,
   onToggleEffect,
@@ -63,9 +73,12 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 }) => {
   const [fxQuery, setFxQuery] = useState('');
   const [fxCategory, setFxCategory] = useState<string>('All');
+  const [openExprProp, setOpenExprProp] = useState<KeyframeProperty | null>(null);
   const mediaInputRef = useRef<HTMLInputElement>(null);
 
-  const evaluated = selectedLayer ? evaluateLayerTransform(selectedLayer, currentTime) : null;
+  const evaluated = selectedLayer
+    ? evaluateLayerTransform(selectedLayer, currentTime, project)
+    : null;
 
   const filteredCatalog = EFFECTS_CATALOG.filter((fx) => {
     const matchesSearch =
@@ -146,12 +159,12 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
           <>
             {!selectedLayer || !evaluated ? (
               <div className="py-12 text-center text-xs" style={{ color: 'var(--ms-text-muted)' }}>
-                Select a layer in the Composition or Timeline to edit transform, blending, masks, and properties.
+                Select a layer in the Composition or Timeline to edit transform, parenting, expressions, blending, and masks.
               </div>
             ) : (
               <>
                 {/* Layer Header */}
-                <div className="flex items-center justify-between gap-2 pb-3 border-b" style={{ borderColor: 'var(--ms-border)' }}>
+                <div className="flex items-center justify-between gap-1.5 pb-3 border-b" style={{ borderColor: 'var(--ms-border)' }}>
                   <input
                     aria-label="Layer name"
                     value={selectedLayer.name}
@@ -162,6 +175,28 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                       borderColor: 'var(--ms-border)',
                     }}
                   />
+                  {onReorderLayer && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => onReorderLayer(selectedLayer.id, 'up')}
+                        aria-label="Move layer forward"
+                        className="p-2 rounded-md border cursor-pointer"
+                        style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
+                      >
+                        <ArrowUp className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onReorderLayer(selectedLayer.id, 'down')}
+                        aria-label="Move layer backward"
+                        className="p-2 rounded-md border cursor-pointer"
+                        style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
+                      >
+                        <ArrowDown className="w-3.5 h-3.5" />
+                      </button>
+                    </>
+                  )}
                   <button
                     type="button"
                     onClick={() => onDuplicateLayer(selectedLayer.id)}
@@ -182,10 +217,62 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                   </button>
                 </div>
 
-                {/* Transform Section */}
+                {/* Transform + Expressions Section */}
                 <div className="flex flex-col gap-3">
-                  <div className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--ms-text-muted)' }}>
-                    Transform
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--ms-text-muted)' }}>
+                      Transform & Expressions
+                    </span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (onUpdateLayerTransform) {
+                            onUpdateLayerTransform(selectedLayer.id, { x: 0, y: 0 });
+                          } else {
+                            onUpdateTransform(selectedLayer.id, 'x', 0);
+                            onUpdateTransform(selectedLayer.id, 'y', 0);
+                          }
+                        }}
+                        aria-label="Center position"
+                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] cursor-pointer hover:bg-white/5"
+                        style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
+                      >
+                        <Crosshair className="w-2.5 h-2.5" />
+                        <span>Center</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (onUpdateLayerTransform) {
+                            onUpdateLayerTransform(selectedLayer.id, {
+                              x: 0,
+                              y: 0,
+                              scale: 100,
+                              rotation: 0,
+                              opacity: 100,
+                            });
+                          } else {
+                            onUpdateLayer(selectedLayer.id, {
+                              transform: {
+                                ...selectedLayer.transform,
+                                x: 0,
+                                y: 0,
+                                scale: 100,
+                                rotation: 0,
+                                opacity: 100,
+                              },
+                            });
+                          }
+                        }}
+                        aria-label="Reset transform"
+                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] cursor-pointer hover:bg-white/5"
+                        style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
+                      >
+                        <RotateCcw className="w-2.5 h-2.5" />
+                        <span>Reset</span>
+                      </button>
+                    </div>
                   </div>
 
                   {(
@@ -198,11 +285,33 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                     ] as const
                   ).map(([prop, label, min, max, step, unit]) => {
                     const val = Math.round(evaluated[prop] * 10) / 10;
+                    const exprStr = selectedLayer.expressions?.[prop] ?? '';
+                    const exprActive = exprStr.trim().length > 0;
+                    const exprCheck = exprActive
+                      ? evaluateExpression(exprStr, {
+                          time: currentTime,
+                          value: val,
+                          duration: project.duration,
+                          fps: project.fps,
+                          frame: Math.round(currentTime * project.fps),
+                          index: 0,
+                        })
+                      : null;
+
                     return (
                       <div key={prop} className="flex flex-col gap-1">
                         <div className="flex items-center justify-between text-xs">
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex items-center gap-1">
                             {renderKeyframeButton(prop)}
+                            <button
+                              type="button"
+                              onClick={() => setOpenExprProp(openExprProp === prop ? null : prop)}
+                              aria-label={`Edit expression for ${prop}`}
+                              className="p-1 rounded hover:bg-white/5 cursor-pointer"
+                              style={{ color: exprActive ? '#38bdf8' : 'var(--ms-text-dim)' }}
+                            >
+                              <FunctionSquare className="w-3 h-3" />
+                            </button>
                             <span>{label}</span>
                           </div>
                           <span className="font-mono tabular-nums" style={{ color: 'var(--ms-accent)' }}>
@@ -215,16 +324,42 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                           min={min}
                           max={max}
                           step={step}
-                          value={val}
+                          value={Math.min(max, Math.max(min, val))}
                           onChange={(e) => onUpdateTransform(selectedLayer.id, prop, Number(e.target.value))}
                           className="w-full accent-violet-500 cursor-pointer"
                         />
+                        {(openExprProp === prop || exprActive) && (
+                          <div className="flex flex-col gap-0.5 mt-0.5">
+                            <input
+                              type="text"
+                              placeholder="Expression e.g. sin(time * 3) * 40"
+                              aria-label={`${label} expression`}
+                              value={exprStr}
+                              onChange={(e) =>
+                                onUpdateLayer(selectedLayer.id, {
+                                  expressions: {
+                                    ...(selectedLayer.expressions ?? {}),
+                                    [prop]: e.target.value,
+                                  },
+                                })
+                              }
+                              className="w-full px-2 py-1 rounded border font-mono text-[11px] outline-none"
+                              style={{
+                                backgroundColor: 'var(--ms-bg)',
+                                borderColor: exprCheck && !exprCheck.ok ? '#f43f5e' : 'var(--ms-border)',
+                              }}
+                            />
+                            {exprCheck && !exprCheck.ok && (
+                              <span className="text-[10px] text-rose-400">{exprCheck.error}</span>
+                            )}
+                          </div>
+                        )}
                       </div>
                     );
                   })}
                 </div>
 
-                {/* Text / Shape / Audio Content Properties */}
+                {/* Text Content Properties */}
                 {selectedLayer.type === 'text' && (
                   <div className="flex flex-col gap-3 pt-3 border-t" style={{ borderColor: 'var(--ms-border)' }}>
                     <div className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--ms-text-muted)' }}>
@@ -270,10 +405,11 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                   </div>
                 )}
 
+                {/* Shape Geometry + Trim Paths */}
                 {(selectedLayer.type === 'shape' || selectedLayer.type === '3d') && (
                   <div className="flex flex-col gap-3 pt-3 border-t" style={{ borderColor: 'var(--ms-border)' }}>
                     <div className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--ms-text-muted)' }}>
-                      Geometry & Appearance
+                      Geometry & Trim Paths
                     </div>
                     <div className="grid grid-cols-2 gap-2">
                       <div>
@@ -295,6 +431,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                           <option value="rect">Rectangle</option>
                           <option value="circle">Ellipse</option>
                           <option value="ring">Ring</option>
+                          <option value="polygon">Hex Polygon</option>
                         </select>
                       </div>
                       <div>
@@ -315,15 +452,190 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                         />
                       </div>
                     </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <label className="flex flex-col gap-1 text-[11px]">
+                        <span style={{ color: 'var(--ms-text-muted)' }}>
+                          Trim Start {selectedLayer.trimStartPct ?? 0}%
+                        </span>
+                        <input
+                          type="range"
+                          min={0}
+                          max={95}
+                          value={selectedLayer.trimStartPct ?? 0}
+                          onChange={(e) =>
+                            onUpdateLayer(selectedLayer.id, { trimStartPct: Number(e.target.value) })
+                          }
+                          className="accent-violet-500"
+                        />
+                      </label>
+                      <label className="flex flex-col gap-1 text-[11px]">
+                        <span style={{ color: 'var(--ms-text-muted)' }}>
+                          Trim End {selectedLayer.trimEndPct ?? 100}%
+                        </span>
+                        <input
+                          type="range"
+                          min={5}
+                          max={100}
+                          value={selectedLayer.trimEndPct ?? 100}
+                          onChange={(e) =>
+                            onUpdateLayer(selectedLayer.id, { trimEndPct: Number(e.target.value) })
+                          }
+                          className="accent-violet-500"
+                        />
+                      </label>
+                    </div>
                   </div>
                 )}
 
-                {/* Blending & Timing */}
+                {/* Border & Shadow (Alight Motion style) */}
+                {selectedLayer.type !== 'audio' && (
+                  <div className="flex flex-col gap-3 pt-3 border-t" style={{ borderColor: 'var(--ms-border)' }}>
+                    <div className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--ms-text-muted)' }}>
+                      Border & Shadow
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 items-center">
+                      <label className="flex flex-col gap-1 text-[11px]">
+                        <span style={{ color: 'var(--ms-text-muted)' }}>
+                          Stroke Width ({selectedLayer.strokeWidth ?? 0}px)
+                        </span>
+                        <input
+                          type="range"
+                          aria-label="Border stroke width"
+                          min={0}
+                          max={24}
+                          step={1}
+                          value={selectedLayer.strokeWidth ?? 0}
+                          onChange={(e) =>
+                            onUpdateLayer(selectedLayer.id, { strokeWidth: Number(e.target.value) })
+                          }
+                          className="accent-violet-500 cursor-pointer"
+                        />
+                      </label>
+                      <div>
+                        <label className="text-[11px] block mb-1" style={{ color: 'var(--ms-text-muted)' }}>
+                          Stroke Color
+                        </label>
+                        <input
+                          type="color"
+                          aria-label="Border stroke color"
+                          value={selectedLayer.strokeColor ?? '#a78bfa'}
+                          onChange={(e) =>
+                            onUpdateLayer(selectedLayer.id, { strokeColor: e.target.value })
+                          }
+                          className="w-full h-7 rounded border cursor-pointer bg-transparent"
+                          style={{ borderColor: 'var(--ms-border)' }}
+                        />
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 items-center">
+                      <label className="flex flex-col gap-1 text-[11px]">
+                        <span style={{ color: 'var(--ms-text-muted)' }}>
+                          Shadow Blur ({selectedLayer.shadowBlur ?? 0}px)
+                        </span>
+                        <input
+                          type="range"
+                          aria-label="Shadow blur"
+                          min={0}
+                          max={48}
+                          step={1}
+                          value={selectedLayer.shadowBlur ?? 0}
+                          onChange={(e) =>
+                            onUpdateLayer(selectedLayer.id, { shadowBlur: Number(e.target.value) })
+                          }
+                          className="accent-violet-500 cursor-pointer"
+                        />
+                      </label>
+                      <div>
+                        <label className="text-[11px] block mb-1" style={{ color: 'var(--ms-text-muted)' }}>
+                          Shadow Color
+                        </label>
+                        <input
+                          type="color"
+                          aria-label="Shadow color"
+                          value={
+                            selectedLayer.shadowColor?.startsWith('#')
+                              ? selectedLayer.shadowColor
+                              : '#000000'
+                          }
+                          onChange={(e) =>
+                            onUpdateLayer(selectedLayer.id, { shadowColor: e.target.value })
+                          }
+                          className="w-full h-7 rounded border cursor-pointer bg-transparent"
+                          style={{ borderColor: 'var(--ms-border)' }}
+                        />
+                      </div>
+                    </div>
+                    <label className="flex flex-col gap-1 text-[11px]">
+                      <span style={{ color: 'var(--ms-text-muted)' }}>
+                        Shadow Y Offset ({selectedLayer.shadowOffsetY ?? 8}px)
+                      </span>
+                      <input
+                        type="range"
+                        aria-label="Shadow Y offset"
+                        min={-32}
+                        max={32}
+                        step={1}
+                        value={selectedLayer.shadowOffsetY ?? 8}
+                        onChange={(e) =>
+                          onUpdateLayer(selectedLayer.id, { shadowOffsetY: Number(e.target.value) })
+                        }
+                        className="accent-violet-500 cursor-pointer"
+                      />
+                    </label>
+                  </div>
+                )}
+
+                {/* Parenting, Speed, Blending & Transitions */}
                 <div className="flex flex-col gap-2.5 pt-3 border-t" style={{ borderColor: 'var(--ms-border)' }}>
                   <div className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--ms-text-muted)' }}>
-                    Blending & Timing
+                    Hierarchy, Timing & Transitions
                   </div>
                   <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-[11px] block mb-1" style={{ color: 'var(--ms-text-muted)' }}>
+                        Parent Layer
+                      </label>
+                      <select
+                        aria-label="Parent layer"
+                        value={selectedLayer.parentId ?? ''}
+                        onChange={(e) =>
+                          onUpdateLayer(selectedLayer.id, {
+                            parentId: e.target.value || null,
+                          })
+                        }
+                        className="w-full px-2 py-1 rounded border text-xs"
+                        style={{ backgroundColor: 'var(--ms-panel-alt)', borderColor: 'var(--ms-border)' }}
+                      >
+                        <option value="">None</option>
+                        {project.layers
+                          .filter((l) => l.id !== selectedLayer.id)
+                          .map((l) => (
+                            <option key={l.id} value={l.id}>
+                              {l.name}
+                            </option>
+                          ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="text-[11px] block mb-1" style={{ color: 'var(--ms-text-muted)' }}>
+                        Speed ({(selectedLayer.speed ?? 1).toFixed(2)}x)
+                      </label>
+                      <input
+                        type="number"
+                        aria-label="Layer speed"
+                        min={0.25}
+                        max={4}
+                        step={0.25}
+                        value={selectedLayer.speed ?? 1}
+                        onChange={(e) =>
+                          onUpdateLayer(selectedLayer.id, {
+                            speed: Math.max(0.1, Number(e.target.value)),
+                          })
+                        }
+                        className="w-full px-2 py-1 rounded border text-xs font-mono"
+                        style={{ backgroundColor: 'var(--ms-panel-alt)', borderColor: 'var(--ms-border)' }}
+                      />
+                    </div>
                     <div>
                       <label className="text-[11px] block mb-1" style={{ color: 'var(--ms-text-muted)' }}>
                         Blend Mode
@@ -348,32 +660,33 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                     </div>
                     <div>
                       <label className="text-[11px] block mb-1" style={{ color: 'var(--ms-text-muted)' }}>
-                        Duration (s)
+                        Transition In
                       </label>
-                      <input
-                        type="number"
-                        aria-label="Layer duration"
-                        min={0.2}
-                        max={project.duration}
-                        step={0.1}
-                        value={selectedLayer.duration}
+                      <select
+                        aria-label="Transition in"
+                        value={selectedLayer.transitionIn ?? 'none'}
                         onChange={(e) =>
                           onUpdateLayer(selectedLayer.id, {
-                            duration: Math.max(0.2, Number(e.target.value)),
+                            transitionIn: e.target.value as StudioLayer['transitionIn'],
                           })
                         }
-                        className="w-full px-2 py-1 rounded border text-xs font-mono"
+                        className="w-full px-2 py-1 rounded border text-xs"
                         style={{ backgroundColor: 'var(--ms-panel-alt)', borderColor: 'var(--ms-border)' }}
-                      />
+                      >
+                        <option value="none">None</option>
+                        <option value="fade">Fade In</option>
+                        <option value="wipe">Linear Wipe</option>
+                        <option value="slide">Slide In</option>
+                      </select>
                     </div>
                   </div>
                 </div>
 
-                {/* Masks */}
+                {/* Masks & Roto */}
                 <div className="flex flex-col gap-2 pt-3 border-t" style={{ borderColor: 'var(--ms-border)' }}>
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--ms-text-muted)' }}>
-                      Masks ({selectedLayer.masks.length})
+                      Masks & Roto ({selectedLayer.masks.length})
                     </span>
                     <button
                       type="button"
@@ -408,7 +721,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                       style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
                     >
                       <div className="flex items-center justify-between">
-                        <span className="font-medium">{m.name}</span>
+                        <span className="font-medium">
+                          {m.name} {m.shape === 'bezier' ? `(${m.points?.length ?? 0} pts)` : ''}
+                        </span>
                         <button
                           type="button"
                           onClick={() =>
@@ -427,7 +742,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                           onChange={(e) =>
                             onUpdateLayer(selectedLayer.id, {
                               masks: selectedLayer.masks.map((x) =>
-                                x.id === m.id ? { ...x, shape: e.target.value as 'rect' | 'ellipse' } : x,
+                                x.id === m.id
+                                  ? { ...x, shape: e.target.value as 'rect' | 'ellipse' | 'bezier' }
+                                  : x,
                               ),
                             })
                           }
@@ -436,6 +753,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                         >
                           <option value="ellipse">Ellipse</option>
                           <option value="rect">Rectangle</option>
+                          <option value="bezier">Bezier Spline</option>
                         </select>
                         <input
                           type="range"
@@ -462,7 +780,6 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 
         {activeTab === 'effects' && (
           <>
-            {/* Active Layer Effect Stack */}
             <div className="flex flex-col gap-2.5">
               <div className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--ms-text-muted)' }}>
                 {selectedLayer ? `Active Effects · ${selectedLayer.name}` : 'Select a layer to add effects'}
@@ -534,10 +851,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               })}
             </div>
 
-            {/* Searchable Effects Browser */}
             <div className="flex flex-col gap-2.5 pt-3 border-t" style={{ borderColor: 'var(--ms-border)' }}>
               <div className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--ms-text-muted)' }}>
-                Effects Catalog
+                Effects Catalog ({EFFECTS_CATALOG.length})
               </div>
               <div className="relative">
                 <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2" style={{ color: 'var(--ms-text-dim)' }} />
@@ -555,7 +871,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 />
               </div>
               <div className="flex flex-wrap gap-1">
-                {['All', 'Blur', 'Color', 'Stylize', 'Glow', 'Distortion'].map((cat) => (
+                {['All', 'Blur', 'Color', 'Stylize', 'Glow', 'Distortion', 'Keying'].map((cat) => (
                   <button
                     key={cat}
                     type="button"

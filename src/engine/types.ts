@@ -6,9 +6,16 @@ export type WorkspaceId =
   | '3D'
   | 'Color'
   | 'Audio'
+  | 'Script'
   | 'Export';
 
 export type StudioTheme = 'motion-dark' | 'dark' | 'light' | 'high-contrast';
+
+export type HotkeyPreset = 'default' | 'after-effects' | 'nuke' | 'blender';
+
+export type ViewerChannel = 'rgba' | 'r' | 'g' | 'b' | 'a' | 'luma';
+
+export type ViewportShadingMode = 'wireframe' | 'solid' | 'material' | 'rendered';
 
 export type LayerType =
   | 'text'
@@ -41,6 +48,8 @@ export interface Keyframe {
 }
 
 export type KeyframeTrackMap = Partial<Record<KeyframeProperty, Keyframe[]>>;
+
+export type ExpressionMap = Partial<Record<KeyframeProperty, string>>;
 
 export interface LayerTransform {
   x: number; // relative to comp center in px
@@ -90,15 +99,36 @@ export interface AppliedEffect {
   params: Record<string, number>;
 }
 
+export interface RotoPoint {
+  x: number; // normalized -1..1 relative to layer center or comp
+  y: number;
+}
+
 export interface LayerMask {
   id: string;
   name: string;
-  shape: 'rect' | 'ellipse';
+  shape: 'rect' | 'ellipse' | 'bezier';
   feather: number;
   inverted: boolean;
   enabled: boolean;
   widthPct: number;
   heightPct: number;
+  points?: RotoPoint[];
+}
+
+export interface Layer3DProps {
+  geometryKind: 'plane' | 'studio-rig' | 'torus-knot' | 'terrain' | 'particles';
+  roughness: number; // 0..1
+  metalness: number; // 0..1
+  wireframe: boolean;
+  emissiveColor?: string;
+  particleCount?: number;
+}
+
+export interface AudioEqSettings {
+  lowDb: number; // -12..12
+  midDb: number;
+  highDb: number;
 }
 
 export interface StudioLayer {
@@ -115,8 +145,14 @@ export interface StudioLayer {
   is3D: boolean;
   blendMode: 'normal' | 'screen' | 'multiply' | 'overlay' | 'add';
   colorTag: string;
+  parentId?: string | null;
+  speed?: number; // time remap multiplier, default 1
+  motionBlur?: boolean;
+  transitionIn?: 'none' | 'fade' | 'wipe' | 'slide';
+  transitionDuration?: number;
   transform: LayerTransform;
   keyframes: KeyframeTrackMap;
+  expressions?: ExpressionMap;
   effects: AppliedEffect[];
   masks: LayerMask[];
   // Content properties
@@ -126,13 +162,20 @@ export interface StudioLayer {
   fillColor?: string;
   strokeColor?: string;
   strokeWidth?: number;
+  shadowBlur?: number;
+  shadowColor?: string;
+  shadowOffsetY?: number;
   shapeKind?: 'rect' | 'circle' | 'rounded' | 'ring' | 'polygon';
+  trimStartPct?: number; // 0..100
+  trimEndPct?: number; // 0..100
   width?: number;
   height?: number;
   cornerRadius?: number;
   mediaId?: string;
   audioGainDb?: number;
   audioPan?: number; // -100..100
+  audioEq?: AudioEqSettings;
+  threeD?: Layer3DProps;
 }
 
 export interface MediaAsset {
@@ -145,6 +188,7 @@ export interface MediaAsset {
   dataUrl: string;
   sizeBytes: number;
   addedAt: string;
+  proxyEnabled?: boolean;
 }
 
 export interface GraphNode {
@@ -178,6 +222,22 @@ export interface ColorGradeSettings {
   lift: [number, number, number]; // -0.25 .. 0.25
   gamma: [number, number, number]; // 0.5 .. 1.5
   gain: [number, number, number]; // 0.5 .. 1.5
+  lutId?: string; // 'none' | 'teal_orange' | 'warm_film' | 'cool_noir' | 'bleach_bypass' | 'fade_matte' | 'vivid_punch'
+  lutIntensity?: number; // 0..100
+}
+
+export interface CaptionCue {
+  id: string;
+  startTime: number;
+  endTime: number;
+  text: string;
+}
+
+export interface ProjectSnapshot {
+  id: string;
+  label: string;
+  createdAt: string;
+  projectJson: string;
 }
 
 export interface RenderJob {
@@ -226,6 +286,8 @@ export interface MotionProject {
   edges: GraphEdge[];
   colorGrade: ColorGradeSettings;
   masterGainDb: number;
+  captions?: CaptionCue[];
+  cameraFov?: number;
 }
 
 export interface StudioSettings {
@@ -235,4 +297,5 @@ export interface StudioSettings {
   showSafeAreas: boolean;
   autosaveEnabled: boolean;
   installedPackIds: string[];
+  hotkeyPreset?: HotkeyPreset;
 }

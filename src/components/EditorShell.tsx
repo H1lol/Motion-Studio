@@ -2,7 +2,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Box,
+  Command,
   Download,
+  History,
   ImagePlus,
   Layers,
   MousePointer,
@@ -17,12 +19,15 @@ import {
 } from 'lucide-react';
 import type {
   AppliedEffect,
+  CaptionCue,
   InterpolationType,
   KeyframeProperty,
+  Layer3DProps,
   LayerTransform,
   LayerType,
   MediaAsset,
   MotionProject,
+  ProjectSnapshot,
   RenderJob,
   StudioLayer,
   StudioSettings,
@@ -36,6 +41,7 @@ import {
   type NativeHistogram,
   type NativeRenderResponse,
 } from '../engine/nativeClient';
+import { studioAudioEngine } from '../engine/audioEngine';
 import { CompositionViewer } from './CompositionViewer';
 import { TimelinePanel } from './TimelinePanel';
 import { InspectorPanel } from './InspectorPanel';
@@ -43,7 +49,10 @@ import { NodesWorkspace } from './NodesWorkspace';
 import { Stage3DWorkspace } from './Stage3DWorkspace';
 import { ColorWorkspace } from './ColorWorkspace';
 import { AudioWorkspace } from './AudioWorkspace';
+import { ScriptWorkspace } from './ScriptWorkspace';
 import { ExportWorkspace } from './ExportWorkspace';
+import { CommandPalette, type PaletteCommand } from './CommandPalette';
+import { SnapshotsModal } from './SnapshotsModal';
 
 interface EditorShellProps {
   project: MotionProject;
@@ -67,8 +76,33 @@ const WORKSPACES: WorkspaceId[] = [
   '3D',
   'Color',
   'Audio',
+  'Script',
   'Export',
 ];
+
+const SNAPSHOTS_KEY = 'motionstudio_snapshots_v1';
+
+function loadSnapshots(projectId: string): ProjectSnapshot[] {
+  try {
+    const raw = localStorage.getItem(SNAPSHOTS_KEY);
+    if (!raw) return [];
+    const map = JSON.parse(raw) as Record<string, ProjectSnapshot[]>;
+    return Array.isArray(map[projectId]) ? map[projectId] : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveSnapshots(projectId: string, list: ProjectSnapshot[]) {
+  try {
+    const raw = localStorage.getItem(SNAPSHOTS_KEY);
+    const map = raw ? (JSON.parse(raw) as Record<string, ProjectSnapshot[]>) : {};
+    map[projectId] = list.slice(0, 15);
+    localStorage.setItem(SNAPSHOTS_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore quota errors
+  }
+}
 
 export const EditorShell: React.FC<EditorShellProps> = ({
   project,
@@ -86,6 +120,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
   const [workspace, setWorkspace] = useState<WorkspaceId>('Edit');
   const [currentTime, setCurrentTime] = useState(1.2);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [playbackRate, setPlaybackRate] = useState(1);
   const [loop, setLoop] = useState(true);
   const [selectedLayerId, setSelectedLayerId] = useState<string | null>(
     project.layers[0]?.id ?? null,
@@ -99,6 +134,9 @@ export const EditorShell: React.FC<EditorShellProps> = ({
   const [activeTool, setActiveTool] = useState<'select' | 'text' | 'shape'>('select');
   const [renderQueue, setRenderQueue] = useState<RenderJob[]>([]);
   const [nativeHistogram, setNativeHistogram] = useState<NativeHistogram | null>(null);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [snapshotsOpen, setSnapshotsOpen] = useState(false);
+  const [snapshots, setSnapshots] = useState<ProjectSnapshot[]>(() => loadSnapshots(project.id));
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const mediaInputRef = useRef<HTMLInputElement>(null);
@@ -106,7 +144,10 @@ export const EditorShell: React.FC<EditorShellProps> = ({
   const canceledJobsRef = useRef<Set<string>>(new Set());
   const exportTimersRef = useRef<Map<string, number>>(new Map());
 
-  // Sync graph editor and inspector tab on workspace switch
+  useEffect(() => {
+    setSnapshots(loadSnapshots(project.id));
+  }, [project.id]);
+
   const switchWorkspace = (ws: WorkspaceId) => {
     setWorkspace(ws);
     if (ws === 'Animation') {
@@ -119,6 +160,11 @@ export const EditorShell: React.FC<EditorShellProps> = ({
     }
   };
 
+  // Sync audio playback with transport
+  useEffect(() => {
+    studioAudioEngine.syncPlayback(project, currentTime, isPlaying);
+  }, [isPlaying, project.id, project.masterGainDb]);
+
   // Playback animation loop
   useEffect(() => {
     if (!isPlaying) return;
@@ -126,10 +172,11 @@ export const EditorShell: React.FC<EditorShellProps> = ({
     let last = performance.now();
 
     const step = (now: number) => {
-      const dt = Math.min(0.1, (now - last) / 1000);
+      const dt = Math.min(0.1, (now - last) / 1000) * playbackRate;
       last = now;
       setCurrentTime((prev) => {
         const next = prev + dt;
+        if (next < 0) return loop ? project.duration : 0;
         if (next >= project.duration) {
           if (loop) return 0;
           setIsPlaying(false);
@@ -141,12 +188,13 @@ export const EditorShell: React.FC<EditorShellProps> = ({
     };
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
-  }, [isPlaying, loop, project.duration]);
+  }, [isPlaying, loop, playbackRate, project.duration]);
 
-  // Clean up any in-flight export creep timers on unmount
+  // Clean up any in-flight export creep timers and audio on unmount
   useEffect(() => {
     const timers = exportTimersRef.current;
     return () => {
+      studioAudioEngine.stopAll();
       for (const id of timers.values()) {
         window.clearInterval(id);
       }
@@ -229,24 +277,6 @@ export const EditorShell: React.FC<EditorShellProps> = ({
     }
   };
 
-  // Keyboard shortcuts
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      if (e.code === 'Space') {
-        e.preventDefault();
-        setIsPlaying((p) => !p);
-      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
-        e.preventDefault();
-        if (e.shiftKey) onRedo();
-        else onUndo();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onUndo, onRedo]);
-
   const selectedLayer = project.layers.find((l) => l.id === selectedLayerId) ?? null;
 
   const updateLayer = (id: string, patch: Partial<StudioLayer>, recordHistory = true) => {
@@ -257,6 +287,93 @@ export const EditorShell: React.FC<EditorShellProps> = ({
         layers: project.layers.map((l) => (l.id === id ? { ...l, ...patch } : l)),
       },
       recordHistory,
+    );
+  };
+
+  const handleUpdateDuration = (nextDuration: number, extendBoundaryLayers = false) => {
+    const clamped = Math.min(600, Math.max(1, Math.round(nextDuration * 10) / 10));
+    const prevDur = project.duration;
+    onChangeProject(
+      {
+        ...project,
+        updatedAt: 'Just now',
+        duration: clamped,
+        layers: extendBoundaryLayers && clamped > prevDur
+          ? project.layers.map((l) => {
+              const end = l.startTime + l.duration;
+              if (end >= prevDur - 0.15) {
+                return {
+                  ...l,
+                  duration: Math.max(0.2, Math.round((clamped - l.startTime) * 100) / 100),
+                };
+              }
+              return l;
+            })
+          : project.layers,
+      },
+      true,
+    );
+    setCurrentTime((t) => Math.min(clamped, Math.max(0, t)));
+  };
+
+  const handleUpdateLayerAndDuration = (
+    layerId: string,
+    patch: Partial<StudioLayer>,
+    nextDuration: number,
+    recordHistory = true,
+  ) => {
+    const clampedDuration = Math.min(600, Math.max(1, Math.round(nextDuration * 10) / 10));
+    onChangeProject(
+      {
+        ...project,
+        updatedAt: 'Just now',
+        duration: Math.max(project.duration, clampedDuration),
+        layers: project.layers.map((l) => (l.id === layerId ? { ...l, ...patch } : l)),
+      },
+      recordHistory,
+    );
+  };
+
+  const handleUpdateLayerTransform = (id: string, patch: Partial<LayerTransform>) => {
+    onChangeProject(
+      {
+        ...project,
+        updatedAt: 'Just now',
+        layers: project.layers.map((l) => {
+          if (l.id !== id) return l;
+          let nextLayer: StudioLayer = {
+            ...l,
+            transform: { ...l.transform, ...patch },
+          };
+          const kfProps: KeyframeProperty[] = ['x', 'y', 'z', 'scale', 'rotation', 'opacity'];
+          for (const prop of kfProps) {
+            const nextVal = patch[prop];
+            if (typeof nextVal === 'number' && (nextLayer.keyframes[prop]?.length ?? 0) > 0) {
+              nextLayer = upsertLayerKeyframe(nextLayer, prop, currentTime, nextVal);
+            }
+          }
+          return nextLayer;
+        }),
+      },
+      false,
+    );
+  };
+
+  const handleReorderLayer = (id: string, dir: 'up' | 'down') => {
+    const idx = project.layers.findIndex((l) => l.id === id);
+    if (idx < 0) return;
+    const targetIdx = dir === 'up' ? idx - 1 : idx + 1;
+    if (targetIdx < 0 || targetIdx >= project.layers.length) return;
+    const nextLayers = [...project.layers];
+    const [item] = nextLayers.splice(idx, 1);
+    nextLayers.splice(targetIdx, 0, item);
+    onChangeProject(
+      {
+        ...project,
+        updatedAt: 'Just now',
+        layers: nextLayers,
+      },
+      true,
     );
   };
 
@@ -302,7 +419,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
             },
           };
         }
-        const evaluated = evaluateLayerTransform(l, currentTime);
+        const evaluated = evaluateLayerTransform(l, currentTime, project);
         return upsertLayerKeyframe(l, prop, currentTime, evaluated[prop]);
       }),
     });
@@ -410,6 +527,43 @@ export const EditorShell: React.FC<EditorShellProps> = ({
     });
   };
 
+  // Global Keyboard shortcuts (Command Palette, Playback, J/K/L, Split, Marker, Undo/Redo)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen((v) => !v);
+        return;
+      }
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        setPlaybackRate(1);
+        setIsPlaying((p) => !p);
+      } else if (e.key.toLowerCase() === 'k') {
+        setIsPlaying(false);
+        setPlaybackRate(1);
+      } else if (e.key.toLowerCase() === 'l') {
+        setPlaybackRate(2);
+        setIsPlaying(true);
+      } else if (e.key.toLowerCase() === 'j') {
+        setPlaybackRate(-1);
+        setIsPlaying(true);
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) onRedo();
+        else onUndo();
+      } else if (e.key.toLowerCase() === 's' && !e.metaKey && !e.ctrlKey) {
+        splitSelectedAtPlayhead();
+      } else if (e.key.toLowerCase() === 'm' && !e.metaKey && !e.ctrlKey) {
+        addMarkerAtPlayhead();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onUndo, onRedo, selectedLayer, currentTime, project]);
+
   const handleImportMedia = (files: FileList) => {
     Array.from(files).forEach((file) => {
       const reader = new FileReader();
@@ -460,6 +614,8 @@ export const EditorShell: React.FC<EditorShellProps> = ({
         currentTime,
         Math.min(1280, Math.max(64, project.width)),
         Math.min(1280, Math.max(64, project.height)),
+        undefined,
+        !canvasRef.current,
       );
       if (res.ok && res.framePngDataUrl) {
         if (res.msprojJson) msprojJsonRef.current = res.msprojJson;
@@ -533,6 +689,90 @@ export const EditorShell: React.FC<EditorShellProps> = ({
     }
   };
 
+  const createSnapshot = (label: string) => {
+    const snap: ProjectSnapshot = {
+      id: `snap_${Date.now().toString(36)}`,
+      label,
+      createdAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      projectJson: JSON.stringify(project),
+    };
+    const next = [snap, ...snapshots];
+    setSnapshots(next);
+    saveSnapshots(project.id, next);
+  };
+
+  const paletteCommands: PaletteCommand[] = [
+    ...WORKSPACES.map((ws) => ({
+      id: `ws_${ws}`,
+      label: `Switch to ${ws} Workspace`,
+      category: 'Workspace',
+      run: () => switchWorkspace(ws),
+    })),
+    {
+      id: 'add_text',
+      label: 'Add Text Layer',
+      category: 'Layer',
+      run: () => addLayer('text'),
+    },
+    {
+      id: 'add_shape',
+      label: 'Add Shape Layer',
+      category: 'Layer',
+      run: () => addLayer('shape'),
+    },
+    {
+      id: 'add_3d',
+      label: 'Add 3D Stage Mesh',
+      category: 'Layer',
+      run: () => addLayer('3d'),
+    },
+    {
+      id: 'toggle_play',
+      label: isPlaying ? 'Pause Playback' : 'Play Composition',
+      category: 'Transport',
+      shortcut: 'Space',
+      run: () => setIsPlaying((p) => !p),
+    },
+    {
+      id: 'split_clip',
+      label: 'Split Selected Layer at Playhead',
+      category: 'Timeline',
+      shortcut: 'S',
+      run: splitSelectedAtPlayhead,
+    },
+    {
+      id: 'add_marker',
+      label: 'Add Marker at Playhead',
+      category: 'Timeline',
+      shortcut: 'M',
+      run: addMarkerAtPlayhead,
+    },
+    {
+      id: 'toggle_safe',
+      label: showSafeAreas ? 'Hide Safe Areas' : 'Show Safe Areas',
+      category: 'Viewer',
+      run: () => setShowSafeAreas((v) => !v),
+    },
+    {
+      id: 'toggle_grid',
+      label: showGrid ? 'Hide Viewer Grid' : 'Show Viewer Grid',
+      category: 'Viewer',
+      run: () => setShowGrid((v) => !v),
+    },
+    {
+      id: 'open_snapshots',
+      label: 'Open Version Snapshots & Recovery',
+      category: 'Project',
+      run: () => setSnapshotsOpen(true),
+    },
+    {
+      id: 'open_settings',
+      label: 'Open Studio Settings',
+      category: 'Studio',
+      run: onOpenSettings,
+    },
+  ];
+
   return (
     <div
       className="h-screen flex flex-col overflow-hidden"
@@ -540,7 +780,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
     >
       {/* Top Toolbar */}
       <header
-        className="h-12 px-3 border-b flex items-center justify-between gap-3 shrink-0"
+        className="h-12 px-3 border-b flex items-center justify-between gap-2 shrink-0"
         style={{ backgroundColor: 'var(--ms-panel)', borderColor: 'var(--ms-border)' }}
       >
         <div className="flex items-center gap-2 min-w-0">
@@ -560,7 +800,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
             className="w-6 h-6 rounded shrink-0 hidden sm:block"
           />
 
-          <span className="font-display text-sm font-semibold truncate max-w-[140px] sm:max-w-[200px]">
+          <span className="font-display text-sm font-semibold truncate max-w-[120px] sm:max-w-[180px]">
             {project.name}
           </span>
 
@@ -575,7 +815,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
         {/* Workspace Switcher */}
         <nav
           aria-label="Workspaces"
-          className="hidden xl:flex items-center gap-1 p-1 rounded-lg border"
+          className="hidden xl:flex items-center gap-0.5 p-1 rounded-lg border"
           style={{ backgroundColor: 'var(--ms-panel-alt)', borderColor: 'var(--ms-border)' }}
         >
           {WORKSPACES.map((ws) => (
@@ -596,6 +836,25 @@ export const EditorShell: React.FC<EditorShellProps> = ({
 
         {/* Right Actions */}
         <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setPaletteOpen(true)}
+            aria-label="Command Palette (Ctrl+K)"
+            className="hidden sm:inline-flex items-center gap-1.5 px-2 py-1.5 rounded-md border text-xs cursor-pointer"
+            style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)', color: 'var(--ms-text-muted)' }}
+          >
+            <Command className="w-3.5 h-3.5" />
+            <span className="font-mono text-[10px]">Ctrl+K</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSnapshotsOpen(true)}
+            aria-label="Version Snapshots"
+            className="p-1.5 rounded-md border cursor-pointer"
+            style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
+          >
+            <History className="w-4 h-4" />
+          </button>
           <button
             type="button"
             onClick={onUndo}
@@ -648,7 +907,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
         </div>
       </header>
 
-      {/* Scrollable Compact Workspace Bar + Mobile Viewer/Inspector Switch (Mobile / Tablet / Narrow Desktop) */}
+      {/* Scrollable Compact Workspace Bar (Mobile / Tablet / Narrow Desktop) */}
       <div
         className="xl:hidden flex items-center justify-between gap-2 px-3 py-1.5 border-b shrink-0"
         style={{ backgroundColor: 'var(--ms-panel-alt)', borderColor: 'var(--ms-border)' }}
@@ -669,7 +928,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
             </button>
           ))}
         </div>
-        {workspace !== 'Export' && (
+        {workspace !== 'Export' && workspace !== 'Script' && workspace !== 'Nodes' && (
           <div
             className="flex lg:hidden items-center p-0.5 rounded border shrink-0"
             style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel)' }}
@@ -763,9 +1022,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setInspectorTab('effects');
-                }}
+                onClick={() => setInspectorTab('effects')}
                 aria-label="Effects Browser"
                 className="p-2 rounded-lg cursor-pointer hover:bg-white/5"
                 style={{
@@ -820,9 +1077,14 @@ export const EditorShell: React.FC<EditorShellProps> = ({
               />
             </div>
 
-            {/* Center Viewport: Nodes, 3D Stage, or Composition Viewer */}
-            <div className={`${mobilePane === 'viewer' ? 'flex' : 'hidden lg:flex'} flex-1 min-h-0 flex-col`}>
-              {workspace === 'Nodes' ? (
+            {/* Center Viewport: Script, Nodes, 3D Stage, or Composition Viewer */}
+            <div className={`${mobilePane === 'viewer' || workspace === 'Script' || workspace === 'Nodes' ? 'flex' : 'hidden lg:flex'} flex-1 min-h-0 min-w-0 flex-col`}>
+              {workspace === 'Script' ? (
+                <ScriptWorkspace
+                  project={project}
+                  onApplyProject={(next) => onChangeProject(next, true)}
+                />
+              ) : workspace === 'Nodes' ? (
                 <NodesWorkspace
                   project={project}
                   onUpdateNodes={(nodes, edges) =>
@@ -835,7 +1097,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
                   currentTime={currentTime}
                   selectedLayerId={selectedLayerId}
                   onSelectLayer={(id) => setSelectedLayerId(id)}
-                  onUpdateLayer3D={(id, patch, is3D) =>
+                  onUpdateLayer3D={(id, patch, is3D, threeDPatch?: Partial<Layer3DProps>) =>
                     onChangeProject({
                       ...project,
                       updatedAt: 'Just now',
@@ -845,10 +1107,22 @@ export const EditorShell: React.FC<EditorShellProps> = ({
                               ...l,
                               is3D: is3D ?? l.is3D,
                               transform: { ...l.transform, ...patch },
+                              threeD: threeDPatch
+                                ? {
+                                    geometryKind: l.threeD?.geometryKind ?? 'plane',
+                                    roughness: l.threeD?.roughness ?? 0.42,
+                                    metalness: l.threeD?.metalness ?? 0.25,
+                                    wireframe: l.threeD?.wireframe ?? false,
+                                    ...threeDPatch,
+                                  }
+                                : l.threeD,
                             }
                           : l,
                       ),
                     })
+                  }
+                  onUpdateCameraFov={(cameraFov) =>
+                    onChangeProject({ ...project, cameraFov }, false)
                   }
                 />
               ) : (
@@ -862,18 +1136,18 @@ export const EditorShell: React.FC<EditorShellProps> = ({
                   showSafeAreas={showSafeAreas}
                   canvasRef={canvasRef}
                   onSelectLayer={(id) => setSelectedLayerId(id)}
-                  onUpdateLayerPosition={(id, x, y) => {
-                    onChangeProject(
-                      {
-                        ...project,
-                        layers: project.layers.map((l) =>
-                          l.id === id ? { ...l, transform: { ...l.transform, x, y } } : l,
-                        ),
-                      },
-                      false,
-                    );
+                  onUpdateLayerPosition={(id, x, y) => handleUpdateLayerTransform(id, { x, y })}
+                  onUpdateLayerTransform={handleUpdateLayerTransform}
+                  onUpdateLayer={(id, patch) => updateLayer(id, patch)}
+                  onToggleKeyframe={toggleKeyframeAtPlayhead}
+                  onDuplicateLayer={duplicateLayer}
+                  onDeleteLayer={deleteLayer}
+                  onReorderLayer={handleReorderLayer}
+                  onOpenEffectsTab={() => setInspectorTab('effects')}
+                  onTogglePlay={() => {
+                    setPlaybackRate(1);
+                    setIsPlaying((p) => !p);
                   }}
-                  onTogglePlay={() => setIsPlaying((p) => !p)}
                   onStepFrame={(dir) => {
                     setIsPlaying(false);
                     const step = 1 / Math.max(1, project.fps);
@@ -892,88 +1166,92 @@ export const EditorShell: React.FC<EditorShellProps> = ({
             </div>
 
             {/* Right Inspector / Effects / Media Dock */}
-            <div className={`${mobilePane === 'inspector' ? 'flex flex-1 min-h-0' : 'hidden lg:flex'} lg:flex-none`}>
-              <InspectorPanel
-                project={project}
-                settings={settings}
-                currentTime={currentTime}
-                selectedLayer={selectedLayer}
-                activeTab={inspectorTab}
-                onTabChange={setInspectorTab}
-                onUpdateLayer={(id, patch) => updateLayer(id, patch)}
-                onUpdateTransform={updateTransform}
-                onToggleKeyframe={toggleKeyframeAtPlayhead}
-                onDuplicateLayer={duplicateLayer}
-                onDeleteLayer={deleteLayer}
-                onAddEffect={(layerId, fx: AppliedEffect) => {
-                  onChangeProject({
-                    ...project,
-                    updatedAt: 'Just now',
-                    layers: project.layers.map((l) =>
-                      l.id === layerId ? { ...l, effects: [...l.effects, fx] } : l,
-                    ),
-                  });
-                }}
-                onUpdateEffectParam={(layerId, effectId, key, value) => {
-                  onChangeProject({
-                    ...project,
-                    layers: project.layers.map((l) =>
-                      l.id === layerId
-                        ? {
-                            ...l,
-                            effects: l.effects.map((fx) =>
-                              fx.id === effectId
-                                ? { ...fx, params: { ...fx.params, [key]: value } }
-                                : fx,
-                            ),
-                          }
-                        : l,
-                    ),
-                  });
-                }}
-                onToggleEffect={(layerId, effectId) => {
-                  onChangeProject({
-                    ...project,
-                    layers: project.layers.map((l) =>
-                      l.id === layerId
-                        ? {
-                            ...l,
-                            effects: l.effects.map((fx) =>
-                              fx.id === effectId ? { ...fx, enabled: !fx.enabled } : fx,
-                            ),
-                          }
-                        : l,
-                    ),
-                  });
-                }}
-                onRemoveEffect={(layerId, effectId) => {
-                  onChangeProject({
-                    ...project,
-                    layers: project.layers.map((l) =>
-                      l.id === layerId
-                        ? { ...l, effects: l.effects.filter((fx) => fx.id !== effectId) }
-                        : l,
-                    ),
-                  });
-                }}
-                onImportMedia={handleImportMedia}
-                onAddMediaToTimeline={(asset) => {
-                  const layerType: LayerType =
-                    asset.kind === 'audio' ? 'audio' : asset.kind === 'video' ? 'video' : 'image';
-                  const layer = createNewLayer(
-                    layerType,
-                    project.duration,
-                    project.layers.length + 1,
-                    asset,
-                  );
-                  onChangeProject({
-                    ...project,
-                    layers: [layer, ...project.layers],
-                  });
-                  setSelectedLayerId(layer.id);
-                }}
-              />
-            </div>
+            {workspace !== 'Script' && workspace !== 'Nodes' && (
+              <div className={`${mobilePane === 'inspector' ? 'flex flex-1 min-h-0' : 'hidden lg:flex'} lg:flex-none`}>
+                <InspectorPanel
+                  project={project}
+                  settings={settings}
+                  currentTime={currentTime}
+                  selectedLayer={selectedLayer}
+                  activeTab={inspectorTab}
+                  onTabChange={setInspectorTab}
+                  onUpdateLayer={(id, patch) => updateLayer(id, patch)}
+                  onUpdateTransform={updateTransform}
+                  onUpdateLayerTransform={handleUpdateLayerTransform}
+                  onToggleKeyframe={toggleKeyframeAtPlayhead}
+                  onDuplicateLayer={duplicateLayer}
+                  onDeleteLayer={deleteLayer}
+                  onReorderLayer={handleReorderLayer}
+                  onAddEffect={(layerId, fx: AppliedEffect) => {
+                    onChangeProject({
+                      ...project,
+                      updatedAt: 'Just now',
+                      layers: project.layers.map((l) =>
+                        l.id === layerId ? { ...l, effects: [...l.effects, fx] } : l,
+                      ),
+                    });
+                  }}
+                  onUpdateEffectParam={(layerId, effectId, key, value) => {
+                    onChangeProject({
+                      ...project,
+                      layers: project.layers.map((l) =>
+                        l.id === layerId
+                          ? {
+                              ...l,
+                              effects: l.effects.map((fx) =>
+                                fx.id === effectId
+                                  ? { ...fx, params: { ...fx.params, [key]: value } }
+                                  : fx,
+                              ),
+                            }
+                          : l,
+                      ),
+                    });
+                  }}
+                  onToggleEffect={(layerId, effectId) => {
+                    onChangeProject({
+                      ...project,
+                      layers: project.layers.map((l) =>
+                        l.id === layerId
+                          ? {
+                              ...l,
+                              effects: l.effects.map((fx) =>
+                                fx.id === effectId ? { ...fx, enabled: !fx.enabled } : fx,
+                              ),
+                            }
+                          : l,
+                      ),
+                    });
+                  }}
+                  onRemoveEffect={(layerId, effectId) => {
+                    onChangeProject({
+                      ...project,
+                      layers: project.layers.map((l) =>
+                        l.id === layerId
+                          ? { ...l, effects: l.effects.filter((fx) => fx.id !== effectId) }
+                          : l,
+                      ),
+                    });
+                  }}
+                  onImportMedia={handleImportMedia}
+                  onAddMediaToTimeline={(asset) => {
+                    const layerType: LayerType =
+                      asset.kind === 'audio' ? 'audio' : asset.kind === 'video' ? 'video' : 'image';
+                    const layer = createNewLayer(
+                      layerType,
+                      project.duration,
+                      project.layers.length + 1,
+                      asset,
+                    );
+                    onChangeProject({
+                      ...project,
+                      layers: [layer, ...project.layers],
+                    });
+                    setSelectedLayerId(layer.id);
+                  }}
+                />
+              </div>
+            )}
           </div>
 
           {/* Bottom Dock: Color, Audio, or Timeline */}
@@ -1013,13 +1291,44 @@ export const EditorShell: React.FC<EditorShellProps> = ({
               onAddLayer={addLayer}
               onSplitAtPlayhead={splitSelectedAtPlayhead}
               onAddMarker={addMarkerAtPlayhead}
-              onUpdateLayer={(id, patch) => updateLayer(id, patch)}
+              onUpdateLayer={updateLayer}
+              onUpdateDuration={handleUpdateDuration}
+              onUpdateLayerAndDuration={handleUpdateLayerAndDuration}
               onToggleKeyframeAtPlayhead={toggleKeyframeAtPlayhead}
               onUpdateKeyframeInterpolation={updateKeyframeInterpolation}
+              onUpdateCaptions={(captions: CaptionCue[]) =>
+                onChangeProject({ ...project, updatedAt: 'Just now', captions })
+              }
             />
           )}
         </div>
       )}
+
+      <CommandPalette
+        open={paletteOpen}
+        commands={paletteCommands}
+        onClose={() => setPaletteOpen(false)}
+      />
+
+      <SnapshotsModal
+        open={snapshotsOpen}
+        snapshots={snapshots}
+        onCreateSnapshot={createSnapshot}
+        onRestoreSnapshot={(snap) => {
+          try {
+            const restored = JSON.parse(snap.projectJson) as MotionProject;
+            onChangeProject(restored, true);
+          } catch {
+            // Ignore malformed snapshot
+          }
+        }}
+        onDeleteSnapshot={(id) => {
+          const next = snapshots.filter((s) => s.id !== id);
+          setSnapshots(next);
+          saveSnapshots(project.id, next);
+        }}
+        onClose={() => setSnapshotsOpen(false)}
+      />
     </div>
   );
 };

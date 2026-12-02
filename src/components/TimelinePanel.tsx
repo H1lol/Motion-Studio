@@ -5,6 +5,7 @@ import {
   ChevronDown,
   ChevronRight,
   Diamond,
+  Download,
   Eye,
   EyeOff,
   Film,
@@ -13,15 +14,19 @@ import {
   Magnet,
   Music,
   Plus,
+  Repeat,
   Scissors,
   Sliders,
   Square,
+  Trash2,
   Type,
   Unlock,
+  Upload,
   Volume2,
   VolumeX,
 } from 'lucide-react';
 import type {
+  CaptionCue,
   InterpolationType,
   KeyframeProperty,
   LayerType,
@@ -29,6 +34,8 @@ import type {
   StudioLayer,
 } from '../engine/types';
 import { formatTimecode, snapTime } from '../engine/interpolator';
+import { generateTimelineTicks } from '../engine/canvasInteraction';
+import { exportCaptionsToSrt, parseSubtitles } from '../engine/interchange';
 
 interface TimelinePanelProps {
   project: MotionProject;
@@ -43,7 +50,14 @@ interface TimelinePanelProps {
   onAddLayer: (type: LayerType) => void;
   onSplitAtPlayhead: () => void;
   onAddMarker: () => void;
-  onUpdateLayer: (id: string, patch: Partial<StudioLayer>) => void;
+  onUpdateLayer: (id: string, patch: Partial<StudioLayer>, recordHistory?: boolean) => void;
+  onUpdateDuration?: (nextDuration: number, extendBoundaryLayers?: boolean) => void;
+  onUpdateLayerAndDuration?: (
+    layerId: string,
+    patch: Partial<StudioLayer>,
+    nextDuration: number,
+    recordHistory?: boolean,
+  ) => void;
   onToggleKeyframeAtPlayhead: (layerId: string, prop: KeyframeProperty) => void;
   onUpdateKeyframeInterpolation: (
     layerId: string,
@@ -51,6 +65,7 @@ interface TimelinePanelProps {
     kfId: string,
     mode: InterpolationType,
   ) => void;
+  onUpdateCaptions?: (captions: CaptionCue[]) => void;
 }
 
 const LAYER_ICONS: Record<LayerType, React.ReactNode> = {
@@ -79,13 +94,28 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
   onSplitAtPlayhead,
   onAddMarker,
   onUpdateLayer,
+  onUpdateDuration,
+  onUpdateLayerAndDuration,
   onToggleKeyframeAtPlayhead,
   onUpdateKeyframeInterpolation,
+  onUpdateCaptions,
 }) => {
   const [zoom, setZoom] = useState(1);
   const [addMenuOpen, setAddMenuOpen] = useState(false);
   const [graphProp, setGraphProp] = useState<KeyframeProperty>('y');
+  const [selectedKfId, setSelectedKfId] = useState<string | null>(null);
+  const [captionsTabOpen, setCaptionsTabOpen] = useState(false);
+
   const trackAreaRef = useRef<HTMLDivElement>(null);
+  const subInputRef = useRef<HTMLInputElement>(null);
+  const rulerDragRef = useRef(false);
+  const clipDragRef = useRef<{
+    layerId: string;
+    mode: 'move' | 'trimStart' | 'trimEnd';
+    startClientX: number;
+    origStart: number;
+    origDuration: number;
+  } | null>(null);
 
   const selectedLayer = project.layers.find((l) => l.id === selectedLayerId) ?? project.layers[0] ?? null;
 
@@ -93,7 +123,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
     const el = trackAreaRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
-    const pct = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+    const pct = Math.min(1, Math.max(0, (clientX - rect.left) / Math.max(1, rect.width)));
     const rawTime = pct * project.duration;
     const snapped = snapTime(
       rawTime,
@@ -104,9 +134,56 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
     onSeek(Math.min(project.duration, Math.max(0, snapped)));
   };
 
-  const playheadPct = Math.min(100, Math.max(0, (currentTime / Math.max(0.1, project.duration)) * 100));
+  const handleClipPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = clipDragRef.current;
+    const el = trackAreaRef.current;
+    if (!d || !el) return;
+    const rect = el.getBoundingClientRect();
+    const dt = ((e.clientX - d.startClientX) / Math.max(1, rect.width)) * project.duration;
 
-  const ticks = Array.from({ length: Math.min(20, Math.ceil(project.duration) + 1) }, (_, i) => i);
+    if (d.mode === 'move') {
+      const nextStart = Math.round(Math.max(0, Math.min(600 - d.origDuration, d.origStart + dt)) * 100) / 100;
+      const neededDuration = Math.min(600, Math.max(project.duration, Math.ceil((nextStart + d.origDuration) * 10) / 10));
+      if (neededDuration > project.duration && onUpdateLayerAndDuration) {
+        onUpdateLayerAndDuration(d.layerId, { startTime: nextStart }, neededDuration, false);
+      } else {
+        onUpdateLayer(d.layerId, { startTime: nextStart }, false);
+      }
+    } else if (d.mode === 'trimStart') {
+      const maxStart = d.origStart + d.origDuration - 0.2;
+      const nextStart = Math.round(Math.max(0, Math.min(maxStart, d.origStart + dt)) * 100) / 100;
+      const nextDur = Math.round((d.origStart + d.origDuration - nextStart) * 100) / 100;
+      onUpdateLayer(d.layerId, { startTime: nextStart, duration: nextDur }, false);
+    } else {
+      const nextDur = Math.round(Math.max(0.2, Math.min(600 - d.origStart, d.origDuration + dt)) * 100) / 100;
+      const neededDuration = Math.min(600, Math.max(project.duration, Math.ceil((d.origStart + nextDur) * 10) / 10));
+      if (neededDuration > project.duration && onUpdateLayerAndDuration) {
+        onUpdateLayerAndDuration(d.layerId, { duration: nextDur }, neededDuration, false);
+      } else {
+        onUpdateLayer(d.layerId, { duration: nextDur }, false);
+      }
+    }
+  };
+
+  const playheadPct = Math.min(100, Math.max(0, (currentTime / Math.max(0.1, project.duration)) * 100));
+  const ticks = generateTimelineTicks(project.duration);
+  const captions = project.captions ?? [];
+
+  const reverseKeyframes = (layerId: string, prop: KeyframeProperty) => {
+    const layer = project.layers.find((l) => l.id === layerId);
+    if (!layer) return;
+    const kfs = [...(layer.keyframes[prop] ?? [])].sort((a, b) => a.time - b.time);
+    if (kfs.length < 2) return;
+    const reversedValues = [...kfs].map((k) => k.value).reverse();
+    const updated = kfs.map((k, idx) => ({ ...k, value: reversedValues[idx] }));
+    onUpdateLayer(layerId, {
+      keyframes: { ...layer.keyframes, [prop]: updated },
+    });
+  };
+
+  const activeGraphKfs = selectedLayer?.keyframes[graphProp] ?? [];
+  const activeKf =
+    activeGraphKfs.find((k) => k.id === selectedKfId) ?? activeGraphKfs[0] ?? null;
 
   return (
     <section
@@ -132,25 +209,42 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
           >
             <button
               type="button"
-              onClick={() => onToggleGraphEditor(false)}
+              onClick={() => {
+                setCaptionsTabOpen(false);
+                onToggleGraphEditor(false);
+              }}
               className="px-2.5 py-1 rounded text-xs font-medium cursor-pointer whitespace-nowrap"
               style={{
-                backgroundColor: !showGraphEditor ? 'var(--ms-surface)' : 'transparent',
-                color: !showGraphEditor ? 'var(--ms-text)' : 'var(--ms-text-muted)',
+                backgroundColor: !showGraphEditor && !captionsTabOpen ? 'var(--ms-surface)' : 'transparent',
+                color: !showGraphEditor && !captionsTabOpen ? 'var(--ms-text)' : 'var(--ms-text-muted)',
               }}
             >
               Timeline
             </button>
             <button
               type="button"
-              onClick={() => onToggleGraphEditor(true)}
+              onClick={() => {
+                setCaptionsTabOpen(false);
+                onToggleGraphEditor(true);
+              }}
               className="px-2.5 py-1 rounded text-xs font-medium cursor-pointer whitespace-nowrap"
               style={{
-                backgroundColor: showGraphEditor ? 'var(--ms-surface)' : 'transparent',
-                color: showGraphEditor ? 'var(--ms-accent)' : 'var(--ms-text-muted)',
+                backgroundColor: showGraphEditor && !captionsTabOpen ? 'var(--ms-surface)' : 'transparent',
+                color: showGraphEditor && !captionsTabOpen ? 'var(--ms-accent)' : 'var(--ms-text-muted)',
               }}
             >
               Graph Editor
+            </button>
+            <button
+              type="button"
+              onClick={() => setCaptionsTabOpen(true)}
+              className="px-2.5 py-1 rounded text-xs font-medium cursor-pointer whitespace-nowrap"
+              style={{
+                backgroundColor: captionsTabOpen ? 'var(--ms-surface)' : 'transparent',
+                color: captionsTabOpen ? 'var(--ms-accent)' : 'var(--ms-text-muted)',
+              }}
+            >
+              Captions ({captions.length})
             </button>
           </div>
 
@@ -179,7 +273,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                   [
                     ['text', 'Text Layer'],
                     ['shape', 'Shape Layer'],
-                    ['3d', '3D Plane Layer'],
+                    ['3d', '3D Stage Mesh'],
                     ['adjustment', 'Adjustment Layer'],
                     ['audio', 'Audio Track'],
                   ] as const
@@ -226,6 +320,39 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 text-xs border-l pl-2" style={{ borderColor: 'var(--ms-border)', color: 'var(--ms-text-muted)' }}>
+            <label htmlFor="timeline-duration-input" className="hidden md:inline">
+              Duration
+            </label>
+            <input
+              id="timeline-duration-input"
+              aria-label="Timeline duration seconds"
+              type="number"
+              min={1}
+              max={600}
+              step={1}
+              value={project.duration}
+              onChange={(e) => {
+                const val = Number(e.target.value);
+                if (Number.isFinite(val) && val >= 1) {
+                  onUpdateDuration?.(Math.min(600, Math.max(1, val)), false);
+                }
+              }}
+              className="w-14 px-1.5 py-0.5 rounded border text-xs font-mono tabular-nums text-center"
+              style={{ backgroundColor: 'var(--ms-panel)', borderColor: 'var(--ms-border)', color: 'var(--ms-text)' }}
+            />
+            <span className="font-mono text-[11px]">s</span>
+            <button
+              type="button"
+              onClick={() => onUpdateDuration?.(Math.min(600, project.duration + 5), true)}
+              aria-label="Extend timeline by 5 seconds"
+              className="px-2 py-0.5 rounded border text-[11px] font-mono cursor-pointer hover:opacity-90 whitespace-nowrap"
+              style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel)', color: 'var(--ms-accent)' }}
+            >
+              +5s
+            </button>
+          </div>
+
           <button
             type="button"
             onClick={onToggleSnap}
@@ -258,8 +385,145 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
         </div>
       </div>
 
-      {/* Body: Either Multi-Layer Timeline or Keyframe Graph Editor */}
-      {showGraphEditor ? (
+      {/* Body: Captions, Graph Editor, or Multi-Layer Timeline */}
+      {captionsTabOpen ? (
+        <div className="flex-1 min-h-0 flex flex-col p-3 gap-2.5 overflow-y-auto">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-medium" style={{ color: 'var(--ms-text-muted)' }}>
+              Subtitles & Timed Captions (overlay rendered live in Composition Viewer)
+            </span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  const cue: CaptionCue = {
+                    id: `cap_${Date.now().toString(36)}`,
+                    startTime: Math.round(currentTime * 100) / 100,
+                    endTime: Math.min(project.duration, Math.round((currentTime + 2) * 100) / 100),
+                    text: 'New Subtitle Cue',
+                  };
+                  onUpdateCaptions?.([...captions, cue]);
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded border text-xs font-medium cursor-pointer"
+                style={{ borderColor: 'var(--ms-accent)', color: 'var(--ms-accent)', backgroundColor: 'var(--ms-panel-alt)' }}
+              >
+                <Plus className="w-3 h-3" />
+                <span>Add Cue at Playhead</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => subInputRef.current?.click()}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded border text-xs cursor-pointer"
+                style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
+              >
+                <Upload className="w-3 h-3" />
+                <span>Import SRT/VTT</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const srt = exportCaptionsToSrt(captions);
+                  const blob = new Blob([srt], { type: 'text/plain' });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement('a');
+                  a.href = url;
+                  a.download = `${project.name.toLowerCase().replace(/[^a-z0-9]+/g, '_')}.srt`;
+                  a.click();
+                  URL.revokeObjectURL(url);
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded border text-xs cursor-pointer"
+                style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
+              >
+                <Download className="w-3 h-3" />
+                <span>Export SRT</span>
+              </button>
+              <input
+                ref={subInputRef}
+                type="file"
+                accept=".srt,.vtt,.txt"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) {
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                      const imported = parseSubtitles(String(reader.result || ''));
+                      if (imported.length > 0) onUpdateCaptions?.([...captions, ...imported]);
+                    };
+                    reader.readAsText(file);
+                  }
+                  e.target.value = '';
+                }}
+              />
+            </div>
+          </div>
+
+          {captions.length === 0 ? (
+            <div className="flex-1 flex items-center justify-center text-xs" style={{ color: 'var(--ms-text-dim)' }}>
+              No caption cues yet. Click &quot;Add Cue at Playhead&quot; or import an .srt/.vtt file.
+            </div>
+          ) : (
+            <div className="flex flex-col gap-1.5">
+              {captions.map((cue) => (
+                <div
+                  key={cue.id}
+                  className="flex flex-wrap sm:flex-nowrap items-center gap-2 p-2 rounded border text-xs"
+                  style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
+                >
+                  <input
+                    type="number"
+                    step={0.1}
+                    min={0}
+                    max={project.duration}
+                    value={cue.startTime}
+                    onChange={(e) =>
+                      onUpdateCaptions?.(
+                        captions.map((c) => (c.id === cue.id ? { ...c, startTime: Number(e.target.value) } : c)),
+                      )
+                    }
+                    className="w-16 px-1.5 py-1 rounded border font-mono text-[11px]"
+                    style={{ backgroundColor: 'var(--ms-panel)', borderColor: 'var(--ms-border)' }}
+                  />
+                  <span style={{ color: 'var(--ms-text-dim)' }}>-&gt;</span>
+                  <input
+                    type="number"
+                    step={0.1}
+                    min={0}
+                    max={project.duration}
+                    value={cue.endTime}
+                    onChange={(e) =>
+                      onUpdateCaptions?.(
+                        captions.map((c) => (c.id === cue.id ? { ...c, endTime: Number(e.target.value) } : c)),
+                      )
+                    }
+                    className="w-16 px-1.5 py-1 rounded border font-mono text-[11px]"
+                    style={{ backgroundColor: 'var(--ms-panel)', borderColor: 'var(--ms-border)' }}
+                  />
+                  <input
+                    type="text"
+                    value={cue.text}
+                    onChange={(e) =>
+                      onUpdateCaptions?.(
+                        captions.map((c) => (c.id === cue.id ? { ...c, text: e.target.value } : c)),
+                      )
+                    }
+                    className="flex-1 min-w-[160px] px-2 py-1 rounded border text-xs"
+                    style={{ backgroundColor: 'var(--ms-panel)', borderColor: 'var(--ms-border)' }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => onUpdateCaptions?.(captions.filter((c) => c.id !== cue.id))}
+                    aria-label="Delete caption cue"
+                    className="p-1 rounded text-rose-400 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : showGraphEditor ? (
         <div className="flex-1 min-h-0 flex flex-col sm:flex-row">
           <div
             className="sm:w-52 border-b sm:border-b-0 sm:border-r p-3 flex flex-col gap-2 shrink-0"
@@ -279,7 +543,10 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                   <button
                     key={prop}
                     type="button"
-                    onClick={() => setGraphProp(prop)}
+                    onClick={() => {
+                      setGraphProp(prop);
+                      setSelectedKfId(null);
+                    }}
                     className="flex items-center justify-between px-2.5 py-1.5 rounded text-xs cursor-pointer whitespace-nowrap"
                     style={{
                       backgroundColor: active ? 'var(--ms-surface)' : 'transparent',
@@ -295,11 +562,11 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
           </div>
 
           <div className="flex-1 min-h-0 p-3 flex flex-col gap-2 overflow-hidden">
-            {selectedLayer && (selectedLayer.keyframes[graphProp]?.length ?? 0) >= 2 ? (
+            {selectedLayer && activeGraphKfs.length >= 2 ? (
               <>
-                <div className="flex items-center justify-between text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <span style={{ color: 'var(--ms-text-muted)' }}>
-                    Value Curve · {graphProp.toUpperCase()} ({selectedLayer.keyframes[graphProp]?.length} keyframes)
+                    Curve · {graphProp.toUpperCase()} ({activeGraphKfs.length} keys)
                   </span>
                   <div className="flex items-center gap-1">
                     {(['linear', 'easeIn', 'easeOut', 'bezier', 'hold'] as InterpolationType[]).map((mode) => (
@@ -307,26 +574,29 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                         key={mode}
                         type="button"
                         onClick={() => {
-                          const kfs = selectedLayer.keyframes[graphProp] ?? [];
-                          if (kfs[0]) {
-                            onUpdateKeyframeInterpolation(selectedLayer.id, graphProp, kfs[0].id, mode);
+                          if (activeKf) {
+                            onUpdateKeyframeInterpolation(selectedLayer.id, graphProp, activeKf.id, mode);
                           }
                         }}
                         className="px-2 py-0.5 rounded border text-[11px] cursor-pointer"
                         style={{
-                          borderColor:
-                            selectedLayer.keyframes[graphProp]?.[0]?.interpolation === mode
-                              ? 'var(--ms-accent)'
-                              : 'var(--ms-border)',
-                          color:
-                            selectedLayer.keyframes[graphProp]?.[0]?.interpolation === mode
-                              ? 'var(--ms-accent)'
-                              : 'var(--ms-text-muted)',
+                          borderColor: activeKf?.interpolation === mode ? 'var(--ms-accent)' : 'var(--ms-border)',
+                          color: activeKf?.interpolation === mode ? 'var(--ms-accent)' : 'var(--ms-text-muted)',
                         }}
                       >
                         {mode}
                       </button>
                     ))}
+                    <button
+                      type="button"
+                      onClick={() => reverseKeyframes(selectedLayer.id, graphProp)}
+                      aria-label="Reverse keyframes"
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[11px] cursor-pointer ml-1"
+                      style={{ borderColor: 'var(--ms-border)', color: 'var(--ms-text-muted)' }}
+                    >
+                      <Repeat className="w-3 h-3" />
+                      <span>Reverse</span>
+                    </button>
                   </div>
                 </div>
                 <svg
@@ -334,12 +604,11 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                   className="w-full flex-1 rounded border"
                   style={{ backgroundColor: 'var(--ms-bg)', borderColor: 'var(--ms-border)' }}
                 >
-                  {/* Grid lines */}
                   <line x1="0" y1="35" x2="600" y2="35" stroke="rgba(255,255,255,0.06)" />
                   <line x1="0" y1="70" x2="600" y2="70" stroke="rgba(255,255,255,0.08)" />
                   <line x1="0" y1="105" x2="600" y2="105" stroke="rgba(255,255,255,0.06)" />
                   {(() => {
-                    const kfs = [...(selectedLayer.keyframes[graphProp] ?? [])].sort((a, b) => a.time - b.time);
+                    const kfs = [...activeGraphKfs].sort((a, b) => a.time - b.time);
                     const minV = Math.min(...kfs.map((k) => k.value));
                     const maxV = Math.max(...kfs.map((k) => k.value));
                     const spanV = Math.max(1, maxV - minV);
@@ -361,14 +630,31 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                       <>
                         <path d={d} fill="none" stroke="#a78bfa" strokeWidth="2.5" />
                         <line x1={playX} y1="0" x2={playX} y2="140" stroke="#f43f5e" strokeWidth="1.2" />
-                        {pts.map((p) => (
-                          <g key={p.k.id}>
-                            <circle cx={p.x} cy={p.y} r="5" fill="#ffffff" stroke="#a78bfa" strokeWidth="2" />
-                            <text x={p.x + 8} y={p.y - 6} fill="#9898aa" fontSize="10" fontFamily="JetBrains Mono">
-                              {p.k.value}
-                            </text>
-                          </g>
-                        ))}
+                        {pts.map((p) => {
+                          const isSel = p.k.id === activeKf?.id;
+                          return (
+                            <g
+                              key={p.k.id}
+                              onClick={() => {
+                                setSelectedKfId(p.k.id);
+                                onSeek(p.k.time);
+                              }}
+                              className="cursor-pointer"
+                            >
+                              <circle
+                                cx={p.x}
+                                cy={p.y}
+                                r={isSel ? 6 : 4.5}
+                                fill={isSel ? '#f59e0b' : '#ffffff'}
+                                stroke="#a78bfa"
+                                strokeWidth="2"
+                              />
+                              <text x={p.x + 8} y={p.y - 6} fill="#9898aa" fontSize="10" fontFamily="JetBrains Mono">
+                                {p.k.value}
+                              </text>
+                            </g>
+                          );
+                        })}
                       </>
                     );
                   })()}
@@ -395,7 +681,13 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
           </div>
         </div>
       ) : (
-        <div className="flex-1 min-h-0 flex overflow-y-auto">
+        <div
+          className="flex-1 min-h-0 flex overflow-y-auto"
+          onPointerMove={handleClipPointerMove}
+          onPointerUp={() => {
+            clipDragRef.current = null;
+          }}
+        >
           {/* Left Layer Headers */}
           <div
             className="w-36 sm:w-56 md:w-64 border-r shrink-0 flex flex-col"
@@ -410,7 +702,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
               }}
             >
               <span>Layers ({project.layers.length})</span>
-              <span className="hidden sm:inline">V · L · S · M</span>
+              <span className="hidden sm:inline">V · L · M</span>
             </div>
 
             {project.layers.length === 0 ? (
@@ -542,7 +834,22 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
             >
               {/* Scrubbable Time Ruler */}
               <div
-                onPointerDown={(e) => scrubFromClientX(e.clientX)}
+                onPointerDown={(e) => {
+                  rulerDragRef.current = true;
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  scrubFromClientX(e.clientX);
+                }}
+                onPointerMove={(e) => {
+                  if (rulerDragRef.current) {
+                    scrubFromClientX(e.clientX);
+                  }
+                }}
+                onPointerUp={(e) => {
+                  rulerDragRef.current = false;
+                  if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                    e.currentTarget.releasePointerCapture(e.pointerId);
+                  }
+                }}
                 className="h-7 border-b relative select-none cursor-ew-resize"
                 style={{
                   borderColor: 'var(--ms-border)',
@@ -551,14 +858,18 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
               >
                 {ticks.map((sec) => {
                   const leftPct = (sec / Math.max(0.1, project.duration)) * 100;
-                  if (leftPct > 100) return null;
+                  if (leftPct > 100.1) return null;
+                  const isLast = leftPct > 96;
                   return (
                     <div
                       key={sec}
                       className="absolute top-0 bottom-0 flex flex-col justify-between pointer-events-none"
-                      style={{ left: `${leftPct}%` }}
+                      style={{
+                        left: `${Math.min(100, leftPct)}%`,
+                        transform: isLast ? 'translateX(-100%)' : undefined,
+                      }}
                     >
-                      <span className="text-[10px] font-mono tabular-nums pl-1" style={{ color: 'var(--ms-text-dim)' }}>
+                      <span className="text-[10px] font-mono tabular-nums pl-1 pr-1" style={{ color: 'var(--ms-text-dim)' }}>
                         {sec}s
                       </span>
                       <span className="w-px h-2 bg-white/20" />
@@ -566,7 +877,6 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                   );
                 })}
 
-                {/* Markers */}
                 {project.markers.map((mk) => {
                   const leftPct = (mk.time / Math.max(0.1, project.duration)) * 100;
                   return (
@@ -580,7 +890,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                 })}
               </div>
 
-              {/* Layer Clip Bars */}
+              {/* Layer Clip Bars (draggable move & right edge trim) */}
               {project.layers.map((layer) => {
                 const startPct = (layer.startTime / Math.max(0.1, project.duration)) * 100;
                 const widthPct = Math.max(
@@ -597,11 +907,22 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                     style={{ borderColor: 'var(--ms-border)' }}
                   >
                     <div className="h-10 relative flex items-center">
-                      <button
-                        type="button"
+                      <div
+                        role="button"
+                        tabIndex={0}
                         onClick={() => onSelectLayer(layer.id)}
+                        onPointerDown={(e) => {
+                          onSelectLayer(layer.id);
+                          clipDragRef.current = {
+                            layerId: layer.id,
+                            mode: 'move',
+                            startClientX: e.clientX,
+                            origStart: layer.startTime,
+                            origDuration: layer.duration,
+                          };
+                        }}
                         aria-label={`Select clip ${layer.name}`}
-                        className="absolute h-7 rounded-md border px-2 flex items-center justify-between overflow-hidden cursor-pointer transition-colors"
+                        className="absolute h-7 rounded-md border px-2.5 flex items-center justify-between overflow-hidden cursor-grab active:cursor-grabbing select-none"
                         style={{
                           left: `${startPct}%`,
                           width: `${Math.min(100 - startPct, widthPct)}%`,
@@ -611,15 +932,44 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                           borderColor: isSelected ? 'var(--ms-accent)' : layer.colorTag,
                         }}
                       >
+                        <div
+                          onPointerDown={(e) => {
+                            e.stopPropagation();
+                            onSelectLayer(layer.id);
+                            clipDragRef.current = {
+                              layerId: layer.id,
+                              mode: 'trimStart',
+                              startClientX: e.clientX,
+                              origStart: layer.startTime,
+                              origDuration: layer.duration,
+                            };
+                          }}
+                          title="Drag to trim start time"
+                          className="absolute left-0 top-0 bottom-0 w-2 cursor-ew-resize hover:bg-white/25"
+                        />
                         <span className="text-[11px] font-medium truncate">
                           {layer.name}
                         </span>
-                        <span className="text-[10px] font-mono tabular-nums ml-2 shrink-0" style={{ color: 'var(--ms-text-muted)' }}>
+                        <span className="text-[10px] font-mono tabular-nums ml-2 mr-1.5 shrink-0" style={{ color: 'var(--ms-text-muted)' }}>
                           {layer.duration.toFixed(1)}s
                         </span>
-                      </button>
+                        <div
+                          onPointerDown={(e) => {
+                            e.stopPropagation();
+                            onSelectLayer(layer.id);
+                            clipDragRef.current = {
+                              layerId: layer.id,
+                              mode: 'trimEnd',
+                              startClientX: e.clientX,
+                              origStart: layer.startTime,
+                              origDuration: layer.duration,
+                            };
+                          }}
+                          title="Drag right past end to extend clip & timeline"
+                          className="absolute right-0 top-0 bottom-0 w-2 cursor-ew-resize hover:bg-white/25"
+                        />
+                      </div>
 
-                      {/* Keyframe diamonds overlaid on track */}
                       {allKfs.map((kf) => {
                         const kfPct = (kf.time / Math.max(0.1, project.duration)) * 100;
                         return (

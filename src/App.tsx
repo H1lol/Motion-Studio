@@ -223,6 +223,7 @@ export function App() {
           projects={projects}
           onOpenProject={openProject}
           onNewProject={() => setNewProjectOpen(true)}
+          onCreateFromTemplate={handleCreateProject}
           onImportProjectFile={handleImportProjectFile}
           onImportMediaDirect={handleImportMediaDirect}
           onRenameProject={(id, name) =>

@@ -210,6 +210,37 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     className="w-4 h-4 accent-violet-500"
                   />
                 </label>
+
+                <div className="p-3 rounded-lg border flex flex-col gap-2" style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}>
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <div className="text-sm font-medium">Hotkey Keymap Preset</div>
+                      <div className="text-xs" style={{ color: 'var(--ms-text-muted)' }}>
+                        Switch between Studio, After Effects, Nuke, or Blender navigation
+                      </div>
+                    </div>
+                    <select
+                      aria-label="Hotkey preset"
+                      value={settings.hotkeyPreset ?? 'default'}
+                      onChange={(e) =>
+                        onUpdate({
+                          ...settings,
+                          hotkeyPreset: e.target.value as StudioSettings['hotkeyPreset'],
+                        })
+                      }
+                      className="px-2.5 py-1.5 rounded border text-xs"
+                      style={{ backgroundColor: 'var(--ms-panel)', borderColor: 'var(--ms-border)' }}
+                    >
+                      <option value="default">MotionStudio Default</option>
+                      <option value="after-effects">After Effects</option>
+                      <option value="nuke">Nuke Node</option>
+                      <option value="blender">Blender 3D</option>
+                    </select>
+                  </div>
+                  <div className="text-[11px] font-mono pt-1" style={{ color: 'var(--ms-text-dim)' }}>
+                    Space Play/Pause · Ctrl/Cmd+K Command Palette · S Split Clip · M Marker · Ctrl/Cmd+Z Undo
+                  </div>
+                </div>
               </div>
             )}
 
