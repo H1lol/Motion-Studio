@@ -16,11 +16,15 @@ The package id is `com.motionstudio.app`. The home-screen icon is the Motion Stu
 - `window.MotionStudioNative` JS bridge:
   - health / init / newProject / loadProject / projectJson
   - seek / play / pause / previewState
-  - renderFrame (status + size + signature)
-  - **renderFramePng** → real PNG data URL of the current composite (device preview path)
-  - export stub (clear error until full VideoExporter is bridged)
+  - **renderFramePng** → real PNG data URL of the composite (device preview works)
+  - **export** → MediaCodec MP4 written under the app cache (`BridgeExporter`)
 
-Export of a full video from the pure WebView path is still incomplete; the native Kotlin `VideoExporter` exists in-tree and can be driven from a future bridge method or a secondary native UI surface.
+### Device export notes
+
+- Call `exportViaNativeEngine` from the UI or `MotionStudioNative.export(json)`.
+- Jobs are hard-capped at ~120 s so a bad payload cannot hang the process.
+- Output lands in the app cache; a later FileProvider / share intent can surface it to the user.
+- H.264 is preferred; HEVC is attempted and falls back cleanly.
 
 ## Desktop / engine build
 
@@ -46,9 +50,7 @@ npm run build  # production assets (also bundled into the APK by Gradle)
 - YCbCr **chroma key** with soft edges and spill suppression
 - **Unsharp mask**, **poster edge**, **light leak**
 - **Invert** wired through the dispatcher
-- Legacy hard-coded chromakey removed from `cpu_effect_apply`
-- Android **JS bridge** so the sideloaded UI can call the native engine
-- **PNG frame delivery** over the bridge (`renderFramePng`) so the WebView preview shows real composites
+- Android **JS bridge** with real PNG frame delivery + MediaCodec export
 - CI: native golden failures no longer block the APK artifact
 
 ## License
