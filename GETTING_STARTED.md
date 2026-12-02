@@ -14,17 +14,35 @@ The package id is `com.motionstudio.app`. The home-screen icon is the Motion Stu
 - WebView shell loading the bundled TypeScript/Tailwind UI from `assets/web`
 - C++ engine via JNI (`libmotionstudio_jni.so`) for arm64-v8a and armeabi-v7a
 - `window.MotionStudioNative` JS bridge:
-  - health / init / newProject / loadProject / projectJson
-  - seek / play / pause / previewState
-  - **renderFramePng** → real PNG data URL of the composite (device preview works)
-  - **export** → MediaCodec MP4 written under the app cache (`BridgeExporter`)
+
+| Method | Purpose |
+|--------|---------|
+| `health` / `init` / `newProject` / `loadProject` / `projectJson` | Session |
+| `seek` / `play` / `pause` / `previewState` | Transport |
+| `renderFrame` / **`renderFramePng`** | Preview (real PNG data URL on device) |
+| **`export`** | MediaCodec MP4 via `BridgeExporter` |
+| **`shareExport`** | System share sheet (FileProvider) |
+| `undo` / `redo` | History |
+| `importMedia` / `addClip` | Timeline |
+| `effectAdd` / `effectSetParam` / `effectSetEnabled` / `effectRemove` | Effects |
 
 ### Device export notes
 
-- Call `exportViaNativeEngine` from the UI or `MotionStudioNative.export(json)`.
-- Jobs are hard-capped at ~120 s so a bad payload cannot hang the process.
-- Output lands in the app cache; a later FileProvider / share intent can surface it to the user.
-- H.264 is preferred; HEVC is attempted and falls back cleanly.
+```ts
+const res = await exportViaNativeEngine(project, {
+  width: 1280, height: 720, fps: 30,
+  codec: 'h264', bitrateMbps: 8,
+  outputName: 'my_cut.mp4',
+  timelineEnd: 12.5,   // preferred
+});
+if (res.ok && res.path) {
+  await shareExportViaNative(res.path); // opens share sheet
+}
+```
+
+- Jobs are hard-capped at ~120 s.
+- Output is under app cache; `shareExport` grants a temporary URI via FileProvider.
+- H.264 preferred; HEVC falls back cleanly.
 
 ## Desktop / engine build
 
@@ -35,23 +53,20 @@ cmake --build build -j"$(nproc)"
 ctest --test-dir build --output-on-failure
 ```
 
-Optional: `ffmpeg` on PATH for audio fixture tests.
-
 ## Web UI (browser)
 
 ```bash
 npm install
-npm run dev    # Node server + Vite at localhost
-npm run build  # production assets (also bundled into the APK by Gradle)
+npm run dev
+npm run build   # also synced into the APK by Gradle
 ```
 
-## Recent engine work (2026-12-02)
+## Recent work (2026-12-02)
 
-- YCbCr **chroma key** with soft edges and spill suppression
-- **Unsharp mask**, **poster edge**, **light leak**
-- **Invert** wired through the dispatcher
-- Android **JS bridge** with real PNG frame delivery + MediaCodec export
-- CI: native golden failures no longer block the APK artifact
+- YCbCr chroma key + spill, unsharp mask, poster edge, light leak
+- Full WebView bridge: PNG frames + MediaCodec export + share
+- Editing surface: undo/redo, effects, clips on the bridge
+- CI keeps shipping a debug APK even when native goldens drift
 
 ## License
 
