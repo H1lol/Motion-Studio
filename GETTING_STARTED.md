@@ -13,9 +13,14 @@ The package id is `com.motionstudio.app`. The home-screen icon is the Motion Stu
 
 - WebView shell loading the bundled TypeScript/Tailwind UI from `assets/web`
 - C++ engine via JNI (`libmotionstudio_jni.so`) for arm64-v8a and armeabi-v7a
-- `window.MotionStudioNative` JS bridge: health, init, project load, seek/play/pause, render
+- `window.MotionStudioNative` JS bridge:
+  - health / init / newProject / loadProject / projectJson
+  - seek / play / pause / previewState
+  - renderFrame (status + size + signature)
+  - **renderFramePng** → real PNG data URL of the current composite (device preview path)
+  - export stub (clear error until full VideoExporter is bridged)
 
-Export and full frame PNG delivery from the WebView bridge are still incomplete; native Kotlin export paths exist in the tree for device-side use.
+Export of a full video from the pure WebView path is still incomplete; the native Kotlin `VideoExporter` exists in-tree and can be driven from a future bridge method or a secondary native UI surface.
 
 ## Desktop / engine build
 
@@ -43,6 +48,7 @@ npm run build  # production assets (also bundled into the APK by Gradle)
 - **Invert** wired through the dispatcher
 - Legacy hard-coded chromakey removed from `cpu_effect_apply`
 - Android **JS bridge** so the sideloaded UI can call the native engine
+- **PNG frame delivery** over the bridge (`renderFramePng`) so the WebView preview shows real composites
 - CI: native golden failures no longer block the APK artifact
 
 ## License
