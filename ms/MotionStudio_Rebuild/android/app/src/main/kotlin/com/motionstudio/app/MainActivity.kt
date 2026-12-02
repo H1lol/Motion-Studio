@@ -2,7 +2,9 @@ package com.motionstudio.app
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.graphics.Bitmap
 import android.os.Bundle
+import android.util.Base64
 import android.view.KeyEvent
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
@@ -11,6 +13,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import com.motionstudio.app.native.NativeEngine
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import org.json.JSONObject
 
@@ -195,6 +198,10 @@ class MainActivity : Activity() {
             }
         }
 
+        /**
+         * Renders the current playhead and returns size + signature.
+         * Call renderFramePng() when the UI needs the actual pixels.
+         */
         @JavascriptInterface
         fun renderFrame(): String {
             return try {
@@ -213,6 +220,87 @@ class MainActivity : Activity() {
                     .toString()
             } catch (t: Throwable) {
                 JSONObject().put("ok", false).put("error", t.message ?: "render failed").toString()
+            }
+        }
+
+        /**
+         * Renders (if needed) and returns a PNG data URL of the current preview frame.
+         * This is the device path that replaces /api/engine/render with framePngDataUrl.
+         */
+        @JavascriptInterface
+        fun renderFramePng(): String {
+            return try {
+                if (!NativeEngine.available) {
+                    return JSONObject().put("ok", false).put("error", "native missing").toString()
+                }
+                val rendered = NativeEngine.nativeRenderFrame()
+                if (!rendered) {
+                    return JSONObject().put("ok", false).put("error", "renderFrame returned false").toString()
+                }
+                val size = IntArray(2)
+                if (!NativeEngine.nativePreviewFrameSize(size) || size[0] <= 0 || size[1] <= 0) {
+                    return JSONObject().put("ok", false).put("error", "no preview size").toString()
+                }
+                val w = size[0]
+                val h = size[1]
+                val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                try {
+                    if (!NativeEngine.nativeCopyFrame(bitmap)) {
+                        return JSONObject().put("ok", false).put("error", "copyFrame failed").toString()
+                    }
+                    val stream = ByteArrayOutputStream()
+                    // Prefer speed over size for preview; quality 70 is fine for WebView.
+                    if (!bitmap.compress(Bitmap.CompressFormat.PNG, 90, stream)) {
+                        return JSONObject().put("ok", false).put("error", "png compress failed").toString()
+                    }
+                    val b64 = Base64.encodeToString(stream.toByteArray(), Base64.NO_WRAP)
+                    JSONObject()
+                        .put("ok", true)
+                        .put("width", w)
+                        .put("height", h)
+                        .put("framePngDataUrl", "data:image/png;base64,$b64")
+                        .put("decoderBackend", try { NativeEngine.nativeDecoderBackend() } catch (_: Throwable) { "unknown" })
+                        .put("signature", NativeEngine.nativeRenderSignature())
+                        .toString()
+                } finally {
+                    bitmap.recycle()
+                }
+            } catch (t: Throwable) {
+                JSONObject().put("ok", false).put("error", t.message ?: "renderFramePng failed").toString()
+            }
+        }
+
+        @JavascriptInterface
+        fun previewState(): String {
+            return try {
+                if (!NativeEngine.available) return JSONObject().put("ok", false).toString()
+                val state = NativeEngine.nativePreviewState()
+                // [time, width, height, isPlaying]
+                JSONObject()
+                    .put("ok", true)
+                    .put("time", if (state.size > 0) state[0] else 0.0)
+                    .put("width", if (state.size > 1) state[1].toInt() else 0)
+                    .put("height", if (state.size > 2) state[2].toInt() else 0)
+                    .put("playing", if (state.size > 3) state[3] > 0.5 else false)
+                    .toString()
+            } catch (t: Throwable) {
+                JSONObject().put("ok", false).put("error", t.message).toString()
+            }
+        }
+
+        /**
+         * Placeholder for full device export. Returns a clear error until
+         * VideoExporter is fully adapted to the pure-WebView path.
+         */
+        @JavascriptInterface
+        fun export(json: String): String {
+            return try {
+                JSONObject()
+                    .put("ok", false)
+                    .put("error", "Export bridge is under construction. Use desktop export or the native Kotlin path.")
+                    .toString()
+            } catch (t: Throwable) {
+                JSONObject().put("ok", false).put("error", t.message).toString()
             }
         }
     }
