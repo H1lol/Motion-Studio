@@ -51,6 +51,9 @@ interface MotionStudioNativeBridge {
   pause(): string;
   renderSignature(): string;
   renderFrame(): string;
+  renderFramePng(): string;
+  previewState(): string;
+  export(json: string): string;
 }
 
 declare global {
@@ -109,8 +112,15 @@ export async function renderFrameViaNativeEngine(
       }
     }
     bridge.seek(time);
+
+    // Prefer the PNG path when the UI needs pixels (preview canvas).
+    if (requirePng && typeof bridge.renderFramePng === 'function') {
+      const png = parseJson<NativeRenderResponse>(bridge.renderFramePng(), { ok: false });
+      return png;
+    }
+
     const rendered = parseJson<NativeRenderResponse>(bridge.renderFrame(), { ok: false });
-    // PNG delivery from JNI is not wired yet; the host still gets size + status.
+    // Legacy path without PNG; mark as cached so callers know pixels are missing.
     if (requirePng && rendered.ok && !rendered.framePngDataUrl) {
       rendered.cached = true;
     }
@@ -132,8 +142,22 @@ export async function exportViaNativeEngine(
 ): Promise<NativeExportResponse> {
   const bridge = androidBridge();
   if (bridge) {
-    // Device export still goes through Kotlin VideoExporter; surface a clear error
-    // until a dedicated bridge method is added.
+    if (typeof bridge.export === 'function') {
+      const payload = JSON.stringify({
+        project,
+        width: job.width,
+        height: job.height,
+        fps: job.fps,
+        codec: job.codec,
+        bitrateMbps: job.bitrateMbps,
+        preset: job.preset,
+        outputName: job.outputName,
+      });
+      return parseJson<NativeExportResponse>(bridge.export(payload), {
+        ok: false,
+        error: 'export bridge returned invalid JSON',
+      });
+    }
     return {
       ok: false,
       error: 'Export from the WebView bridge is not wired yet — use the native export path.',
