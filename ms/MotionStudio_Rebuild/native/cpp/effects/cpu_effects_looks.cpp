@@ -1,14 +1,10 @@
 // Looks that change the images a phone edit usually wants at the end of a
-// stack: a radial zoom smear, a two-colour duotone and a pencil/ink sketch.
+// stack: a radial zoom smear, a two-colour duotone, a pencil/ink sketch and a
+// soft light leak.
 //
 // Work happens on premultiplied coverage, like the motion/screen families, so a
 // resampled pixel cannot pull colour out of a transparent neighbour and a zero
 // setting is a byte-for-byte passthrough rather than a lossy round trip.
-//
-// Every routine is an original implementation of a standard image operation. No
-// shader, source file, parameter text or asset from any third-party editor was
-// copied; Nova Editor's published feature list was used only to decide which
-// operations a phone editor is expected to have.
 #include "ms_cpu_effects.hpp"
 
 #include <algorithm>
@@ -87,8 +83,6 @@ Error copy_through(const ImageBuffer& in, ImageBuffer& out) {
 
 } // namespace
 
-// --------------------------------------------------------------- zoom blur ---
-
 Error cpu_zoom_blur(const ImageBuffer& in, ImageBuffer& out, float amount, int samples,
                     float cx, float cy) {
   if (amount <= 1e-6f) return copy_through(in, out);
@@ -108,8 +102,6 @@ Error cpu_zoom_blur(const ImageBuffer& in, ImageBuffer& out, float amount, int s
 
   for (int y = 0; y < src.h; ++y) {
     for (int x = 0; x < src.w; ++x) {
-      // Taps run along the ray from the centre through the pixel, centred on it,
-      // so a symmetric zoom smear leaves the framing where it was.
       float acc[4] = {0.f, 0.f, 0.f, 0.f};
       for (int s = 0; s < samples; ++s) {
         const float u = static_cast<float>(s) / static_cast<float>(samples) - 0.5f;
@@ -125,8 +117,6 @@ Error cpu_zoom_blur(const ImageBuffer& in, ImageBuffer& out, float amount, int s
   }
   return write_plane(dst, out);
 }
-
-// ------------------------------------------------------------------ duotone --
 
 Error cpu_duotone(const ImageBuffer& in, ImageBuffer& out, float dark_r, float dark_g,
                   float dark_b, float light_r, float light_g, float light_b, float mix) {
@@ -148,8 +138,6 @@ Error cpu_duotone(const ImageBuffer& in, ImageBuffer& out, float dark_r, float d
     for (int x = 0; x < src.w; ++x) {
       const uint8_t* sp = at(src, x, y);
       const float a = sp[3] / 255.f;
-      // Luma is measured on straight colour: measuring premultiplied values
-      // would map a half-covered edge towards the dark end of the ramp.
       const float sr = a > 1e-4f ? sp[0] / a : 0.f;
       const float sg = a > 1e-4f ? sp[1] / a : 0.f;
       const float sb = a > 1e-4f ? sp[2] / a : 0.f;
@@ -157,7 +145,6 @@ Error cpu_duotone(const ImageBuffer& in, ImageBuffer& out, float dark_r, float d
       const float tr = (dr + (lr - dr) * luma) * 255.f;
       const float tg = (dg + (lg - dg) * luma) * 255.f;
       const float tb = (db + (lb - db) * luma) * 255.f;
-      // Store premultiplied; write_plane converts back to straight.
       const float v[4] = {sp[0] * (1.f - mix) + tr * a * mix,
                           sp[1] * (1.f - mix) + tg * a * mix,
                           sp[2] * (1.f - mix) + tb * a * mix,
@@ -167,8 +154,6 @@ Error cpu_duotone(const ImageBuffer& in, ImageBuffer& out, float dark_r, float d
   }
   return write_plane(dst, out);
 }
-
-// ------------------------------------------------------------------- sketch --
 
 Error cpu_sketch(const ImageBuffer& in, ImageBuffer& out, float strength, float paper,
                  float mix) {
@@ -198,8 +183,6 @@ Error cpu_sketch(const ImageBuffer& in, ImageBuffer& out, float strength, float 
   const float paper_level = paper * 255.f;
   for (int y = 0; y < src.h; ++y) {
     for (int x = 0; x < src.w; ++x) {
-      // Sobel gradient. The pencil drawing is the paper with ink where the
-      // gradient is strong, so flat areas stay clean and edges go dark.
       const float gx = (lum_at(x + 1, y - 1) + 2.f * lum_at(x + 1, y) + lum_at(x + 1, y + 1)) -
                        (lum_at(x - 1, y - 1) + 2.f * lum_at(x - 1, y) + lum_at(x - 1, y + 1));
       const float gy = (lum_at(x - 1, y + 1) + 2.f * lum_at(x, y + 1) + lum_at(x + 1, y + 1)) -
@@ -220,7 +203,59 @@ Error cpu_sketch(const ImageBuffer& in, ImageBuffer& out, float strength, float 
   return write_plane(dst, out);
 }
 
-// ----------------------------------------------------------------- dispatch --
+/**
+ * Soft coloured light leak from a corner or edge. Screen-blended so blacks stay
+ * black and highlights wash warm/cool without crushing detail.
+ */
+Error cpu_light_leak(const ImageBuffer& in, ImageBuffer& out,
+                     float amount, float angle_deg, float warmth, float spread) {
+  amount = clampf(amount, 0.f, 1.f);
+  if (amount <= 1e-6f) return copy_through(in, out);
+  spread = clampf(spread, 0.15f, 1.5f);
+  warmth = clampf(warmth, 0.f, 1.f);
+
+  Plane src, dst;
+  if (!plane_from(in, src)) return Error::make(ErrorCode::InvalidArgument, "empty input");
+  dst.w = src.w;
+  dst.h = src.h;
+  dst.p.assign(src.p.size(), 0);
+
+  const float rad = angle_deg * 3.14159265358979f / 180.f;
+  // Origin of the leak sits outside the frame along the angle.
+  const float ox = 0.5f + std::cos(rad) * 0.85f;
+  const float oy = 0.5f + std::sin(rad) * 0.85f;
+  // Warm orange vs cool magenta/cyan tint.
+  const float lr = 1.0f;
+  const float lg = 0.35f + 0.45f * warmth;
+  const float lb = 0.15f + 0.55f * (1.f - warmth);
+
+  for (int y = 0; y < src.h; ++y) {
+    for (int x = 0; x < src.w; ++x) {
+      const float nx = static_cast<float>(x) / std::max(src.w - 1, 1);
+      const float ny = static_cast<float>(y) / std::max(src.h - 1, 1);
+      const float dx = nx - ox;
+      const float dy = ny - oy;
+      const float dist = std::sqrt(dx * dx + dy * dy);
+      // Falloff: strong near the origin edge, soft into the frame.
+      float fall = 1.f - clampf(dist / spread, 0.f, 1.f);
+      fall = fall * fall;
+      const float leak = fall * amount;
+
+      const uint8_t* sp = at(src, x, y);
+      const float a = sp[3] / 255.f;
+      // Screen blend of the leak colour over the straight RGB, then re-premul.
+      float sr = a > 1e-4f ? sp[0] / a / 255.f : 0.f;
+      float sg = a > 1e-4f ? sp[1] / a / 255.f : 0.f;
+      float sb = a > 1e-4f ? sp[2] / a / 255.f : 0.f;
+      const float tr = 1.f - (1.f - sr) * (1.f - lr * leak);
+      const float tg = 1.f - (1.f - sg) * (1.f - lg * leak);
+      const float tb = 1.f - (1.f - sb) * (1.f - lb * leak);
+      const float v[4] = {tr * a * 255.f, tg * a * 255.f, tb * a * 255.f, static_cast<float>(sp[3])};
+      put(dst, x, y, v);
+    }
+  }
+  return write_plane(dst, out);
+}
 
 bool cpu_effect_looks_try(const std::string& id,
                           const ImageBuffer& in,
@@ -255,6 +290,14 @@ bool cpu_effect_looks_try(const std::string& id,
     cpu_sketch(in, out, static_cast<float>(get("strength", 1.6)),
                static_cast<float>(get("paper", 1.0)),
                static_cast<float>(get("mix", 1.0)));
+    return true;
+  }
+  if (is("light_leak") || is("leak")) {
+    cpu_light_leak(in, out,
+                   static_cast<float>(get("amount", 0.45)),
+                   static_cast<float>(get("angle", 225.0)),
+                   static_cast<float>(get("warmth", 0.75)),
+                   static_cast<float>(get("spread", 0.85)));
     return true;
   }
   return false;
