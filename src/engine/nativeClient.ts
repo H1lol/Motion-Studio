@@ -32,11 +32,15 @@ export interface NativeHealthResponse {
 export interface NativeExportResponse {
   ok: boolean;
   fileName?: string;
+  path?: string;
   downloadUrl?: string;
   frames?: number;
   elapsedMs?: number;
   sizeBytes?: number;
+  hasAudio?: boolean;
+  note?: string;
   error?: string;
+  cancelled?: boolean;
 }
 
 /** Android WebView injects this object when the APK is running. */
@@ -54,6 +58,15 @@ interface MotionStudioNativeBridge {
   renderFramePng(): string;
   previewState(): string;
   export(json: string): string;
+  shareExport(path: string): string;
+  undo(): string;
+  redo(): string;
+  importMedia(path: string): string;
+  addClip(trackId: number, mediaId: number, start: number, duration: number): string;
+  effectAdd(trackId: number, clipId: number, baseId: string): string;
+  effectSetParam(trackId: number, clipId: number, index: number, name: string, value: number): string;
+  effectSetEnabled(trackId: number, clipId: number, index: number, enabled: boolean): string;
+  effectRemove(trackId: number, clipId: number, index: number): string;
 }
 
 declare global {
@@ -94,13 +107,11 @@ export async function renderFrameViaNativeEngine(
 ): Promise<NativeRenderResponse> {
   const bridge = androidBridge();
   if (bridge) {
-    // Ensure the native document matches the web project, then seek + render.
     const loaded = parseJson<{ ok?: boolean; error?: string }>(
       bridge.loadProject(JSON.stringify(project)),
       { ok: false, error: 'load failed' },
     );
     if (!loaded.ok) {
-      // First run: try init + new project, then load again.
       bridge.init(width, height);
       bridge.newProject(project.name || 'Untitled', width, height, project.fps || 30);
       const again = parseJson<{ ok?: boolean; error?: string }>(
@@ -113,14 +124,11 @@ export async function renderFrameViaNativeEngine(
     }
     bridge.seek(time);
 
-    // Prefer the PNG path when the UI needs pixels (preview canvas).
     if (requirePng && typeof bridge.renderFramePng === 'function') {
-      const png = parseJson<NativeRenderResponse>(bridge.renderFramePng(), { ok: false });
-      return png;
+      return parseJson<NativeRenderResponse>(bridge.renderFramePng(), { ok: false });
     }
 
     const rendered = parseJson<NativeRenderResponse>(bridge.renderFrame(), { ok: false });
-    // Legacy path without PNG; mark as cached so callers know pixels are missing.
     if (requirePng && rendered.ok && !rendered.framePngDataUrl) {
       rendered.cached = true;
     }
@@ -138,7 +146,8 @@ export async function renderFrameViaNativeEngine(
 
 export async function exportViaNativeEngine(
   project: MotionProject,
-  job: Pick<RenderJob, 'width' | 'height' | 'fps' | 'codec' | 'bitrateMbps' | 'preset' | 'outputName'>,
+  job: Pick<RenderJob, 'width' | 'height' | 'fps' | 'codec' | 'bitrateMbps' | 'preset' | 'outputName'> &
+    { startSec?: number; endSec?: number; timelineEnd?: number },
 ): Promise<NativeExportResponse> {
   const bridge = androidBridge();
   if (bridge) {
@@ -152,6 +161,9 @@ export async function exportViaNativeEngine(
         bitrateMbps: job.bitrateMbps,
         preset: job.preset,
         outputName: job.outputName,
+        startSec: job.startSec ?? 0,
+        endSec: job.endSec ?? 0,
+        timelineEnd: job.timelineEnd ?? 0,
       });
       return parseJson<NativeExportResponse>(bridge.export(payload), {
         ok: false,
@@ -160,7 +172,7 @@ export async function exportViaNativeEngine(
     }
     return {
       ok: false,
-      error: 'Export from the WebView bridge is not wired yet — use the native export path.',
+      error: 'Export from the WebView bridge is not available in this build.',
     };
   }
 
@@ -179,4 +191,29 @@ export async function exportViaNativeEngine(
     }),
   });
   return (await res.json()) as NativeExportResponse;
+}
+
+/** Open the system share sheet for a path returned by exportViaNativeEngine. */
+export async function shareExportViaNative(path: string): Promise<{ ok: boolean; error?: string }> {
+  const bridge = androidBridge();
+  if (bridge && typeof bridge.shareExport === 'function') {
+    return parseJson(bridge.shareExport(path), { ok: false, error: 'share failed' });
+  }
+  return { ok: false, error: 'shareExport only available on device' };
+}
+
+export async function undoViaNative(): Promise<{ ok: boolean }> {
+  const bridge = androidBridge();
+  if (bridge && typeof bridge.undo === 'function') {
+    return parseJson(bridge.undo(), { ok: false });
+  }
+  return { ok: false };
+}
+
+export async function redoViaNative(): Promise<{ ok: boolean }> {
+  const bridge = androidBridge();
+  if (bridge && typeof bridge.redo === 'function') {
+    return parseJson(bridge.redo(), { ok: false });
+  }
+  return { ok: false };
 }
