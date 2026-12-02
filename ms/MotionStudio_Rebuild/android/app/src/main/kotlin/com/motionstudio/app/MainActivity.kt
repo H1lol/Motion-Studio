@@ -12,8 +12,11 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import com.motionstudio.app.export.BridgeExporter
+import com.motionstudio.app.export.ExportSettings
 import com.motionstudio.app.native.NativeEngine
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.IOException
 import org.json.JSONObject
 
@@ -42,7 +45,6 @@ class MainActivity : Activity() {
             settings.allowFileAccess = false
             settings.allowContentAccess = false
             settings.mediaPlaybackRequiresUserGesture = false
-            // Required for some Chromium builds to keep the interface after navigation.
             settings.domStorageEnabled = true
             addJavascriptInterface(EngineBridge(), "MotionStudioNative")
             webViewClient = AssetClient()
@@ -77,10 +79,6 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
-    /**
-     * Thin JSON-in/JSON-out surface for the web UI. Keep methods small and
-     * exception-safe: a thrown error from JNI must not crash the WebView thread.
-     */
     private inner class EngineBridge {
         @JavascriptInterface
         fun health(): String {
@@ -198,10 +196,6 @@ class MainActivity : Activity() {
             }
         }
 
-        /**
-         * Renders the current playhead and returns size + signature.
-         * Call renderFramePng() when the UI needs the actual pixels.
-         */
         @JavascriptInterface
         fun renderFrame(): String {
             return try {
@@ -223,10 +217,6 @@ class MainActivity : Activity() {
             }
         }
 
-        /**
-         * Renders (if needed) and returns a PNG data URL of the current preview frame.
-         * This is the device path that replaces /api/engine/render with framePngDataUrl.
-         */
         @JavascriptInterface
         fun renderFramePng(): String {
             return try {
@@ -249,7 +239,6 @@ class MainActivity : Activity() {
                         return JSONObject().put("ok", false).put("error", "copyFrame failed").toString()
                     }
                     val stream = ByteArrayOutputStream()
-                    // Prefer speed over size for preview; quality 70 is fine for WebView.
                     if (!bitmap.compress(Bitmap.CompressFormat.PNG, 90, stream)) {
                         return JSONObject().put("ok", false).put("error", "png compress failed").toString()
                     }
@@ -275,7 +264,6 @@ class MainActivity : Activity() {
             return try {
                 if (!NativeEngine.available) return JSONObject().put("ok", false).toString()
                 val state = NativeEngine.nativePreviewState()
-                // [time, width, height, isPlaying]
                 JSONObject()
                     .put("ok", true)
                     .put("time", if (state.size > 0) state[0] else 0.0)
@@ -289,18 +277,91 @@ class MainActivity : Activity() {
         }
 
         /**
-         * Placeholder for full device export. Returns a clear error until
-         * VideoExporter is fully adapted to the pure-WebView path.
+         * Full device export driven only by NativeEngine + MediaCodec.
+         *
+         * Expected JSON (fields optional):
+         * {
+         *   "width": 1280, "height": 720, "fps": 30,
+         *   "bitrateMbps": 8, "codec": "h264" | "hevc",
+         *   "startSec": 0, "endSec": 0,
+         *   "outputName": "export.mp4",
+         *   "project": { ... }   // optional full document
+         * }
          */
         @JavascriptInterface
         fun export(json: String): String {
             return try {
+                if (!NativeEngine.available) {
+                    return JSONObject().put("ok", false).put("error", "native missing").toString()
+                }
+                val root = JSONObject(json)
+
+                if (root.has("project")) {
+                    val projectStr = root.getJSONObject("project").toString()
+                    if (!NativeEngine.nativeProjectLoad(projectStr)) {
+                        return JSONObject().put("ok", false).put("error", "project load failed before export").toString()
+                    }
+                }
+
+                val width = root.optInt("width", 1280).coerceIn(16, 3840)
+                val height = root.optInt("height", 720).coerceIn(16, 2160)
+                val fps = root.optDouble("fps", 30.0).coerceIn(1.0, 60.0)
+                val bitrateMbps = root.optDouble("bitrateMbps", 8.0).coerceIn(0.5, 60.0)
+                val codecName = root.optString("codec", "h264").lowercase()
+                val codec = if (codecName.contains("hevc") || codecName.contains("h265"))
+                    ExportSettings.Codec.HEVC else ExportSettings.Codec.H264
+                val startSec = root.optDouble("startSec", 0.0).coerceAtLeast(0.0)
+                val endSec = root.optDouble("endSec", 0.0)
+                val outputName = root.optString("outputName", "motionstudio_export.mp4")
+                    .replace(Regex("[^A-Za-z0-9._-]"), "_")
+                    .ifBlank { "motionstudio_export.mp4" }
+
+                val settings = ExportSettings(
+                    width = width,
+                    height = height,
+                    fps = fps,
+                    bitrateKbps = (bitrateMbps * 1000).toInt(),
+                    codec = codec,
+                    startSec = startSec,
+                    endSec = endSec,
+                )
+
+                val timelineEnd = 30.0.coerceAtLeast(endSec).coerceAtLeast(1.0)
+
+                val dir = File(cacheDir, "exports").apply { mkdirs() }
+                val outFile = File(dir, outputName)
+                if (outFile.exists()) outFile.delete()
+
+                val result = BridgeExporter().export(
+                    outFile = outFile,
+                    settings = settings,
+                    timelineEnd = timelineEnd,
+                )
+
+                if (result.cancelled) {
+                    return JSONObject().put("ok", false).put("error", "cancelled").put("cancelled", true).toString()
+                }
+                if (result.error != null || result.file == null || !result.file.exists()) {
+                    return JSONObject()
+                        .put("ok", false)
+                        .put("error", result.error ?: "export produced no file")
+                        .put("frames", result.frames)
+                        .put("elapsedMs", result.elapsedMs)
+                        .toString()
+                }
+
                 JSONObject()
-                    .put("ok", false)
-                    .put("error", "Export bridge is under construction. Use desktop export or the native Kotlin path.")
+                    .put("ok", true)
+                    .put("fileName", result.file.name)
+                    .put("path", result.file.absolutePath)
+                    .put("frames", result.frames)
+                    .put("hasAudio", result.hasAudio)
+                    .put("sizeBytes", result.file.length())
+                    .put("elapsedMs", result.elapsedMs)
+                    .put("note", result.note ?: JSONObject.NULL)
                     .toString()
             } catch (t: Throwable) {
-                JSONObject().put("ok", false).put("error", t.message).toString()
+                JSONObject().put("ok", false).put("error", t.message ?: "export failed").toString()
             }
         }
     }
