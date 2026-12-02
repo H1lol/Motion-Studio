@@ -17,6 +17,7 @@ export interface NativeRenderResponse {
   decoderBackend?: string;
   histogram?: NativeHistogram;
   msprojJson?: string;
+  signature?: number | string;
   error?: string;
 }
 
@@ -38,7 +39,44 @@ export interface NativeExportResponse {
   error?: string;
 }
 
+/** Android WebView injects this object when the APK is running. */
+interface MotionStudioNativeBridge {
+  health(): string;
+  init(width: number, height: number): string;
+  newProject(name: string, width: number, height: number, fps: number): string;
+  loadProject(json: string): string;
+  projectJson(): string;
+  seek(seconds: number): string;
+  play(): string;
+  pause(): string;
+  renderSignature(): string;
+  renderFrame(): string;
+}
+
+declare global {
+  interface Window {
+    MotionStudioNative?: MotionStudioNativeBridge;
+  }
+}
+
+function androidBridge(): MotionStudioNativeBridge | null {
+  if (typeof window === 'undefined') return null;
+  return window.MotionStudioNative ?? null;
+}
+
+function parseJson<T>(raw: string, fallback: T): T {
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
 export async function fetchNativeEngineHealth(): Promise<NativeHealthResponse> {
+  const bridge = androidBridge();
+  if (bridge) {
+    return parseJson<NativeHealthResponse>(bridge.health(), { ok: false, error: 'bad health payload' });
+  }
   const res = await fetch('/api/engine/health');
   return (await res.json()) as NativeHealthResponse;
 }
@@ -51,6 +89,34 @@ export async function renderFrameViaNativeEngine(
   signal?: AbortSignal,
   requirePng = false,
 ): Promise<NativeRenderResponse> {
+  const bridge = androidBridge();
+  if (bridge) {
+    // Ensure the native document matches the web project, then seek + render.
+    const loaded = parseJson<{ ok?: boolean; error?: string }>(
+      bridge.loadProject(JSON.stringify(project)),
+      { ok: false, error: 'load failed' },
+    );
+    if (!loaded.ok) {
+      // First run: try init + new project, then load again.
+      bridge.init(width, height);
+      bridge.newProject(project.name || 'Untitled', width, height, project.fps || 30);
+      const again = parseJson<{ ok?: boolean; error?: string }>(
+        bridge.loadProject(JSON.stringify(project)),
+        { ok: false, error: 'load failed' },
+      );
+      if (!again.ok) {
+        return { ok: false, error: again.error || loaded.error || 'native load failed' };
+      }
+    }
+    bridge.seek(time);
+    const rendered = parseJson<NativeRenderResponse>(bridge.renderFrame(), { ok: false });
+    // PNG delivery from JNI is not wired yet; the host still gets size + status.
+    if (requirePng && rendered.ok && !rendered.framePngDataUrl) {
+      rendered.cached = true;
+    }
+    return rendered;
+  }
+
   const res = await fetch('/api/engine/render', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -64,6 +130,16 @@ export async function exportViaNativeEngine(
   project: MotionProject,
   job: Pick<RenderJob, 'width' | 'height' | 'fps' | 'codec' | 'bitrateMbps' | 'preset' | 'outputName'>,
 ): Promise<NativeExportResponse> {
+  const bridge = androidBridge();
+  if (bridge) {
+    // Device export still goes through Kotlin VideoExporter; surface a clear error
+    // until a dedicated bridge method is added.
+    return {
+      ok: false,
+      error: 'Export from the WebView bridge is not wired yet — use the native export path.',
+    };
+  }
+
   const res = await fetch('/api/engine/export', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

@@ -5,23 +5,22 @@ import android.app.Activity
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.ViewGroup
+import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import com.motionstudio.app.native.NativeEngine
 import java.io.IOException
+import org.json.JSONObject
 
 /**
- * The app's only screen: a WebView over the TypeScript/Tailwind UI.
+ * The app's only screen: a WebView over the TypeScript/Tailwind UI, plus a
+ * JavascriptInterface that forwards engine calls into NativeEngine (JNI).
  *
- * The UI is the Vite build copied into `assets/web` (index.html plus the hashed
- * bundles), served from an https origin instead of `file://` so ES modules and
- * relative fetches behave the way they do in a browser. Every request to that
- * origin is answered from the APK; nothing leaves the device. The engine bridge
- * (`native/NativeEngine.kt`) is untouched — this activity only renders the UI.
- *
- * `/api/...` calls made by the UI are for the Node dev server, which is not
- * bundled, so they fail here and the UI runs without them.
+ * The UI is the Vite build in assets/web, served from an https origin so ES
+ * modules work. On device, window.MotionStudioNative replaces the Node
+ * /api/engine routes used in desktop development.
  */
 class MainActivity : Activity() {
 
@@ -40,6 +39,9 @@ class MainActivity : Activity() {
             settings.allowFileAccess = false
             settings.allowContentAccess = false
             settings.mediaPlaybackRequiresUserGesture = false
+            // Required for some Chromium builds to keep the interface after navigation.
+            settings.domStorageEnabled = true
+            addJavascriptInterface(EngineBridge(), "MotionStudioNative")
             webViewClient = AssetClient()
         }
         setContentView(webView)
@@ -64,11 +66,157 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        try {
+            if (NativeEngine.available) NativeEngine.nativeShutdown()
+        } catch (_: Throwable) {
+        }
         webView.destroy()
         super.onDestroy()
     }
 
-    /** Answers `https://WEB_HOST/...` out of `assets/web/...`. */
+    /**
+     * Thin JSON-in/JSON-out surface for the web UI. Keep methods small and
+     * exception-safe: a thrown error from JNI must not crash the WebView thread.
+     */
+    private inner class EngineBridge {
+        @JavascriptInterface
+        fun health(): String {
+            return try {
+                JSONObject()
+                    .put("ok", NativeEngine.available)
+                    .put("engine", if (NativeEngine.available) "native" else "unavailable")
+                    .put("decoderBackend", if (NativeEngine.available) {
+                        try { NativeEngine.nativeDecoderBackend() } catch (_: Throwable) { "unknown" }
+                    } else "none")
+                    .put("error", NativeEngine.loadError ?: JSONObject.NULL)
+                    .toString()
+            } catch (t: Throwable) {
+                JSONObject().put("ok", false).put("error", t.message ?: "health failed").toString()
+            }
+        }
+
+        @JavascriptInterface
+        fun init(width: Int, height: Int): String {
+            return try {
+                if (!NativeEngine.available) {
+                    return JSONObject().put("ok", false).put("error", NativeEngine.loadError ?: "native missing").toString()
+                }
+                val ok = NativeEngine.nativeInit(width, height)
+                JSONObject().put("ok", ok).toString()
+            } catch (t: Throwable) {
+                JSONObject().put("ok", false).put("error", t.message ?: "init failed").toString()
+            }
+        }
+
+        @JavascriptInterface
+        fun newProject(name: String, width: Int, height: Int, fps: Double): String {
+            return try {
+                if (!NativeEngine.available) {
+                    return JSONObject().put("ok", false).put("error", "native missing").toString()
+                }
+                val ok = NativeEngine.nativeNewProject(name, width, height, fps)
+                JSONObject().put("ok", ok).toString()
+            } catch (t: Throwable) {
+                JSONObject().put("ok", false).put("error", t.message ?: "newProject failed").toString()
+            }
+        }
+
+        @JavascriptInterface
+        fun loadProject(json: String): String {
+            return try {
+                if (!NativeEngine.available) {
+                    return JSONObject().put("ok", false).put("error", "native missing").toString()
+                }
+                val ok = NativeEngine.nativeProjectLoad(json)
+                JSONObject().put("ok", ok).toString()
+            } catch (t: Throwable) {
+                JSONObject().put("ok", false).put("error", t.message ?: "load failed").toString()
+            }
+        }
+
+        @JavascriptInterface
+        fun projectJson(): String {
+            return try {
+                if (!NativeEngine.available) {
+                    return JSONObject().put("ok", false).put("error", "native missing").toString()
+                }
+                JSONObject()
+                    .put("ok", true)
+                    .put("msprojJson", NativeEngine.nativeProjectToJson())
+                    .toString()
+            } catch (t: Throwable) {
+                JSONObject().put("ok", false).put("error", t.message ?: "projectJson failed").toString()
+            }
+        }
+
+        @JavascriptInterface
+        fun seek(seconds: Double): String {
+            return try {
+                if (!NativeEngine.available) return JSONObject().put("ok", false).toString()
+                NativeEngine.nativeSeek(seconds)
+                JSONObject().put("ok", true).toString()
+            } catch (t: Throwable) {
+                JSONObject().put("ok", false).put("error", t.message).toString()
+            }
+        }
+
+        @JavascriptInterface
+        fun play(): String {
+            return try {
+                if (!NativeEngine.available) return JSONObject().put("ok", false).toString()
+                NativeEngine.nativePlay()
+                JSONObject().put("ok", true).toString()
+            } catch (t: Throwable) {
+                JSONObject().put("ok", false).put("error", t.message).toString()
+            }
+        }
+
+        @JavascriptInterface
+        fun pause(): String {
+            return try {
+                if (!NativeEngine.available) return JSONObject().put("ok", false).toString()
+                NativeEngine.nativePause()
+                JSONObject().put("ok", true).toString()
+            } catch (t: Throwable) {
+                JSONObject().put("ok", false).put("error", t.message).toString()
+            }
+        }
+
+        @JavascriptInterface
+        fun renderSignature(): String {
+            return try {
+                if (!NativeEngine.available) return JSONObject().put("ok", false).toString()
+                JSONObject()
+                    .put("ok", true)
+                    .put("signature", NativeEngine.nativeRenderSignature())
+                    .toString()
+            } catch (t: Throwable) {
+                JSONObject().put("ok", false).put("error", t.message).toString()
+            }
+        }
+
+        @JavascriptInterface
+        fun renderFrame(): String {
+            return try {
+                if (!NativeEngine.available) {
+                    return JSONObject().put("ok", false).put("error", "native missing").toString()
+                }
+                val rendered = NativeEngine.nativeRenderFrame()
+                val size = IntArray(2)
+                val hasSize = NativeEngine.nativePreviewFrameSize(size)
+                JSONObject()
+                    .put("ok", rendered)
+                    .put("width", if (hasSize) size[0] else 0)
+                    .put("height", if (hasSize) size[1] else 0)
+                    .put("decoderBackend", try { NativeEngine.nativeDecoderBackend() } catch (_: Throwable) { "unknown" })
+                    .put("signature", NativeEngine.nativeRenderSignature())
+                    .toString()
+            } catch (t: Throwable) {
+                JSONObject().put("ok", false).put("error", t.message ?: "render failed").toString()
+            }
+        }
+    }
+
     private inner class AssetClient : WebViewClient() {
         override fun shouldInterceptRequest(
             view: WebView,
@@ -85,7 +233,6 @@ class MainActivity : Activity() {
             val mime = mimeOf(name)
             WebResourceResponse(mime, if (mime.startsWith("text/")) "utf-8" else null, assets.open("web/$name"))
         } catch (e: IOException) {
-            // Client-side routes have no file of their own; the SPA entry handles them.
             if (name.substringAfterLast('/').contains('.')) null else openAsset(INDEX)
         }
     }
@@ -110,7 +257,6 @@ class MainActivity : Activity() {
     }
 
     private companion object {
-        // Any unresolvable https host works; requests are intercepted before DNS.
         const val HOST = "appassets.androidplatform.net"
         const val INDEX = "index.html"
     }
