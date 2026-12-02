@@ -11,6 +11,26 @@ export const EFFECTS_CATALOG: EffectDefinition[] = [
     ],
   },
   {
+    id: 'org.motionstudio.box_blur',
+    name: 'Box Blur',
+    category: 'Blur',
+    builtin: true,
+    params: [
+      { key: 'radius', label: 'Radius', min: 0, max: 32, step: 1, defaultValue: 4, unit: 'px' },
+    ],
+  },
+  {
+    id: 'org.motionstudio.unsharp_mask',
+    name: 'Unsharp Mask',
+    category: 'Blur',
+    builtin: true,
+    params: [
+      { key: 'amount', label: 'Amount', min: 0, max: 4, step: 0.05, defaultValue: 0.8 },
+      { key: 'radius', label: 'Radius', min: 0.25, max: 12, step: 0.25, defaultValue: 1.5, unit: 'px' },
+      { key: 'threshold', label: 'Threshold', min: 0, max: 0.2, step: 0.005, defaultValue: 0.02 },
+    ],
+  },
+  {
     id: 'org.motionstudio.brightness_contrast',
     name: 'Brightness & Contrast',
     category: 'Color',
@@ -18,6 +38,35 @@ export const EFFECTS_CATALOG: EffectDefinition[] = [
     params: [
       { key: 'brightness', label: 'Brightness', min: 20, max: 200, step: 1, defaultValue: 112, unit: '%' },
       { key: 'contrast', label: 'Contrast', min: 20, max: 200, step: 1, defaultValue: 115, unit: '%' },
+    ],
+  },
+  {
+    id: 'org.motionstudio.saturation',
+    name: 'Saturation',
+    category: 'Color',
+    builtin: true,
+    params: [
+      { key: 'saturation', label: 'Saturation', min: 0, max: 3, step: 0.05, defaultValue: 1.4 },
+    ],
+  },
+  {
+    id: 'org.motionstudio.hue_shift',
+    name: 'Hue Shift',
+    category: 'Color',
+    builtin: true,
+    params: [
+      { key: 'degrees', label: 'Degrees', min: -180, max: 180, step: 1, defaultValue: 0, unit: 'deg' },
+    ],
+  },
+  {
+    id: 'org.motionstudio.levels',
+    name: 'Levels',
+    category: 'Color',
+    builtin: true,
+    params: [
+      { key: 'black', label: 'Black', min: 0, max: 0.5, step: 0.01, defaultValue: 0 },
+      { key: 'white', label: 'White', min: 0.5, max: 1, step: 0.01, defaultValue: 1 },
+      { key: 'gamma', label: 'Gamma', min: 0.2, max: 3, step: 0.05, defaultValue: 1.2 },
     ],
   },
   {
@@ -43,8 +92,21 @@ export const EFFECTS_CATALOG: EffectDefinition[] = [
     name: 'Invert',
     category: 'Color',
     builtin: true,
+    params: [],
+  },
+  {
+    id: 'org.motionstudio.chromakey',
+    name: 'Chroma Key',
+    category: 'Keying',
+    builtin: true,
     params: [
-      { key: 'amount', label: 'Amount', min: 0, max: 100, step: 1, defaultValue: 100, unit: '%' },
+      { key: 'key_r', label: 'Key R', min: 0, max: 1, step: 0.01, defaultValue: 0.1 },
+      { key: 'key_g', label: 'Key G', min: 0, max: 1, step: 0.01, defaultValue: 0.8 },
+      { key: 'key_b', label: 'Key B', min: 0, max: 1, step: 0.01, defaultValue: 0.1 },
+      { key: 'tolerance', label: 'Tolerance', min: 0.01, max: 0.6, step: 0.01, defaultValue: 0.18 },
+      { key: 'softness', label: 'Softness', min: 0, max: 0.4, step: 0.01, defaultValue: 0.08 },
+      { key: 'spill', label: 'Spill Kill', min: 0, max: 1, step: 0.05, defaultValue: 0.55 },
+      { key: 'despill_balance', label: 'Green↔Blue', min: 0, max: 1, step: 0.05, defaultValue: 0 },
     ],
   },
   {
@@ -54,46 +116,55 @@ export const EFFECTS_CATALOG: EffectDefinition[] = [
     builtin: true,
     params: [
       { key: 'strength', label: 'Strength', min: 0, max: 100, step: 1, defaultValue: 48, unit: '%' },
-      { key: 'feather', label: 'Feather', min: 10, max: 100, step: 1, defaultValue: 65, unit: '%' },
+      { key: 'radius', label: 'Radius', min: 0.2, max: 1.5, step: 0.05, defaultValue: 1 },
     ],
   },
   {
     id: 'org.motionstudio.glow',
-    name: 'Directional Glow',
+    name: 'Glow',
     category: 'Glow',
     builtin: true,
     params: [
-      { key: 'intensity', label: 'Intensity', min: 0, max: 30, step: 1, defaultValue: 12, unit: 'px' },
+      { key: 'amount', label: 'Amount', min: 0, max: 1, step: 0.05, defaultValue: 0.5 },
+      { key: 'radius', label: 'Radius', min: 1, max: 40, step: 1, defaultValue: 8, unit: 'px' },
+    ],
+  },
+  {
+    id: 'org.motionstudio.poster_edge',
+    name: 'Poster Edge',
+    category: 'Stylize',
+    builtin: true,
+    params: [
+      { key: 'levels', label: 'Levels', min: 2, max: 16, step: 1, defaultValue: 6 },
+      { key: 'edge_amount', label: 'Edge', min: 0, max: 3, step: 0.1, defaultValue: 1.2 },
+      { key: 'mix', label: 'Mix', min: 0, max: 1, step: 0.05, defaultValue: 0.85 },
+    ],
+  },
+  {
+    id: 'org.motionstudio.posterize',
+    name: 'Posterize',
+    category: 'Stylize',
+    builtin: true,
+    params: [
+      { key: 'levels', label: 'Levels', min: 2, max: 32, step: 1, defaultValue: 8 },
+    ],
+  },
+  {
+    id: 'org.motionstudio.pixelate',
+    name: 'Pixelate',
+    category: 'Stylize',
+    builtin: true,
+    params: [
+      { key: 'size', label: 'Block Size', min: 1, max: 64, step: 1, defaultValue: 8, unit: 'px' },
     ],
   },
   {
     id: 'org.motionstudio.mirror',
     name: 'Mirror',
     category: 'Distortion',
-    builtin: false,
-    packName: 'ms-effects / distort',
-    params: [
-      { key: 'horizontal', label: 'Flip X (0/1)', min: 0, max: 1, step: 1, defaultValue: 1 },
-    ],
-  },
-  {
-    id: 'community.pack.film_look',
-    name: 'Film Look Pack',
-    category: 'Stylize',
-    builtin: false,
-    packName: 'H1lol/ms-effects',
-    params: [
-      { key: 'warmth', label: 'Warmth', min: 0, max: 100, step: 1, defaultValue: 35, unit: '%' },
-      { key: 'contrast', label: 'Print Contrast', min: 80, max: 160, step: 1, defaultValue: 118, unit: '%' },
-    ],
-  },
-  {
-    id: 'org.motionstudio.chromakey',
-    name: 'Chroma Key',
-    category: 'Keying',
     builtin: true,
     params: [
-      { key: 'tolerance', label: 'Tolerance', min: 0, max: 100, step: 1, defaultValue: 32, unit: '%' },
+      { key: 'horizontal', label: 'Flip X (0/1)', min: 0, max: 1, step: 1, defaultValue: 1 },
     ],
   },
   {
@@ -133,6 +204,17 @@ export const EFFECTS_CATALOG: EffectDefinition[] = [
     params: [
       { key: 'segments', label: 'Segments', min: 3, max: 16, step: 1, defaultValue: 6 },
       { key: 'zoom', label: 'Zoom', min: 0.5, max: 2.5, step: 0.1, defaultValue: 1.1 },
+    ],
+  },
+  {
+    id: 'community.pack.film_look',
+    name: 'Film Look Pack',
+    category: 'Stylize',
+    builtin: false,
+    packName: 'H1lol/ms-effects',
+    params: [
+      { key: 'warmth', label: 'Warmth', min: 0, max: 100, step: 1, defaultValue: 35, unit: '%' },
+      { key: 'contrast', label: 'Print Contrast', min: 80, max: 160, step: 1, defaultValue: 118, unit: '%' },
     ],
   },
 ];
