@@ -58,7 +58,6 @@ Error cpu_brightness_contrast(const ImageBuffer& in, ImageBuffer& out,
                               float brightness, float contrast) {
   if (!in.data()) return Error::make(ErrorCode::InvalidArgument, "empty input");
   out.allocate(in.width(), in.height(), PixelFormat::RGBA8);
-  // brightness -1..1, contrast 0..2 (1 = neutral)
   const float b = std::clamp(brightness, -1.f, 1.f);
   const float c = std::max(contrast, 0.f);
   const int n = in.width() * in.height();
@@ -119,9 +118,6 @@ Error cpu_gaussian_blur(const ImageBuffer& in, ImageBuffer& out, float radius) {
   }
 
   const int R = std::max(1, static_cast<int>(std::ceil(radius)));
-  // Separable box approximation (fast, good enough for preview). The average
-  // runs on premultiplied colour: a transparent neighbour contributes nothing
-  // instead of contributing black.
   std::vector<uint8_t> pre, tmp(static_cast<size_t>(w) * h * 4);
   premultiply_rgba(in, pre);
 
@@ -154,7 +150,6 @@ Error cpu_gaussian_blur(const ImageBuffer& in, ImageBuffer& out, float radius) {
   unpremultiply_rgba(out.data(), static_cast<size_t>(w) * h);
   return Error::success();
 }
-
 
 Error cpu_grayscale(const ImageBuffer& in, ImageBuffer& out) {
   if (!in.data()) return Error::make(ErrorCode::InvalidArgument, "empty");
@@ -229,63 +224,41 @@ Error cpu_effect_apply(const std::string& effect_id,
     return it == params.end() ? def : it->second;
   };
 
-  // Catalogue effects (colour, stylise, framing) live in their own file.
+  // Catalogue / extra / screen / motion / looks — single source of truth.
   if (cpu_effect_try(effect_id, in, out, params)) return Error::success();
 
   if (effect_id == "org.motionstudio.gaussian_blur" || effect_id == "gaussian_blur" || effect_id == "blur") {
     return cpu_gaussian_blur(in, out, static_cast<float>(get("radius", 4.0)));
   }
   if (effect_id == "brightness_contrast" || effect_id == "org.motionstudio.brightness_contrast") {
-    return cpu_brightness_contrast(in, out,
-                                   static_cast<float>(get("brightness", 0.0)),
-                                   static_cast<float>(get("contrast", 1.0)));
+    // UI may ship brightness as 0..200 percent; normalize if clearly in that range.
+    float brightness = static_cast<float>(get("brightness", 0.0));
+    float contrast = static_cast<float>(get("contrast", 1.0));
+    if (brightness > 1.5f || brightness < -1.5f) brightness = (brightness - 100.f) / 100.f;
+    if (contrast > 3.f) contrast = contrast / 100.f;
+    return cpu_brightness_contrast(in, out, brightness, contrast);
   }
   if (effect_id == "grayscale" || effect_id == "org.motionstudio.grayscale") {
     return cpu_grayscale(in, out);
   }
   if (effect_id == "sepia" || effect_id == "org.motionstudio.sepia") {
-    return cpu_sepia(in, out, static_cast<float>(get("amount", 1.0)));
+    float amount = static_cast<float>(get("amount", 1.0));
+    if (amount > 1.5f) amount *= 0.01f; // UI percent
+    return cpu_sepia(in, out, amount);
   }
   if (effect_id == "vignette" || effect_id == "org.motionstudio.vignette") {
-    return cpu_vignette(in, out, static_cast<float>(get("strength", 0.6)),
-                        static_cast<float>(get("radius", 1.0)));
+    float strength = static_cast<float>(get("strength", 0.6));
+    if (strength > 1.5f) strength *= 0.01f;
+    return cpu_vignette(in, out, strength, static_cast<float>(get("radius", get("feather", 1.0))));
   }
   if (effect_id == "mirror" || effect_id == "org.motionstudio.mirror") {
     return cpu_mirror(in, out, static_cast<int>(get("horizontal", 1.0)));
   }
-  if (effect_id == "opacity") {
+  if (effect_id == "opacity" || effect_id == "org.motionstudio.opacity") {
     return cpu_opacity(in, out, static_cast<float>(get("opacity", 1.0)));
   }
-  if (effect_id == "invert" || effect_id == "org.motionstudio.invert") {
-    if (!in.data()) return Error::make(ErrorCode::InvalidArgument, "empty input");
-    out.allocate(in.width(), in.height(), PixelFormat::RGBA8);
-    const int n = in.width() * in.height();
-    const uint8_t* s = in.data();
-    uint8_t* d = out.data();
-    for (int i = 0; i < n; ++i) {
-      d[0] = 255 - s[0]; d[1] = 255 - s[1]; d[2] = 255 - s[2]; d[3] = s[3];
-      s += 4; d += 4;
-    }
-    return Error::success();
-  }
+  // invert / chromakey are handled by cpu_effect_try above; keep no legacy forks.
 
-  if (effect_id == "chromakey" || effect_id == "org.motionstudio.chromakey") {
-    float tol = static_cast<float>(get("tolerance", 0.2));
-    if (!in.data()) return Error::make(ErrorCode::InvalidArgument, "empty");
-    out.allocate(in.width(), in.height(), PixelFormat::RGBA8);
-    const int n = in.width() * in.height();
-    const uint8_t* s = in.data(); uint8_t* d = out.data();
-    // key near green
-    for (int i = 0; i < n; ++i) {
-      float g = s[1] / 255.f, r = s[0] / 255.f, b = s[2] / 255.f;
-      float dist = std::abs(g - 0.8f) + std::abs(r - 0.1f) + std::abs(b - 0.1f);
-      d[0]=s[0]; d[1]=s[1]; d[2]=s[2];
-      d[3] = dist < tol * 3.f ? 0 : s[3];
-      s += 4; d += 4;
-    }
-    return Error::success();
-  }
-  // Unknown: copy through
   out.allocate(in.width(), in.height(), PixelFormat::RGBA8);
   if (in.data() && out.data()) {
     std::memcpy(out.data(), in.data(), static_cast<size_t>(in.width()) * in.height() * 4);
