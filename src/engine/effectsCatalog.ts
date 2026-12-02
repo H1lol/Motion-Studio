@@ -130,6 +130,18 @@ export const EFFECTS_CATALOG: EffectDefinition[] = [
     ],
   },
   {
+    id: 'org.motionstudio.light_leak',
+    name: 'Light Leak',
+    category: 'Stylize',
+    builtin: true,
+    params: [
+      { key: 'amount', label: 'Amount', min: 0, max: 1, step: 0.05, defaultValue: 0.45 },
+      { key: 'angle', label: 'Angle', min: 0, max: 360, step: 5, defaultValue: 225, unit: 'deg' },
+      { key: 'warmth', label: 'Warmth', min: 0, max: 1, step: 0.05, defaultValue: 0.75 },
+      { key: 'spread', label: 'Spread', min: 0.15, max: 1.5, step: 0.05, defaultValue: 0.85 },
+    ],
+  },
+  {
     id: 'org.motionstudio.poster_edge',
     name: 'Poster Edge',
     category: 'Stylize',
