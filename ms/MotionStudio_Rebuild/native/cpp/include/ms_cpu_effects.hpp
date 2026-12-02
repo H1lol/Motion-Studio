@@ -37,9 +37,19 @@ Error cpu_solid(ImageBuffer& out, int w, int h,
                 float r, float g, float b, float a);
 
 // Implemented in cpu_effects_extra.cpp
+Error cpu_invert(const ImageBuffer& in, ImageBuffer& out);
 Error cpu_threshold(const ImageBuffer& in, ImageBuffer& out, float level);
 Error cpu_chromakey_simple(const ImageBuffer& in, ImageBuffer& out,
                            float kr, float kg, float kb, float tol);
+/** Full chroma key: YCbCr distance, soft edges, spill suppression. */
+Error cpu_chromakey(const ImageBuffer& in, ImageBuffer& out,
+                    float kr, float kg, float kb,
+                    float tolerance, float softness,
+                    float spill, float despill_balance);
+Error cpu_unsharp_mask(const ImageBuffer& in, ImageBuffer& out,
+                       float amount, float radius, float threshold);
+Error cpu_poster_edge(const ImageBuffer& in, ImageBuffer& out,
+                      int levels, float edge_amount, float mix);
 
 // Implemented in cpu_effects_catalogue.cpp
 Error cpu_saturation(const ImageBuffer& in, ImageBuffer& out, float amount);
@@ -57,8 +67,7 @@ Error cpu_box_blur(const ImageBuffer& in, ImageBuffer& out, int radius);
 Error cpu_crop(const ImageBuffer& in, ImageBuffer& out,
                float left, float right, float top, float bottom);
 
-// Implemented in cpu_effects_screen.cpp: warps and screens that read the frame
-// through a displaced coordinate.
+// Implemented in cpu_effects_screen.cpp
 Error cpu_chromatic_aberration(const ImageBuffer& in, ImageBuffer& out,
                                float amount, float cx, float cy);
 Error cpu_rgb_split(const ImageBuffer& in, ImageBuffer& out,
@@ -76,7 +85,7 @@ Error cpu_scanlines(const ImageBuffer& in, ImageBuffer& out,
 Error cpu_vhs(const ImageBuffer& in, ImageBuffer& out,
               float amount, float tracking, int seed);
 
-// Implemented in cpu_effects_motion.cpp: motion, lens and light-break effects.
+// Implemented in cpu_effects_motion.cpp
 Error cpu_motion_blur(const ImageBuffer& in, ImageBuffer& out,
                       float distance, float angle_deg, int samples);
 Error cpu_fisheye(const ImageBuffer& in, ImageBuffer& out,
@@ -86,7 +95,7 @@ Error cpu_glitch(const ImageBuffer& in, ImageBuffer& out,
 Error cpu_particles(const ImageBuffer& in, ImageBuffer& out,
                     int count, float size, float speed, float time, int seed);
 
-// Implemented in cpu_effects_looks.cpp: finishing looks.
+// Implemented in cpu_effects_looks.cpp
 Error cpu_zoom_blur(const ImageBuffer& in, ImageBuffer& out,
                     float amount, int samples, float cx, float cy);
 Error cpu_duotone(const ImageBuffer& in, ImageBuffer& out,
@@ -95,27 +104,21 @@ Error cpu_duotone(const ImageBuffer& in, ImageBuffer& out,
 Error cpu_sketch(const ImageBuffer& in, ImageBuffer& out,
                  float strength, float paper, float mix);
 
-/** Tries the finishing looks; returns true when it wrote `out`. */
 bool cpu_effect_looks_try(const std::string& effect_id,
                           const ImageBuffer& in,
                           ImageBuffer& out,
                           const std::unordered_map<std::string, double>& params);
 
-/** Tries the motion/lens/light effects; returns true when it wrote `out`. */
 bool cpu_effect_motion_try(const std::string& effect_id,
                            const ImageBuffer& in,
                            ImageBuffer& out,
                            const std::unordered_map<std::string, double>& params);
 
-/** Tries the warp/screen effects; returns true when it wrote `out`. */
 bool cpu_effect_screen_try(const std::string& effect_id,
                            const ImageBuffer& in,
                            ImageBuffer& out,
                            const std::unordered_map<std::string, double>& params);
 
-/** Tries the catalogue effects; returns true when it wrote `out`. */
-// Defined in cpu_effects_catalogue.cpp; falls through to
-// cpu_effect_screen_try for the warp/screen effects.
 bool cpu_effect_try(const std::string& effect_id,
                     const ImageBuffer& in,
                     ImageBuffer& out,
