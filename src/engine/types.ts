@@ -141,7 +141,6 @@ export interface StudioLayer {
   locked: boolean;
   solo: boolean;
   muted: boolean;
-  expanded: boolean;
   is3D: boolean;
   blendMode: 'normal' | 'screen' | 'multiply' | 'overlay' | 'add';
   colorTag: string;

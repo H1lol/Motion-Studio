@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Renders the Motion Studio launcher icon and adaptive-icon foreground.
 
-The mark is the app's own logo: a lavender ring around bold "MS" on near-black
-purple. Everything is generated from the bundled Inter Bold face so the icon and
-the in-app mark stay identical.
+The mark is the app logo: a lavender rounded-square ring around bold "MS" on a
+near-black navy tile. Everything is generated from the bundled Inter Bold face
+so the icon and the in-app mark stay identical.
 
 Run from anywhere; paths are resolved against the android/ directory:
 
@@ -17,8 +17,12 @@ ANDROID = Path(__file__).resolve().parent.parent
 RES = ANDROID / "app/src/main/res"
 FONT_PATH = RES / "font/inter_bold.ttf"
 
-BG = (11, 6, 24, 255)  # #0B0618
-RING = (185, 166, 255, 255)  # #B9A6FF
+BG = (23, 10, 45, 255)  # #170A2D
+MARK = (185, 168, 247, 255)  # #B9A8F7
+
+# Supersampling factor: everything is drawn oversized, then downsampled, so the
+# ring and the letterforms stay smooth at 48px as well as at 432px.
+SS = 4
 
 DENSITIES = {
     "mdpi": 48,
@@ -27,6 +31,17 @@ DENSITIES = {
     "xxhdpi": 144,
     "xxxhdpi": 192,
 }
+
+# Geometry of the mark, as fractions of the icon's edge.
+RING_INSET = 0.160
+RING_STROKE = 0.0235
+RING_RADIUS = 0.110
+# Adaptive icons show the central 72dp of a 108dp canvas; the logo's tile is
+# laid out inside that visible region.
+VISIBLE_RATIO = 72 / 108
+
+TEXT_WIDTH = 0.485
+TEXT_WEIGHT = 0.008
 
 
 def fit_font(draw, text, max_size, target_width):
@@ -37,61 +52,60 @@ def fit_font(draw, text, max_size, target_width):
         left, _, right, _ = draw.textbbox((0, 0), text, font=font)
         if right - left <= target_width:
             return font
-        size -= 2
+        size -= 1
     return ImageFont.truetype(str(FONT_PATH), 8)
 
 
-def draw_mark(img, ring_inset, ring_width, text_width_ratio, radius_ratio):
+def draw_mark(img, edge, tile_frac=1.0):
+    """Draws the ring and the centred "MS" onto img, whose edge is `edge` px.
+
+    The mark is laid out on a virtual tile of edge * tile_frac centred in the
+    canvas, so an adaptive foreground can live inside the 72dp visible region
+    of its 108dp canvas while keeping the logo's own proportions.
+    """
     draw = ImageDraw.Draw(img)
-    w, h = img.size
+    tile = edge * tile_frac
+    inset = (edge - tile) / 2 + tile * RING_INSET
+
     draw.rounded_rectangle(
-        [ring_inset, ring_inset, w - 1 - ring_inset, h - 1 - ring_inset],
-        radius=int(w * radius_ratio),
-        outline=RING,
-        width=ring_width,
+        [inset, inset, edge - inset, edge - inset],
+        radius=tile * RING_RADIUS,
+        outline=MARK,
+        width=max(1, round(tile * RING_STROKE)),
     )
+
     text = "MS"
-    font = fit_font(draw, text, int(w * 0.9), w * text_width_ratio)
-    left, top, right, bottom = draw.textbbox((0, 0), text, font=font)
+    # Inter Bold with an outward stroke reads as the logo's heavier cut.
+    weight = max(1, round(tile * TEXT_WEIGHT))
+    font = fit_font(draw, text, int(tile * 0.9), tile * TEXT_WIDTH - 2 * weight)
+    left, top, right, bottom = draw.textbbox((0, 0), text, font=font, stroke_width=weight)
     draw.text(
-        ((w - (right - left)) / 2 - left, (h - (bottom - top)) / 2 - top),
+        ((edge - (right - left)) / 2 - left, (edge - (bottom - top)) / 2 - top),
         text,
         font=font,
-        fill=RING,
+        fill=MARK,
+        stroke_width=weight,
+        stroke_fill=MARK,
     )
 
 
 def legacy_icon(size):
     """Full icon used below API 26 and by launchers that ignore adaptive icons."""
-    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(img)
-    draw.rounded_rectangle(
-        [0, 0, size - 1, size - 1], radius=int(size * 0.22), fill=BG
-    )
-    draw_mark(
-        img,
-        ring_inset=max(1, int(size * 0.085)),
-        ring_width=max(1, int(size * 0.042)),
-        text_width_ratio=0.52,
-        radius_ratio=0.20,
-    )
-    return img
+    edge = size * SS
+    img = Image.new("RGBA", (edge, edge), BG)
+    draw_mark(img, edge)
+    return img.resize((size, size), Image.LANCZOS)
 
 
 def adaptive_foreground(size=432):
     """Ring plus letters only; the launcher supplies the background and mask.
 
-    The ring stays inside the 66% safe zone so no launcher shape crops it.
+    The mark stays inside the 66% safe zone so no launcher shape crops it.
     """
-    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    draw_mark(
-        img,
-        ring_inset=int(size * 0.166),
-        ring_width=max(2, int(size * 0.042)),
-        text_width_ratio=0.34,
-        radius_ratio=0.22,
-    )
-    return img
+    edge = size * SS
+    img = Image.new("RGBA", (edge, edge), (0, 0, 0, 0))
+    draw_mark(img, edge, tile_frac=VISIBLE_RATIO)
+    return img.resize((size, size), Image.LANCZOS)
 
 
 def main():
