@@ -5,47 +5,48 @@
   :root,
   [data-theme="motion-dark"] {
     /* Neutral graphite chrome — reads like an NLE, not a web dashboard. */
-    --ms-bg: #0f0f11;
-    --ms-panel: #16161a;
-    --ms-panel-alt: #1b1b20;
-    --ms-surface: #25252b;
-    --ms-border: #2a2a31;
-    --ms-border-strong: #3b3b45;
-    --ms-text: #e7e7ea;
-    --ms-text-muted: #9a9aa4;
-    --ms-text-dim: #6d6d78;
+    --ms-bg: #0e0e10;
+    --ms-panel: #151519;
+    --ms-panel-alt: #1a1a1f;
+    --ms-surface: #24242a;
+    --ms-border: #2a2a32;
+    --ms-border-strong: #3c3c46;
+    --ms-text: #e8e8ec;
+    --ms-text-muted: #9a9aa5;
+    --ms-text-dim: #6a6a76;
     --ms-accent: #8b7cf6;
     --ms-accent-strong: #6d5ce7;
     --ms-accent-fg: #0b0914;
-    --ms-scrim: rgba(0, 0, 0, 0.62);
+    --ms-scrim: rgba(0, 0, 0, 0.64);
     --ms-selection: #4d7cff;
     --ms-viewer-bg: #08080a;
-    --ms-checker-a: #141418;
-    --ms-checker-b: #1b1b21;
-    /* Density scale: 22px controls, 24px rows, 2px radii. */
+    --ms-checker-a: #131317;
+    --ms-checker-b: #1a1a20;
+    /* Density scale: compact controls, tight radii. */
     --ms-ctl-h: 22px;
     --ms-row-h: 24px;
     --ms-radius: 2px;
+    --ms-shadow-elevated: 0 12px 32px rgba(0, 0, 0, 0.45);
   }
 
   [data-theme="dark"] {
-    --ms-bg: #101013;
-    --ms-panel: #17171b;
-    --ms-panel-alt: #1c1c21;
-    --ms-surface: #26262c;
-    --ms-border: #2b2b32;
-    --ms-border-strong: #3d3d47;
-    --ms-text: #e9e9ec;
-    --ms-text-muted: #9ea0a8;
-    --ms-text-dim: #70707b;
+    --ms-bg: #0f0f12;
+    --ms-panel: #16161a;
+    --ms-panel-alt: #1b1b20;
+    --ms-surface: #25252b;
+    --ms-border: #2b2b33;
+    --ms-border-strong: #3e3e48;
+    --ms-text: #e9e9ed;
+    --ms-text-muted: #9e9ea8;
+    --ms-text-dim: #6e6e7a;
     --ms-accent: #8b7cf6;
     --ms-accent-strong: #6d5ce7;
     --ms-accent-fg: #0b0914;
-    --ms-scrim: rgba(0, 0, 0, 0.62);
+    --ms-scrim: rgba(0, 0, 0, 0.64);
     --ms-selection: #4d7cff;
     --ms-viewer-bg: #08080a;
-    --ms-checker-a: #151519;
-    --ms-checker-b: #1d1d23;
+    --ms-checker-a: #141418;
+    --ms-checker-b: #1c1c22;
   }
 
   [data-theme="light"] {
@@ -66,6 +67,7 @@
     --ms-viewer-bg: #dfe2e8;
     --ms-checker-a: #d8dae1;
     --ms-checker-b: #e7e9ee;
+    --ms-shadow-elevated: 0 12px 28px rgba(20, 24, 40, 0.12);
   }
 
   [data-theme="high-contrast"] {
@@ -101,7 +103,6 @@
     line-height: 1.35;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
-    /* Phone first: no rubber-band page, no double-tap zoom, no grey flashes. */
     overscroll-behavior: none;
     -webkit-tap-highlight-color: transparent;
     -webkit-text-size-adjust: 100%;
@@ -116,7 +117,7 @@
   h3,
   .font-display {
     font-family: "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
-    letter-spacing: -0.01em;
+    letter-spacing: -0.015em;
   }
 
   .font-mono,
@@ -130,17 +131,17 @@
   }
 
   :focus-visible {
-    outline: 1px solid var(--ms-selection);
+    outline: 1.5px solid var(--ms-selection);
     outline-offset: 1px;
   }
 
   ::selection {
-    background: color-mix(in srgb, var(--ms-selection) 35%, transparent);
+    background: color-mix(in srgb, var(--ms-selection) 38%, transparent);
   }
 }
 
 @layer components {
-  /* Compact panel section header: uppercase 10px, 24px tall, hairline rule. */
+  /* Compact panel section header */
   .ms-label {
     font-size: 10px;
     font-weight: 600;
@@ -148,7 +149,6 @@
     text-transform: uppercase;
     color: var(--ms-text-dim);
   }
-
 
   .ms-btn {
     display: inline-flex;
@@ -165,11 +165,16 @@
     font-weight: 500;
     white-space: nowrap;
     cursor: pointer;
-    transition: background-color 90ms linear, color 90ms linear, border-color 90ms linear;
+    transition:
+      background-color 80ms linear,
+      color 80ms linear,
+      border-color 80ms linear,
+      box-shadow 80ms linear;
   }
   .ms-btn:hover {
     background: var(--ms-surface);
     color: var(--ms-text);
+    border-color: var(--ms-border-strong);
   }
   .ms-btn[aria-pressed="true"],
   .ms-btn.is-active {
@@ -200,7 +205,6 @@
     background: var(--ms-surface);
   }
 
-
   .ms-tab {
     height: 24px;
     padding: 0 9px;
@@ -212,6 +216,7 @@
     font-weight: 500;
     white-space: nowrap;
     cursor: pointer;
+    transition: color 80ms linear, border-color 80ms linear;
   }
   .ms-tab:hover {
     color: var(--ms-text);
@@ -221,15 +226,11 @@
     border-bottom-color: var(--ms-accent);
   }
 
-
-
-  /* Theme-aware modal scrim: 62% black on dark, a light neutral veil on light. */
   .ms-scrim {
     background-color: var(--ms-scrim);
   }
 
-
-  /* Flat, neutral range inputs — no glossy violet track. */
+  /* Flat range inputs */
   input[type="range"] {
     -webkit-appearance: none;
     appearance: none;
@@ -269,6 +270,11 @@
   input[type="range"].accent-violet-500 {
     accent-color: var(--ms-accent);
   }
+
+  /* Elevated panel / menu */
+  .ms-elevated {
+    box-shadow: var(--ms-shadow-elevated);
+  }
 }
 
 .ms-checkerboard {
@@ -282,10 +288,7 @@
   background-position: 0 0, 0 10px, 10px -10px, -10px 0;
 }
 
-/* -------------------------------------------------------------------------
- * Phone layout (19.5:9 and similar tall screens, 360-430 CSS px wide).
- * Bigger tap targets, safe-area insets and no desktop-only hover effects.
- * ---------------------------------------------------------------------- */
+/* Phone layout */
 @media (max-width: 640px) {
   :root {
     --ms-ctl-h: 32px;
@@ -333,7 +336,6 @@
   }
 }
 
-/* Folded phone timeline: keep the action bar, hide the tracks and the ruler. */
 .ms-timeline-collapsed > *:not(:first-child) {
   display: none;
 }
