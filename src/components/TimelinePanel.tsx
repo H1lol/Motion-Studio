@@ -199,8 +199,8 @@ const ClipWaveform: React.FC<{ cacheKey: string; dataUrl: string }> = ({ cacheKe
 
 const MAX_DURATION = 600;
 const LABEL_WIDTH = 232;
-const ROW_HEIGHT = 26;
-const EXPANDED_ROW_HEIGHT = 20;
+const ROW_HEIGHT = 32;
+const EXPANDED_ROW_HEIGHT = 24;
 const RULER_HEIGHT = 26;
 const SNAP_PX = 8;
 const TICK_STEPS = [0.05, 0.1, 0.2, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300];
@@ -317,7 +317,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
   const pendingPointerRef = useRef<{ clientX: number; clientY: number } | null>(null);
 
   const selectedLayer = project.layers.find((l) => l.id === selectedLayerId) ?? project.layers[0] ?? null;
-  const labelWidth = LABEL_WIDTH;
+  const labelWidth = viewportWidth > 0 && viewportWidth <= 640 ? 132 : LABEL_WIDTH;
 
   const pxPerSecond =
     (Math.max(160, (viewportWidth || 720) - labelWidth) * zoom) / Math.max(0.1, viewDuration);
@@ -857,7 +857,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
   return (
     <section
       aria-label="Timeline"
-      className={`flex flex-col border-t shrink-0 ${
+      className={`ms-timeline-panel flex flex-col border-t shrink-0 ${
         timelineCollapsed ? 'h-8 ms-timeline-collapsed' : 'h-[236px] md:h-[300px]'
       }`}
       style={{
@@ -867,7 +867,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
     >
       {/* Timeline Action Bar */}
       <div
-        className="flex items-center justify-between gap-2 px-2 h-8 border-b shrink-0 overflow-x-auto"
+        className="ms-timeline-toolbar flex items-center justify-between gap-2 px-2 h-8 border-b shrink-0 overflow-x-auto"
         style={{
           backgroundColor: 'var(--ms-panel-alt)',
           borderColor: 'var(--ms-border)',
@@ -1443,7 +1443,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
         <div className="flex-1 min-h-0 flex flex-col">
           <div
             ref={scrollerRef}
-            className="flex-1 min-h-0 overflow-auto"
+            className="ms-track-scroller flex-1 min-h-0 overflow-auto"
             style={{
               backgroundColor: 'var(--ms-viewer-bg)',
               scrollbarWidth: 'thin',
@@ -1982,7 +1982,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                 })}
 
                 {/* Empty area below tracks: click/drag to scrub, like every NLE */}
-                <div className="flex" style={{ height: 120 }}>
+                <div className="ms-timeline-empty-space flex" style={{ height: viewportWidth > 0 && viewportWidth <= 640 ? 28 : 120 }}>
                   <div
                     className="sticky left-0 z-30 shrink-0 border-r"
                     style={{ width: labelWidth, borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel)' }}
@@ -2029,7 +2029,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
 
           {/* Object toolbar (Alight-style quick add) */}
           <div
-            className="h-[50px] shrink-0 border-t flex items-center gap-0 overflow-x-auto px-1.5"
+            className="ms-object-toolbar h-[50px] shrink-0 border-t flex items-center gap-0 overflow-x-auto px-1.5"
             style={{ backgroundColor: 'var(--ms-panel-alt)', borderColor: 'var(--ms-border)' }}
           >
             {OBJECT_BUTTONS.map((obj) => (
