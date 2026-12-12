@@ -1309,7 +1309,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
 
   return (
     <div
-      className="h-screen flex flex-col overflow-hidden"
+      className="ms-editor-shell h-screen flex flex-col overflow-hidden"
       style={{
         backgroundColor: 'var(--ms-bg)',
         color: 'var(--ms-text)',
@@ -1479,7 +1479,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
 
       {/* Scrollable Compact Workspace Bar (Mobile / Tablet / Narrow Desktop) */}
       <div
-        className="xl:hidden flex items-center justify-between gap-2 px-3 py-1.5 border-b shrink-0"
+        className="ms-workspace-bar xl:hidden flex items-center justify-between gap-2 px-3 py-1.5 border-b shrink-0"
         style={{ backgroundColor: 'var(--ms-panel-alt)', borderColor: 'var(--ms-border)' }}
       >
         <div className="flex items-center gap-1 overflow-x-auto">
@@ -1546,8 +1546,8 @@ export const EditorShell: React.FC<EditorShellProps> = ({
           onDownloadProjectJson={downloadProjectJson}
         />
       ) : (
-        <div className="flex-1 min-h-0 flex flex-col">
-          <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
+        <div className="ms-editor-main flex-1 min-h-0 flex flex-col">
+          <div className="ms-editor-stage flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
             {/* Left Vertical Tool Rail (Desktop) */}
             <div
               className="hidden md:flex flex-col items-center gap-1.5 py-2.5 w-12 border-r shrink-0"
@@ -1650,7 +1650,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
             </div>
 
             {/* Center Viewport: Script, Nodes, 3D Stage, or Composition Viewer */}
-            <div className={`${mobilePane === 'viewer' || workspace === 'Script' || workspace === 'Nodes' ? 'flex' : 'hidden lg:flex'} flex-1 min-h-0 min-w-0 flex-col`}>
+            <div className={`ms-editor-viewport ${mobilePane === 'viewer' || workspace === 'Script' || workspace === 'Nodes' ? 'flex' : 'hidden lg:flex'} flex-1 min-h-0 min-w-0 flex-col`}>
               {workspace === 'Script' ? (
                 <ScriptWorkspace
                   project={project}
@@ -1739,7 +1739,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
 
             {/* Right Inspector / Effects / Media Dock */}
             {workspace !== 'Script' && workspace !== 'Nodes' && (
-              <div className={`${mobilePane === 'inspector' ? 'flex flex-1 min-h-0' : 'hidden lg:flex'} lg:flex-none`}>
+              <div className={`ms-inspector-dock ${mobilePane === 'inspector' ? 'flex flex-1 min-h-0' : 'hidden lg:flex'} lg:flex-none`}>
                 <InspectorPanel
                   project={project}
                   settings={settings}
