@@ -311,7 +311,6 @@ export function wouldCreateEdgeCycle(
   toNodeId: string,
 ): boolean {
   if (fromNodeId === toNodeId) return true;
-  // Adding fromNodeId -> toNodeId creates a cycle iff fromNodeId is reachable from toNodeId
   const adj = new Map<string, string[]>();
   for (const e of edges) {
     const list = adj.get(e.fromNodeId) ?? [];
@@ -337,7 +336,6 @@ export function autoLayoutNodes(nodes: GraphNode[], edges: GraphEdge[]): GraphNo
   for (const n of nodes) {
     depth.set(n.id, n.category === 'Input' ? 0 : 1);
   }
-  // Longest path topological layering
   for (let iter = 0; iter < nodes.length; iter++) {
     for (const e of edges) {
       const dFrom = depth.get(e.fromNodeId) ?? 0;
@@ -366,8 +364,8 @@ export function autoLayoutNodes(nodes: GraphNode[], edges: GraphEdge[]): GraphNo
   for (const [col, colNodes] of columns.entries()) {
     colNodes.forEach((n, rowIdx) => {
       posMap.set(n.id, {
-        x: 60 + col * 240,
-        y: 80 + rowIdx * 120,
+        x: 60 + col * 220,
+        y: 70 + rowIdx * 110,
       });
     });
   }
@@ -409,7 +407,6 @@ export function evaluateNodeGraphEffects(
   const outputNode = nodes.find((n) => n.category === 'Output');
   if (!inputNode || !outputNode) return summary;
 
-  // Traverse reachable active nodes from Input towards Output
   const nodeMap = new Map(nodes.map((n) => [n.id, n]));
   const adj = new Map<string, string[]>();
   const revAdj = new Map<string, string[]>();
@@ -456,9 +453,11 @@ export function evaluateNodeGraphEffects(
       const c = Number(node.params.contrast ?? 100);
       const s = Number(node.params.saturation ?? 100);
       const g = Number(node.params.gain ?? 1);
+      const exp = Number(node.params.exposure ?? 0);
       if (Number.isFinite(c) && c !== 100) summary.contrastMul *= c / 100;
       if (Number.isFinite(s) && s !== 100) summary.saturateMul *= s / 100;
       if (Number.isFinite(g) && g !== 1) summary.brightnessMul *= g;
+      if (Number.isFinite(exp) && exp !== 0) summary.brightnessMul *= Math.pow(2, exp);
     } else if (node.category === 'Blur') {
       const r = Number(node.params.radius ?? 0);
       if (Number.isFinite(r) && r > 0) {
@@ -474,6 +473,13 @@ export function evaluateNodeGraphEffects(
           summary.inlineBlurPx += r;
         }
       }
+    } else if (node.category === 'Glow') {
+      const r = Number(node.params.radius ?? 0);
+      const amt = Number(node.params.amount ?? 0.5);
+      if (Number.isFinite(r) && r > 0) {
+        summary.glowPx += r * (Number.isFinite(amt) ? amt : 0.5);
+        summary.blurPx += r * 0.35;
+      }
     } else if (node.category === 'Transform') {
       const rot = Number(node.params.rotation ?? 0);
       const sc = Number(node.params.scale ?? 100);
@@ -484,4 +490,3 @@ export function evaluateNodeGraphEffects(
 
   return summary;
 }
-
