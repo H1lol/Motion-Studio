@@ -57,7 +57,7 @@ export function App() {
   const [projects, setProjects] = useState<MotionProject[]>(loadStoredProjects);
   const [settings, setSettings] = useState<StudioSettings>(loadStoredSettings);
   const [activeProjectId, setActiveProjectId] = useState<string | null>(() => {
-    const list = loadStoredProjects();
+    const list = projects;
     const params = new URLSearchParams(window.location.search);
     const requested = params.get('project');
     if (requested && list.some((p) => p.id === requested)) return requested;
