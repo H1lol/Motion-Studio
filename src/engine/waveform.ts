@@ -1,13 +1,17 @@
 const peakCache = new Map<string, Promise<number[]>>();
+// Keep waveform previews bounded on long editing sessions and low-memory phones.
+const MAX_CACHED_WAVEFORMS = 48;
+const MAX_WAVEFORM_BINS = 8192;
 let decodeContext: AudioContext | null = null;
 
 /** Fold audio channels into `bins` peak values in the 0..1 range. */
 export function computePeaks(channels: Float32Array[], bins: number): number[] {
   const length = channels[0]?.length ?? 0;
-  if (length === 0 || bins <= 0) return [];
-  const peaks = new Array<number>(bins).fill(0);
-  const perBin = length / bins;
-  for (let bin = 0; bin < bins; bin++) {
+  const binCount = Math.min(MAX_WAVEFORM_BINS, Math.floor(bins));
+  if (length === 0 || !Number.isFinite(bins) || binCount <= 0) return [];
+  const peaks = new Array<number>(binCount).fill(0);
+  const perBin = length / binCount;
+  for (let bin = 0; bin < binCount; bin++) {
     const start = Math.floor(bin * perBin);
     const end = Math.min(length, Math.floor((bin + 1) * perBin));
     let max = 0;
@@ -33,7 +37,12 @@ export function loadWaveformPeaks(
 ): Promise<number[]> {
   const key = `${cacheKey}:${bins}`;
   const cached = peakCache.get(key);
-  if (cached) return cached;
+  if (cached) {
+    // Refresh recency so frequently visible clips stay warm in the bounded cache.
+    peakCache.delete(key);
+    peakCache.set(key, cached);
+    return cached;
+  }
 
   const job = (async () => {
     if (typeof window === 'undefined' || !dataUrl) return [];
@@ -58,5 +67,10 @@ export function loadWaveformPeaks(
   })();
 
   peakCache.set(key, job);
+  while (peakCache.size > MAX_CACHED_WAVEFORMS) {
+    const oldestKey = peakCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    peakCache.delete(oldestKey);
+  }
   return job;
 }
