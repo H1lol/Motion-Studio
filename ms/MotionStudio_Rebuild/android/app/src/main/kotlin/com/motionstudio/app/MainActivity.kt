@@ -245,6 +245,16 @@ class MainActivity : Activity() {
                 }
                 val w = size[0]
                 val h = size[1]
+                // PNG capture temporarily holds the native frame, Bitmap,
+                // compressed bytes and base64 string. Bound allocation first.
+                val frameBytes = w.toLong() * h.toLong() * 4L
+                val maxFrameBytes = 48L * 1024L * 1024L
+                if (w > 8192 || h > 8192 || frameBytes <= 0L || frameBytes > maxFrameBytes) {
+                    return JSONObject()
+                        .put("ok", false)
+                        .put("error", "Preview frame is too large for safe PNG capture. Lower preview resolution and try again.")
+                        .toString()
+                }
                 val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
                 try {
                     if (!NativeEngine.nativeCopyFrame(bitmap)) {
@@ -531,6 +541,20 @@ class MainActivity : Activity() {
 
     private fun openAsset(path: String): WebResourceResponse? {
         val name = path.removePrefix("/").ifEmpty { INDEX }
+        // Uri.path is already percent-decoded. Reject traversal segments before
+        // joining a request path to the bundled asset directory.
+        val segments = name.split('/')
+        if (name.startsWith('/') || '\\' in name ||
+            segments.any { it == "." || it == ".." || it.isEmpty() }) {
+            return WebResourceResponse(
+                "text/plain",
+                "utf-8",
+                400,
+                "Invalid asset path",
+                emptyMap(),
+                ByteArrayInputStream(ByteArray(0)),
+            )
+        }
         return try {
             val mime = mimeOf(name)
             WebResourceResponse(mime, if (mime.startsWith("text/")) "utf-8" else null, assets.open("web/$name"))
