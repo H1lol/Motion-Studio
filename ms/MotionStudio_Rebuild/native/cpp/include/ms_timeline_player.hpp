@@ -115,6 +115,8 @@ private:
   ImageBuffer scratch_[6];
   // Evaluated animated-mask shapes; capacity is retained between frames.
   std::vector<Mask> evaluated_masks_;
+  // Two alternating effect outputs retained between frames.
+  ImageBuffer effect_scratch_[2];
 
   static void blit_scaled(const ImageBuffer& src, ImageBuffer& dst,
                           float opacity, int dst_x, int dst_y);
