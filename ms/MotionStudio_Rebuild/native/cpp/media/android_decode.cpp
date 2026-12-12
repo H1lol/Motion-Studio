@@ -283,17 +283,16 @@ public:
                                 static_cast<size_t>(info.size), out);
         AMediaCodec_releaseOutputBuffer(codec_, static_cast<size_t>(out_index), false);
         if (!e.ok()) return e;
-          // Report the frame's own timestamp. This used to report pos_ms_ — the
-          // position that was *asked for* — so a frame decoded after a seek was
-          // labelled with the seek target rather than with when it really is.
-          const int64_t frame_pts =
-              info.presentationTimeUs > 0 ? info.presentationTimeUs / 1000 : pos_ms_;
-          pts_ms = frame_pts;
-          last_pts_ = frame_pts;
-          pos_ms_ = frame_pts;
-          have_frame_ = true;
-          return Error::success();
-        }
+        // Report the frame's own timestamp. This used to report pos_ms_ — the
+        // position that was *asked for* — so a frame decoded after a seek was
+        // labelled with the seek target rather than with when it really is.
+        const int64_t frame_pts =
+            info.presentationTimeUs > 0 ? info.presentationTimeUs / 1000 : pos_ms_;
+        pts_ms = frame_pts;
+        last_pts_ = frame_pts;
+        pos_ms_ = frame_pts;
+        have_frame_ = true;
+        return Error::success();
       }
       AMediaCodec_releaseOutputBuffer(codec_, static_cast<size_t>(out_index), false);
       if (info.flags & AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM) {
