@@ -19,7 +19,7 @@ int failures = 0;
 
 void check(bool ok, const std::string& message) {
     if (!ok) {
-        std::printf("FAIL %s\\n", message.c_str());
+        std::printf("FAIL %s\n", message.c_str());
         ++failures;
     }
 }
@@ -45,7 +45,7 @@ bool is_opaque(const Frame& frame) {
 int main() {
     Engine& engine = Engine::instance();
     if (!engine.init(640, 360)) {
-        std::printf("composite regression: engine init failed\\n");
+        std::printf("composite regression: engine init failed\n");
         return 1;
     }
 
@@ -124,9 +124,9 @@ int main() {
 
     engine.set_preview_scale(1.f);
     if (failures) {
-        std::printf("composite regression: %d failure(s)\\n", failures);
+        std::printf("composite regression: %d failure(s)\n", failures);
         return 1;
     }
-    std::printf("composite regression PASSED\\n");
+    std::printf("composite regression PASSED\n");
     return 0;
 }
