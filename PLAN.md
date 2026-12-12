@@ -5,9 +5,9 @@
 **Rule:** Preserve existing behavior unless a task explicitly changes it. One task per commit. No destructive changes. Keep `main` untouched until the branch is reviewed and deliberately merged.
 
 ## Phase 0 — Baseline, safety, and design contracts
-- [ ] P0-01 Keep this work isolated on the redesign branch; verify branch head before every batch of writes.
-- [ ] P0-02 Maintain a reproducible baseline record for web, native C++, Android unit tests, debug APK, and release APK.
-- [ ] P0-03 Define phone reference viewport classes (compact ≤360 dp, common 361–430 dp, large phone 431–600 dp) and tablet fallback.
+- [x] P0-01 Keep this work isolated on the redesign branch; verify branch head before every batch of writes.
+- [x] P0-02 Maintain a reproducible baseline record for web, native C++, Android unit tests, debug APK, and release APK.
+- [x] P0-03 Define phone reference viewport classes (compact ≤360 dp, common 361–430 dp, large phone 431–600 dp) and tablet fallback.
 - [ ] P0-04 Define spacing, typography, radius, elevation, semantic colors, focus, selected, disabled, and error tokens.
 - [ ] P0-05 Audit global CSS for conflicting Tailwind utilities, duplicate tokens, stale selectors, and theme overrides.
 - [ ] P0-06 Add a design-system note describing mobile panel hierarchy, touch target policy, safe areas, and motion/reduced-motion behavior.

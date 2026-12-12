@@ -13,6 +13,7 @@
 - **Pull request:** [Draft PR #1](https://github.com/H1lol/Motion-Studio/pull/1)
 - **Base SHA at inventory:** `22be549f77c781bc8517196fe347b72b4776f063`
 - **Branch SHA at inventory:** `3d7608c7fccb39558f38d1fa6131978f177f9369`
+- **Latest branch SHA after P0-03:** `07d3467b82a4ab123fae1a2d82f2fc94c7480725`
 - **Safety:** No force push, no deletion, no secrets or `.env` mutation. `main` has not been changed by this task.
 
 ## Repository inventory
@@ -51,7 +52,21 @@
 7. Do not introduce Flutter, Rust, or Qt; the eventual native Android interface target remains C++.
 8. CI success does not imply device smoke tests, performance profiling, or UI correctness; record these separately.
 
+## Latest verification
+- **Run:** [#48999748341](https://github.com/H1lol/Motion-Studio/actions/runs/48999748341)
+- **Commit:** `07d3467b82a4ab123fae1a2d82f2fc94c7480725`
+- **Conclusion:** success; both native and Android build jobs completed.
+- **Artifact:** debug APK artifact collected and uploaded.
+
 ## Progress log
+### 2026-12-12
+- Completed P0-01: confirmed and continued to work only on the isolated redesign branch; no destructive operations.
+- Completed P0-02: recorded the passing full CI baseline for the redesign branch.
+- Completed P0-03 in commit `07d3467b82a4ab123fae1a2d82f2fc94c7480725`: added compact (≤360), common (361–430), and large-phone (431–640) viewport contracts with per-class gutters, minimum touch target sizes, timeline sizing, and timeline label widths.
+- Full verification passed on [Actions run #48999748341](https://github.com/H1lol/Motion-Studio/actions/runs/48999748341): native CMake/CTest, TypeScript typecheck, web UI tests, Android Gradle unit tests, debug APK, release APK, and APK artifact upload.
+- Audit note: the stylesheet contains several overlapping mobile media-query blocks; consolidate only after documenting exact cascade behavior. Also found a mobile timeline-collapse style conflict to fix next.
+- Local shell cloning is blocked because this environment cannot resolve github.com; source edits and CI verification are using the connected GitHub repository tools.
+
 ### 2026-12-12
 - Repository structure, README, getting-started, package scripts, TypeScript config, Vite config, Android Gradle config, native CMake config, and Android CI reviewed.
 - Existing draft redesign includes a dark graphite/lavender palette, structural class hooks, timeline density changes, and responsive launcher styles.
