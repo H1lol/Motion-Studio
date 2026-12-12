@@ -1,48 +1,52 @@
 #include "ms_clip_motion.hpp"
 #include "ms_cpu_effects.hpp"
+#include <algorithm>
 
 namespace ms {
 
 Error EffectStack::apply(const std::vector<EffectOp>& effects,
                          const ImageBuffer& in, ImageBuffer& out,
-                         double clip_local) {
-  if (effects.empty()) {
-    if (!out.allocate(in.width(), in.height(), in.format()))
-      return Error::make(ErrorCode::OutOfMemory, "effect out");
-    out.copy_from(in);
-    return Error::success();
+                         double clip_local,
+                         ImageBuffer* scratch_a,
+                         ImageBuffer* scratch_b) {
+  const bool has_enabled = std::any_of(effects.begin(), effects.end(),
+                                       [](const EffectOp& fx) { return fx.enabled; });
+  if (!has_enabled) {
+    return out.copy_from(in)
+        ? Error::success()
+        : Error::make(ErrorCode::OutOfMemory, "effect passthrough");
   }
-  ImageBuffer a, b;
+
+  // Standalone callers may omit scratch storage. Timeline playback supplies its
+  // own buffers so effect stacks never create two new full-size images per frame.
+  ImageBuffer local_a, local_b;
+  ImageBuffer& a = scratch_a ? *scratch_a : local_a;
+  ImageBuffer& b = scratch_b ? *scratch_b : local_b;
+  if (&a == &b || &a == &in || &b == &in || &a == &out || &b == &out) {
+    return Error::make(ErrorCode::InvalidArgument, "effect scratch buffers must be distinct");
+  }
+
   const ImageBuffer* cur = &in;
   ImageBuffer* dst = &a;
-  bool any = false;
   for (const auto& fx : effects) {
     if (!fx.enabled) continue;
     // An animated parameter is resolved here, per frame: the stored value stays
     // the resting value a slider edits, and the curve only wins while it has
     // keys. With no clip-local time the statics are used unchanged.
     const auto params = clip_local >= 0.0 ? fx.params_at(clip_local) : fx.params;
-    Error e = cpu_effect_apply(fx.id, *cur, *dst, params);
-    (void)e; // unknown effects still write passthrough
-    if (!dst->valid()) {
-      if (!dst->allocate(cur->width(), cur->height(), cur->format()))
-        return Error::make(ErrorCode::OutOfMemory, "fx");
-      dst->copy_from(*cur);
+    const Error effect_error = cpu_effect_apply(fx.id, *cur, *dst, params);
+    if (!effect_error.ok() || !dst->valid()) {
+      // Failed effects must be passthroughs, never pixels left from a previous
+      // frame in a reused scratch image.
+      if (!dst->copy_from(*cur))
+        return Error::make(ErrorCode::OutOfMemory, "effect passthrough");
     }
     cur = dst;
     dst = (dst == &a) ? &b : &a;
-    any = true;
   }
-  if (!any) {
-    if (!out.allocate(in.width(), in.height(), in.format()))
-      return Error::make(ErrorCode::OutOfMemory, "effect out");
-    out.copy_from(in);
-    return Error::success();
-  }
-  if (!out.allocate(cur->width(), cur->height(), cur->format()))
-    return Error::make(ErrorCode::OutOfMemory, "fx final");
-  out.copy_from(*cur);
-  return Error::success();
+  return out.copy_from(*cur)
+      ? Error::success()
+      : Error::make(ErrorCode::OutOfMemory, "effect final");
 }
 
 } // namespace ms
