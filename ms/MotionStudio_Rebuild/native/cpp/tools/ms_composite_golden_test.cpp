@@ -83,12 +83,15 @@ struct Mismatch {
     int at_x = -1, at_y = -1, at_channel = -1;
 };
 
+// The timeline renderer intentionally starts from an opaque preview slate.
+// Compare RGB to the artistic golden; alpha has its own invariant assertion
+// in the test loop so stale transparent-background goldens cannot mask it.
 Mismatch compare(const Frame& got, const std::vector<uint8_t>& want, int w, int h) {
     Mismatch m;
     long long sum = 0;
     for (int y = 0; y < h; ++y) {
         for (int x = 0; x < w; ++x) {
-            for (int c = 0; c < 4; ++c) {
+            for (int c = 0; c < 3; ++c) {
                 const size_t i = (static_cast<size_t>(y) * w + x) * 4 + c;
                 const int d = std::abs(static_cast<int>(got.pixels[i]) - static_cast<int>(want[i]));
                 sum += d;
@@ -101,7 +104,7 @@ Mismatch compare(const Frame& got, const std::vector<uint8_t>& want, int w, int 
             }
         }
     }
-    const double count = static_cast<double>(w) * h * 4;
+    const double count = static_cast<double>(w) * h * 3;
     m.mean_diff = count > 0 ? static_cast<double>(sum) / count : 0.0;
     return m;
 }
@@ -206,22 +209,18 @@ int main(int argc, char** argv) {
             ++failures;
             continue;
         }
+        bool opaque_alpha = true;
+        for (size_t pixel = 0; pixel < static_cast<size_t>(f.w) * f.h; ++pixel) {
+            if (f.pixels[pixel * 4 + 3] != 255) {
+                opaque_alpha = false;
+                break;
+            }
+        }
+        check(opaque_alpha, std::string(c.name) +
+              ": opaque preview slate must produce alpha 255 for every pixel");
+
         const Mismatch m = compare(f, want, gw, gh);
         if (m.max_diff > kMaxChannelDiff || m.mean_diff > kMaxMeanDiff) {
-            uint8_t got_alpha_min = 255, got_alpha_max = 0;
-            uint8_t want_alpha_min = 255, want_alpha_max = 0;
-            for (size_t pixel = 0; pixel < static_cast<size_t>(gw) * gh; ++pixel) {
-                got_alpha_min = std::min(got_alpha_min, f.pixels[pixel * 4 + 3]);
-                got_alpha_max = std::max(got_alpha_max, f.pixels[pixel * 4 + 3]);
-                want_alpha_min = std::min(want_alpha_min, want[pixel * 4 + 3]);
-                want_alpha_max = std::max(want_alpha_max, want[pixel * 4 + 3]);
-            }
-            std::printf("FAIL %s: max channel diff %d at (%d,%d) channel %d, mean %.3f "
-                        "(limits %d / %.2f); alpha got %u..%u expected %u..%u\\n",
-                        c.name, m.max_diff, m.at_x, m.at_y, m.at_channel, m.mean_diff,
-                        kMaxChannelDiff, kMaxMeanDiff,
-                        static_cast<unsigned>(got_alpha_min), static_cast<unsigned>(got_alpha_max),
-                        static_cast<unsigned>(want_alpha_min), static_cast<unsigned>(want_alpha_max));
             ++failures;
         } else {
             std::printf("ok: %-22s %dx%d  max %d  mean %.3f\n",
