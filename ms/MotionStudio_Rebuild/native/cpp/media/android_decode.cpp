@@ -513,6 +513,10 @@ Error android_decode_audio(const std::string& path, AudioBuffer& out, int target
   out.sample_rate = target_rate;
   out.channels = target_ch;
 
+  const double max_safe_start =
+      static_cast<double>(std::numeric_limits<int64_t>::max() / 1000000) - max_seconds;
+  if (start_seconds > max_safe_start)
+    return Error::make(ErrorCode::InvalidArgument, "Android audio window start is too large");
   const int64_t start_us = static_cast<int64_t>(start_seconds * 1000000.0);
   const int64_t end_us = start_us + static_cast<int64_t>(max_seconds * 1000000.0);
   AMediaExtractor* ex = AMediaExtractor_new();
@@ -594,6 +598,7 @@ Error android_decode_audio(const std::string& path, AudioBuffer& out, int target
       if (ofmt) {
         AMediaFormat_getInt32(ofmt, AMEDIAFORMAT_KEY_CHANNEL_COUNT, &src_channels);
         AMediaFormat_getInt32(ofmt, AMEDIAFORMAT_KEY_SAMPLE_RATE, &src_rate);
+        if (src_rate > 0) out.sample_rate = src_rate;
         AMediaFormat_delete(ofmt);
       }
       continue;
