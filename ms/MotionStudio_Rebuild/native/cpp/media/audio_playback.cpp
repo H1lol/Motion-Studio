@@ -82,34 +82,19 @@ void AudioDecoderFFmpeg::close() {
 Error AudioDecoderFFmpeg::decode_window(double start, double duration, AudioBuffer& dst) {
   if (!open_ || path_.empty())
     return Error::make(ErrorCode::NotInitialized, "audio decoder closed");
-#if defined(__ANDROID__)
-  // Android has no ffmpeg binary: decode through the platform extractor and
-  // slice the window out of the decoded PCM.
-  {
-    AudioBuffer all;
-    const int rate = info_.sample_rate > 0 ? info_.sample_rate : 48000;
-    const int ch_req = info_.channels > 0 ? info_.channels : 2;
-    Error ae = android_decode_audio(path_, all, rate, ch_req, start + duration + 1.0);
-    if (!ae.ok()) return ae;
-    const int ch = std::max(1, all.channels);
-    const size_t s0 = static_cast<size_t>(std::max(0.0, start) * all.sample_rate) *
-                      static_cast<size_t>(ch);
-    const size_t frames = static_cast<size_t>(std::max(0.0, duration) * all.sample_rate);
-    dst.sample_rate = all.sample_rate;
-    dst.channels = ch;
-    dst.samples.assign(frames * static_cast<size_t>(ch), 0.f);
-    for (size_t i = 0; i < dst.samples.size(); ++i) {
-      const size_t src = s0 + i;
-      if (src < all.samples.size()) dst.samples[i] = all.samples[src];
-    }
-    return Error::success();
+  if (!std::isfinite(start) || !std::isfinite(duration) || start < 0.0 ||
+      duration <= 0.0 || duration > 600.0) {
+    return Error::make(ErrorCode::InvalidArgument, "audio decode window");
   }
+#if defined(__ANDROID__)
+  // Decode only the requested media interval. Seeking the extractor first
+  // prevents a late timeline clip from retaining every sample before its in.
+  const int rate = info_.sample_rate > 0 ? info_.sample_rate : 48000;
+  const int ch_req = info_.channels > 0 ? info_.channels : 2;
+  return android_decode_audio(path_, dst, rate, ch_req, duration, start);
 #endif
   if (!ffmpeg_available(paths_))
     return Error::make(ErrorCode::NotSupported, "ffmpeg not found");
-  if (duration <= 0)
-    return Error::make(ErrorCode::InvalidArgument, "duration");
-
   int rate = info_.sample_rate;
   int ch = info_.channels;
   if (!std::isfinite(start) || !std::isfinite(duration) || start < 0.0 ||
@@ -154,8 +139,10 @@ Error AudioDecoderFFmpeg::decode_all(double max_seconds) {
   if (dur <= 0) dur = 1.0;
   Error e = decode_window(0, dur, pcm_);
   if (!e.ok()) return e;
+  if (pcm_.sample_rate > 0) info_.sample_rate = pcm_.sample_rate;
+  if (pcm_.channels > 0) info_.channels = pcm_.channels;
   info_.total_samples = pcm_.samples.size() / std::max(1, pcm_.channels);
-  info_.duration = static_cast<double>(info_.total_samples) / info_.sample_rate;
+  info_.duration = static_cast<double>(info_.total_samples) / std::max(1, info_.sample_rate);
   return Error::success();
 }
 
