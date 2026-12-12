@@ -6,6 +6,8 @@
 #include "../include/ms_audio.hpp"
 #include <iostream>
 #include <filesystem>
+#include <fstream>
+#include <cstdint>
 #include <cmath>
 using namespace ms;
 namespace fs=std::filesystem;
@@ -21,6 +23,27 @@ int main(){
   const auto save=(root/"project.msproj").string(); CHECK(q.save_to_file(save).ok(),"atomic save"); CHECK(fs::exists(save),"save exists"); ProjectSession r; CHECK(r.load_from_file(save).ok(),"file load"); CHECK(r.find_clip(tr,clip)!=nullptr,"file clip preserved");
   AutosaveController a(&r); a.set_path((root/"autosave.msproj").string()); a.set_interval(1); r.mark_dirty(); CHECK(a.force().ok(),"autosave"); CHECK(fs::exists(root/"autosave.msproj"),"autosave exists");
   ImageBuffer img(8,8); img.clear(1,0,0,1); DiskFrameCache dc((root/"frames").string()); CHECK(dc.put("frame:1",img).ok(),"disk cache put"); ImageBuffer out; CHECK(dc.get("frame:1",out)&&out.width()==8,"disk cache get"); CHECK(dc.bytes()>0,"disk cache bytes");
+  ImageBuffer guarded(2,2); guarded.clear(0,1,0,1);
+  CHECK(!guarded.allocate(100000,100000,PixelFormat::RGBA8),"oversized image allocation rejected");
+  CHECK(guarded.valid() && guarded.width()==2,"failed allocation preserves prior image");
+  CHECK(!guarded.allocate(8,8,static_cast<PixelFormat>(255)),"invalid pixel format rejected");
+  DiskFrameCache corruptCache((root/"corrupt_frames").string());
+  CHECK(corruptCache.put("bad",img).ok(),"prepare corrupt cache entry");
+  fs::path corruptPath;
+  for (const auto& entry : fs::directory_iterator(root/"corrupt_frames")) corruptPath = entry.path();
+  {
+    std::ofstream bad(corruptPath, std::ios::binary | std::ios::trunc);
+    const uint32_t w=0xffffffffu, h=0xffffffffu, fmt=0, cs=0, bytes=4;
+    bad.write("MSFC",4);
+    bad.write(reinterpret_cast<const char*>(&w),4);
+    bad.write(reinterpret_cast<const char*>(&h),4);
+    bad.write(reinterpret_cast<const char*>(&fmt),4);
+    bad.write(reinterpret_cast<const char*>(&cs),4);
+    bad.write(reinterpret_cast<const char*>(&bytes),4);
+  }
+  ImageBuffer rejected;
+  CHECK(!corruptCache.get("bad",rejected),"corrupt cache dimensions rejected before allocation");
+  CHECK(!rejected.valid(),"corrupt cache leaves output empty");
   ProxyManager pm((root/"proxy").string()); CHECK(!pm.has_proxy("/no/such/media.mp4"),"proxy miss");
   auto lib=EffectPresetLibrary::builtins(); CHECK(lib.find("soft_glow")!=nullptr,"preset library"); CHECK(lib.search("glow").size()==1,"preset search"); CHECK(lib.save((root/"presets.json").string()),"preset save");
   PerformanceMonitor perf; perf.set_backend("mobile-gpu"); perf.begin_frame(); perf.end_frame(true); CHECK(perf.stats().rendered==1 && perf.stats().cache_hits==1,"perf monitor"); RenderBudget budget(30); CHECK(budget.preview_scale(50)<=67,"adaptive preview scale");
