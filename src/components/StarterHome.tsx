@@ -148,10 +148,10 @@ export const StarterHome: React.FC<StarterHomeProps> = ({
         </button>
       </header>
 
-      <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 py-5 flex flex-col gap-5">
+      <main className="ms-home-main flex-1 w-full max-w-[1440px] mx-auto px-4 py-5 flex flex-col gap-5">
         {/* Hero + primary actions */}
         <section
-          className="flex flex-col gap-4 pb-5 border-b"
+          className="ms-home-hero flex flex-col gap-4 pb-5 border-b"
           style={{ borderColor: 'var(--ms-border)' }}
         >
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
@@ -226,7 +226,7 @@ export const StarterHome: React.FC<StarterHomeProps> = ({
           {onCreateTemplate && (
             <div className="flex flex-col gap-2">
               <span className="ms-label">Starter compositions</span>
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2">
+              <div className="ms-template-grid grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2">
                 {STARTER_TEMPLATES.map((tpl) => (
                   <button
                     key={tpl.id}
@@ -382,7 +382,7 @@ export const StarterHome: React.FC<StarterHomeProps> = ({
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+            <div className="ms-project-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
               {filtered.map((proj) => {
                 const isRenaming = renamingId === proj.id;
                 const aspectRatio = proj.width / proj.height;
@@ -391,7 +391,7 @@ export const StarterHome: React.FC<StarterHomeProps> = ({
                 return (
                   <article
                     key={proj.id}
-                    className="rounded-[4px] border overflow-visible flex flex-col transition-colors group/card"
+                    className="ms-project-card rounded-[4px] border overflow-visible flex flex-col transition-colors group/card"
                     style={{
                       backgroundColor: 'var(--ms-panel)',
                       borderColor: 'var(--ms-border)',
