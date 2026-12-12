@@ -83,6 +83,30 @@ int main() {
   CHECK(EffectStack::apply(stack, solid, stacked).ok() || stacked.valid(), "effect stack");
   CHECK(stacked.valid(), "stacked valid");
 
+  // Reused effect scratch buffers must retain storage and never leak pixels
+  // from a previous frame when a later effect is unsupported.
+  ImageBuffer effect_in_a, effect_in_b, effect_out, effect_scratch_a, effect_scratch_b;
+  effect_in_a.allocate(8, 8, PixelFormat::RGBA8);
+  effect_in_a.clear(0.8f, 0.2f, 0.1f, 1.f);
+  effect_in_b.allocate(8, 8, PixelFormat::RGBA8);
+  effect_in_b.clear(0.1f, 0.8f, 0.2f, 1.f);
+  std::vector<EffectOp> invert_stack(1);
+  invert_stack[0].id = "invert";
+  CHECK(EffectStack::apply(invert_stack, effect_in_a, effect_out, 0.0,
+                           &effect_scratch_a, &effect_scratch_b).ok(),
+        "effect stack applies with reusable scratch");
+  const uint8_t* effectScratchAddress = effect_scratch_a.data();
+  std::vector<EffectOp> unsupported_stack(1);
+  unsupported_stack[0].id = "missing_effect_for_test";
+  CHECK(EffectStack::apply(unsupported_stack, effect_in_b, effect_out, 0.0,
+                           &effect_scratch_a, &effect_scratch_b).ok(),
+        "unsupported effect falls back to passthrough");
+  CHECK(effect_scratch_a.data() == effectScratchAddress,
+        "effect scratch allocation is reused between frames");
+  CHECK(effect_out.data()[0] == effect_in_b.data()[0] &&
+        effect_out.data()[1] == effect_in_b.data()[1],
+        "failed effect does not reuse stale pixels from the prior frame");
+
   // brightness via apply
   std::unordered_map<std::string, double> p;
   p["brightness"] = 0.1; p["contrast"] = 1.2;
