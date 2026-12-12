@@ -208,38 +208,51 @@ export const EditorShell: React.FC<EditorShellProps> = ({
     );
   }, [isPlaying, currentTime, project]);
 
-  // Playback animation loop, limited to the work area when one is set.
+  // Playback animation loop, limited to the work area and the project's
+  // frame rate. Accumulate real elapsed time between updates so 24/30 fps
+  // projects do not trigger redundant 60 Hz React renders on mobile.
   useEffect(() => {
     if (!isPlaying) return;
     let raf = 0;
     let last = performance.now();
+    let accumulated = 0;
+    const targetFps = Math.min(60, Math.max(1, Number.isFinite(project.fps) ? project.fps : 30));
+    const frameDuration = 1 / targetFps;
     const { start: rangeStart, end: rangeEnd } = getPlaybackBounds(project);
 
     const step = (now: number) => {
-      const dt = Math.min(0.1, (now - last) / 1000) * playbackRate;
+      const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)) * playbackRate;
       last = now;
-      setCurrentTime((prev) => {
-        if (dt >= 0 && (prev < rangeStart - 0.001 || prev >= rangeEnd - 0.001)) {
-          return rangeStart;
-        }
-        const next = prev + dt;
-        if (next >= rangeEnd) {
-          if (loop) return rangeStart;
-          setIsPlaying(false);
-          return rangeEnd;
-        }
-        if (next < rangeStart) {
-          if (loop) return rangeEnd - 0.001;
-          setIsPlaying(false);
-          return rangeStart;
-        }
-        return next;
-      });
+      accumulated += dt;
+
+      if (accumulated >= frameDuration) {
+        // Advance by whole project frames and retain the fractional remainder.
+        const frameAdvance = Math.floor(accumulated / frameDuration) * frameDuration;
+        accumulated -= frameAdvance;
+        setCurrentTime((prev) => {
+          if (prev < rangeStart - 0.001 || prev >= rangeEnd - 0.001) {
+            return rangeStart;
+          }
+          const next = prev + frameAdvance;
+          if (next >= rangeEnd) {
+            if (loop) return rangeStart;
+            setIsPlaying(false);
+            return rangeEnd;
+          }
+          if (next < rangeStart) {
+            if (loop) return rangeEnd - 0.001;
+            setIsPlaying(false);
+            return rangeStart;
+          }
+          return next;
+        });
+      }
+
       raf = requestAnimationFrame(step);
     };
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
-  }, [isPlaying, loop, playbackRate, project.duration, project.inPoint, project.outPoint]);
+  }, [isPlaying, loop, playbackRate, project.duration, project.fps, project.inPoint, project.outPoint]);
 
   // Clean up any in-flight export creep timers and audio on unmount
   useEffect(() => {
