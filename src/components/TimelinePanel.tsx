@@ -313,6 +313,8 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
   } | null>(null);
   const scrubRef = useRef(false);
   const scrubSnapTargetsRef = useRef<number[]>([]);
+  const pointerMoveFrameRef = useRef<number | null>(null);
+  const pendingPointerRef = useRef<{ clientX: number; clientY: number } | null>(null);
 
   const selectedLayer = project.layers.find((l) => l.id === selectedLayerId) ?? project.layers[0] ?? null;
   const labelWidth = LABEL_WIDTH;
@@ -422,7 +424,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
     return rows[Math.min(low, rows.length - 1)].index;
   };
 
-  const applyClipDrag = (e: PointerEvent) => {
+  const applyClipDrag = (e: Pick<PointerEvent, 'clientX' | 'clientY'>) => {
     const drag = clipDragRef.current;
     if (!drag) return;
     const live = liveRef.current;
@@ -533,7 +535,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
     callbacksRef.current.onSeek(clamp(time, 0, live.duration));
   };
 
-  const applyGainDrag = (e: PointerEvent) => {
+  const applyGainDrag = (e: Pick<PointerEvent, 'clientY'>) => {
     const drag = gainDragRef.current;
     if (!drag) return;
     const dy = e.clientY - drag.startY;
@@ -565,22 +567,49 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
   };
 
   useEffect(() => {
-    const onMove = (e: PointerEvent) => {
+    const flushPendingMove = () => {
+      const position = pendingPointerRef.current;
+      pendingPointerRef.current = null;
+      if (!position) return;
       if (gainDragRef.current) {
-        e.preventDefault();
-        applyGainDrag(e);
+        applyGainDrag(position);
       } else if (clipDragRef.current) {
-        e.preventDefault();
-        applyClipDrag(e);
+        applyClipDrag(position);
       } else if (scrubRef.current) {
-        scrubToClientX(e.clientX);
+        scrubToClientX(position.clientX);
       }
     };
-    const onUp = () => finishPointerInteraction();
+    const cancelQueuedMove = () => {
+      if (pointerMoveFrameRef.current !== null) {
+        cancelAnimationFrame(pointerMoveFrameRef.current);
+        pointerMoveFrameRef.current = null;
+      }
+    };
+    const onMove = (e: PointerEvent) => {
+      if (!gainDragRef.current && !clipDragRef.current && !scrubRef.current) return;
+      if (gainDragRef.current || clipDragRef.current) e.preventDefault();
+      pendingPointerRef.current = { clientX: e.clientX, clientY: e.clientY };
+      if (pointerMoveFrameRef.current !== null) return;
+      pointerMoveFrameRef.current = requestAnimationFrame(() => {
+        pointerMoveFrameRef.current = null;
+        flushPendingMove();
+      });
+    };
+    const onUp = (e: PointerEvent) => {
+      if (gainDragRef.current || clipDragRef.current || scrubRef.current) {
+        // Pointer-up can be the final position event; include it before commit.
+        pendingPointerRef.current = { clientX: e.clientX, clientY: e.clientY };
+      }
+      cancelQueuedMove();
+      flushPendingMove();
+      finishPointerInteraction();
+    };
     window.addEventListener('pointermove', onMove, { passive: false });
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onUp);
     return () => {
+      cancelQueuedMove();
+      pendingPointerRef.current = null;
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
