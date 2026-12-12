@@ -503,11 +503,18 @@ std::unique_ptr<IMediaDecoder> create_android_decoder(const std::string& path) {
 }
 
 Error android_decode_audio(const std::string& path, AudioBuffer& out, int target_rate,
-                           int target_ch, double max_seconds) {
+                           int target_ch, double max_seconds, double start_seconds) {
   out.samples.clear();
+  if (target_rate <= 0 || target_ch <= 0 || target_ch > 8 ||
+      !std::isfinite(max_seconds) || max_seconds <= 0.0 || max_seconds > 600.0 ||
+      !std::isfinite(start_seconds) || start_seconds < 0.0) {
+    return Error::make(ErrorCode::InvalidArgument, "invalid Android audio window");
+  }
   out.sample_rate = target_rate;
   out.channels = target_ch;
 
+  const int64_t start_us = static_cast<int64_t>(start_seconds * 1000000.0);
+  const int64_t end_us = start_us + static_cast<int64_t>(max_seconds * 1000000.0);
   AMediaExtractor* ex = AMediaExtractor_new();
   if (!ex) return Error::make(ErrorCode::OutOfMemory, "extractor");
   if (AMediaExtractor_setDataSource(ex, path.c_str()) != AMEDIA_OK) {
@@ -549,8 +556,11 @@ Error android_decode_audio(const std::string& path, AudioBuffer& out, int target
   }
   AMediaFormat_delete(fmt);
   AMediaExtractor_selectTrack(ex, static_cast<size_t>(audio_track));
+  if (start_us > 0) {
+    AMediaExtractor_seekTo(ex, start_us, AMEDIAEXTRACTOR_SEEK_PREVIOUS_SYNC);
+    AMediaCodec_flush(codec);
+  }
 
-  const int64_t max_samples = static_cast<int64_t>(max_seconds * target_rate);
   int src_channels = 2;
   int src_rate = target_rate;
   bool input_done = false;
@@ -596,18 +606,25 @@ Error android_decode_audio(const std::string& path, AudioBuffer& out, int target
       size_t cap = 0;
       uint8_t* pcm = AMediaCodec_getOutputBuffer(codec, static_cast<size_t>(out_index), &cap);
       if (pcm && info.size >= 2) {
-        // Decoders emit 16-bit PCM in the track's channel layout.
+        // Decoders emit 16-bit PCM in the track's channel layout. Timestamp
+        // each frame so a seek to the previous sync sample can discard decoder
+        // preroll without returning audio from before the requested window.
         const int frames = info.size / (2 * std::max(1, src_channels));
         const int16_t* src = reinterpret_cast<const int16_t*>(pcm + info.offset);
+        const int64_t block_pts_us = info.presentationTimeUs;
         for (int f = 0; f < frames; ++f) {
+          const int64_t frame_pts_us = block_pts_us +
+              static_cast<int64_t>((static_cast<double>(f) * 1000000.0) /
+                                   std::max(1, src_rate));
+          if (frame_pts_us < start_us) continue;
+          if (frame_pts_us >= end_us) {
+            output_done = true;
+            break;
+          }
           for (int c = 0; c < target_ch; ++c) {
             const int sc = std::min(c, src_channels - 1);
             const float v = static_cast<float>(src[f * src_channels + sc]) / 32768.f;
             out.samples.push_back(std::max(-1.f, std::min(1.f, v)));
-          }
-          if (static_cast<int64_t>(out.samples.size() / target_ch) >= max_samples) {
-            output_done = true;
-            break;
           }
         }
       }
@@ -630,7 +647,7 @@ Error android_decode_audio(const std::string& path, AudioBuffer& out, int target
 namespace ms {
 bool android_decoder_available() { return false; }
 std::unique_ptr<IMediaDecoder> create_android_decoder(const std::string&) { return nullptr; }
-Error android_decode_audio(const std::string&, AudioBuffer&, int, int, double) {
+Error android_decode_audio(const std::string&, AudioBuffer&, int, int, double, double) {
   return Error::make(ErrorCode::NotSupported, "not an Android build");
 }
 } // namespace ms
