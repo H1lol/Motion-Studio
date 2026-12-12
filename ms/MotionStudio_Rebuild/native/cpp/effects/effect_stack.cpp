@@ -33,8 +33,15 @@ Error EffectStack::apply(const std::vector<EffectOp>& effects,
     // An animated parameter is resolved here, per frame: the stored value stays
     // the resting value a slider edits, and the curve only wins while it has
     // keys. With no clip-local time the statics are used unchanged.
-    const auto params = clip_local >= 0.0 ? fx.params_at(clip_local) : fx.params;
-    const Error effect_error = cpu_effect_apply(fx.id, *cur, *dst, params);
+    const Error effect_error = [&]() {
+      if (clip_local >= 0.0 && fx.has_automation()) {
+        const auto params = fx.params_at(clip_local);
+        return cpu_effect_apply(fx.id, *cur, *dst, params);
+      }
+      // Static effects borrow their immutable stored map; do not clone it for
+      // every video frame when no parameter has automation.
+      return cpu_effect_apply(fx.id, *cur, *dst, fx.params);
+    }();
     if (!effect_error.ok() || !dst->valid()) {
       // Failed effects must be passthroughs, never pixels left from a previous
       // frame in a reused scratch image.
