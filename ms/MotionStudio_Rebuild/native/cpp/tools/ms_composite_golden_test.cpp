@@ -221,6 +221,10 @@ int main(int argc, char** argv) {
 
         const Mismatch m = compare(f, want, gw, gh);
         if (m.max_diff > kMaxChannelDiff || m.mean_diff > kMaxMeanDiff) {
+            std::printf("FAIL %s: RGB max diff %d at (%d,%d) channel %d, mean %.3f "
+                        "(limits %d / %.2f)\\n",
+                        c.name, m.max_diff, m.at_x, m.at_y, m.at_channel, m.mean_diff,
+                        kMaxChannelDiff, kMaxMeanDiff);
             ++failures;
         } else {
             std::printf("ok: %-22s %dx%d  max %d  mean %.3f\n",
