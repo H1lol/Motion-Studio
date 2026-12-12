@@ -24,6 +24,10 @@ int main(){
   AutosaveController a(&r); a.set_path((root/"autosave.msproj").string()); a.set_interval(1); r.mark_dirty(); CHECK(a.force().ok(),"autosave"); CHECK(fs::exists(root/"autosave.msproj"),"autosave exists");
   ImageBuffer img(8,8); img.clear(1,0,0,1); DiskFrameCache dc((root/"frames").string()); CHECK(dc.put("frame:1",img).ok(),"disk cache put"); ImageBuffer out; CHECK(dc.get("frame:1",out)&&out.width()==8,"disk cache get"); CHECK(dc.bytes()>0,"disk cache bytes");
   ImageBuffer guarded(2,2); guarded.clear(0,1,0,1);
+  const uint8_t* reusablePixels = guarded.data();
+  CHECK(guarded.allocate(2,2,PixelFormat::RGBA8),"same-size allocation succeeds");
+  CHECK(guarded.data() == reusablePixels,"same-size allocation reuses pixel storage");
+  CHECK(guarded.data()[1] == 0,"reused allocation preserves zero-initialized contract");
   CHECK(!guarded.allocate(100000,100000,PixelFormat::RGBA8),"oversized image allocation rejected");
   CHECK(guarded.valid() && guarded.width()==2,"failed allocation preserves prior image");
   CHECK(!guarded.allocate(8,8,static_cast<PixelFormat>(255)),"invalid pixel format rejected");
