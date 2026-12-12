@@ -27,6 +27,9 @@ int main(){
   CHECK(!guarded.allocate(100000,100000,PixelFormat::RGBA8),"oversized image allocation rejected");
   CHECK(guarded.valid() && guarded.width()==2,"failed allocation preserves prior image");
   CHECK(!guarded.allocate(8,8,static_cast<PixelFormat>(255)),"invalid pixel format rejected");
+  const uint8_t beforeSelfCopy = guarded.data()[1];
+  CHECK(guarded.copy_from(guarded),"image buffer self-copy succeeds");
+  CHECK(guarded.data()[1] == beforeSelfCopy,"image buffer self-copy preserves pixels");
   DiskFrameCache corruptCache((root/"corrupt_frames").string());
   CHECK(corruptCache.put("bad",img).ok(),"prepare corrupt cache entry");
   fs::path corruptPath;
