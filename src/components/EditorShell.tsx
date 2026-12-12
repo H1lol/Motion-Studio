@@ -1482,13 +1482,13 @@ export const EditorShell: React.FC<EditorShellProps> = ({
         className="ms-workspace-bar xl:hidden flex items-center justify-between gap-2 px-3 py-1.5 border-b shrink-0"
         style={{ backgroundColor: 'var(--ms-panel-alt)', borderColor: 'var(--ms-border)' }}
       >
-        <div className="flex items-center gap-1 overflow-x-auto">
+        <div className="ms-workspace-tabs flex items-center gap-1 overflow-x-auto">
           {WORKSPACES.map((ws) => (
             <button
               key={`mob_${ws}`}
               type="button"
               onClick={() => switchWorkspace(ws)}
-              className="px-2.5 py-1 rounded-[2px] text-[11px] font-medium cursor-pointer whitespace-nowrap shrink-0"
+              className={`ms-workspace-tab px-2.5 py-1 rounded-[2px] text-[11px] font-medium cursor-pointer whitespace-nowrap shrink-0 ${workspace === ws ? "is-active" : ""}`}
               style={{
                 backgroundColor: workspace === ws ? 'var(--ms-surface)' : 'transparent',
                 color: workspace === ws ? 'var(--ms-accent)' : 'var(--ms-text-muted)',
@@ -1500,7 +1500,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
         </div>
         {workspace !== 'Export' && workspace !== 'Script' && workspace !== 'Nodes' && (
           <div
-            className="flex lg:hidden items-center p-0.5 rounded-[2px] border shrink-0"
+            className="ms-pane-switcher flex lg:hidden items-center p-0.5 rounded-[2px] border shrink-0"
             style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel)' }}
           >
             <button
