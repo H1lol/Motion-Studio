@@ -99,7 +99,7 @@ export const StarterHome: React.FC<StarterHomeProps> = ({
 
   return (
     <div
-      className="min-h-screen flex flex-col"
+      className="ms-home-shell min-h-screen flex flex-col"
       style={{
         backgroundColor: 'var(--ms-bg)',
         color: 'var(--ms-text)',
