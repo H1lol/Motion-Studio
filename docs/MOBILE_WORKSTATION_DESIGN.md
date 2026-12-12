@@ -51,7 +51,7 @@ The CSS viewport width is used as a practical layout signal in Android WebView. 
 | Large phone / narrow foldable | 431–640 px | More breathing room, wider timeline labels, larger controls |
 | Tablet / wide foldable | ≥641 px | Adaptive split panels when they preserve useful viewer area; avoid desktop-style fixed three-column compression |
 
-The current timeline uses 112 / 132 / 152 px label widths across the compact, common, and large-phone classes. Keep CSS and TypeScript values synchronized; long-term prefer a shared, tested layout helper.
+The timeline label width is computed in `TimelinePanel.tsx` from its measured viewport width: 112 px at ≤360 px, 132 px at 361–430 px, 152 px at 431–640 px, and the desktop constant above that range. This TypeScript function is the single source of truth; do not duplicate these values in CSS.
 
 ## 4. Composition viewer
 

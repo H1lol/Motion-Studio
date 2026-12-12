@@ -13,7 +13,7 @@
 - [x] P0-06 Add a design-system note describing mobile panel hierarchy, touch target policy, safe areas, and motion/reduced-motion behavior.
 - [x] P0-07 Consolidate the duplicate workstation visual-system blocks into one canonical CSS section without changing responsive behavior.
 - [x] P0-08 Remove the obsolete positional dock selectors; the canonical `.ms-editor-bottom-dock` wrapper now owns dock sizing.
-- [ ] P0-09 Remove the unused `--ms-phone-track-label-width` variable or make it the actual source of the adaptive label width.
+- [x] P0-09 Remove the unused `--ms-phone-track-label-width` variable; `TimelinePanel.tsx` is the single source of truth.
 - [ ] P0-10 Remove decorative gradients/backdrop blur that conflict with the canonical UI master prompt; prefer flat, restrained depth.
 - [ ] P0-11 Preserve useful scroll affordances instead of globally hiding every mobile scrollbar.
 

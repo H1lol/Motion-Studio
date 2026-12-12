@@ -18,7 +18,7 @@ The current stylesheet works in CI but has accumulated multiple override layers.
 
 4. **Decorative visual effects exceed the canonical visual brief.** The workstation blocks use radial/linear gradients and `backdrop-filter: blur` on the shell and headers. The repository's canonical prompt says to avoid excessive gradients and glassmorphism, and prioritizes useful preview space and purposeful pixels. Replace these effects with flat surfaces and restrained elevation as part of the visual refinement.
 
-5. **Viewport label token is unused.** `--ms-phone-track-label-width` is set at each phone breakpoint but the actual timeline label width is selected in TypeScript in `TimelinePanel.tsx`. Two independent definitions can drift. Prefer one source of truth.
+5. **Resolved — viewport label token removed.** The unused `--ms-phone-track-label-width` declarations have been deleted. `TimelinePanel.tsx` is the sole source of truth for measured phone label widths.
 
 6. **Global mobile scrollbar suppression hides affordances.** The original phone media query sets `scrollbar-width: none` and zeroes WebKit scrollbars for all elements. This makes horizontal navigation less discoverable and removes vertical scroll feedback from property-heavy panels. Limit suppression to intentionally horizontal, touch-scrollable strips; leave vertical content scrollable and discoverable.
 
@@ -27,7 +27,7 @@ The current stylesheet works in CI but has accumulated multiple override layers.
 ## Safe consolidation order
 
 1. Replace broad dock selectors with the explicit component hook.
-2. Remove the unused label-width custom property and keep the TypeScript width function as the current source of truth (or move the measurement to a shared helper with tests).
+2. Completed in commit `P0-09`: removed the unused CSS label-width custom property; TypeScript remains the current source of truth.
 3. Move the Viewer/Properties switcher rules into the main mobile shell block.
 4. Consolidate duplicate phone media queries by component, preserving the original range-input thumb sizing and minimum touch targets.
 5. Consolidate dark theme palette declarations into the original theme block; verify all four themes.
