@@ -29,17 +29,26 @@ bool ImageBuffer::allocate(int w, int h, PixelFormat fmt, ColorSpace cs) {
     const size_t nextBytes = nextStride * height;
     if (nextBytes == 0 || nextBytes > kMaxImageBytes) return false;
 
-    // Allocate separately so a failed request leaves the current frame intact.
-    std::vector<uint8_t> nextData;
-    try {
-        nextData.assign(nextBytes, 0);
-    } catch (const std::bad_alloc&) {
-        return false;
-    } catch (const std::length_error&) {
-        return false;
+    // Reuse the scratch buffer whenever its capacity is sufficient. The
+    // renderer calls allocate() for the same frame size many times per second;
+    // swapping a new vector here would turn every clip/frame into heap churn.
+    if (nextBytes <= data_.capacity()) {
+        // Preserve the original allocate() contract: newly allocated pixels are
+        // zeroed, even when the backing storage is reused.
+        data_.resize(nextBytes);
+        std::fill(data_.begin(), data_.end(), 0);
+    } else {
+        std::vector<uint8_t> nextData;
+        try {
+            nextData.assign(nextBytes, 0);
+        } catch (const std::bad_alloc&) {
+            return false;
+        } catch (const std::length_error&) {
+            return false;
+        }
+        data_.swap(nextData);
     }
 
-    data_.swap(nextData);
     width_ = w;
     height_ = h;
     format_ = fmt;
