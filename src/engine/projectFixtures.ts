@@ -1,8 +1,11 @@
 import type { MotionProject } from './types';
 import { DEFAULT_COLOR_GRADE } from './projectStore';
 
-// Sample compositions. The app seeds them on first launch (see App.tsx) and the
-// engine tests use them as realistic projects with layers, nodes and markers.
+/**
+ * Realistic compositions used by engine tests only.
+ * The app does NOT auto-seed these — home starts empty and only shows
+ * projects the user creates, imports, or builds from templates.
+ */
 export function createStarterProjects(): MotionProject[] {
   return [
     {
