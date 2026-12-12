@@ -20,7 +20,7 @@ The current stylesheet works in CI but has accumulated multiple override layers.
 
 5. **Resolved — viewport label token removed.** The unused `--ms-phone-track-label-width` declarations have been deleted. `TimelinePanel.tsx` is the sole source of truth for measured phone label widths.
 
-6. **Open — global mobile scrollbar suppression hides affordances.** The original phone media query sets `scrollbar-width: none` and zeroes WebKit scrollbars for all elements. This makes horizontal navigation less discoverable and removes vertical scroll feedback from property-heavy panels. Limit suppression to intentionally horizontal, touch-scrollable strips; leave vertical content scrollable and discoverable.
+6. **Resolved — mobile scroll indicators restored.** Global scrollbar hiding and zero-size WebKit scrollbars were removed; horizontal strips and vertical inspector/timeline scrollers keep thin indicators on phones.
 
 7. **Open — token adoption is incomplete.** The shared spacing, typography, radius and elevation tokens now exist, but many components still use literal pixel values and colors. This is acceptable as a foundation task; adopt tokens component-by-component rather than a risky global replacement. Focus and disabled-state tokens are already wired to editor/home controls.
 

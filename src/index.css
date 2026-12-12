@@ -375,13 +375,6 @@
     height: 16px;
   }
 
-  * {
-    scrollbar-width: none;
-  }
-  *::-webkit-scrollbar {
-    width: 0;
-    height: 0;
-  }
 }
 
 .ms-timeline-collapsed > *:not(:first-child) {
@@ -439,7 +432,7 @@
   min-height:46px;padding:4px 10px!important;gap:10px;
   background:var(--ms-panel-alt)!important;border-color:var(--ms-border)!important;
 }
-.ms-workspace-tabs{min-width:0;scrollbar-width:none}
+.ms-workspace-tabs{min-width:0;scrollbar-width:thin}
 .ms-workspace-tab{
   min-height:34px;padding-inline:13px!important;border-radius:8px!important;
   color:#9eacc1!important;background:transparent!important;
@@ -474,7 +467,7 @@
 .ms-viewer-toolbar button,.ms-viewer-toolbar select{
   border-radius:7px!important;min-height:28px;
 }
-.ms-viewer-controls{max-width:72%;overflow-x:auto;scrollbar-width:none}
+.ms-viewer-controls{max-width:72%;overflow-x:auto;scrollbar-width:thin}
 .ms-viewer-canvas-stage{
   min-height:0;padding:clamp(10px,2vw,22px)!important;
   background-image:none;
@@ -603,7 +596,7 @@
   .ms-layer-quickbar-main{display:flex;flex-direction:column;align-items:stretch;gap:7px!important}
   .ms-layer-select{width:100%;min-height:34px}
   .ms-layer-select select{flex:1;min-width:0;max-width:none!important}
-  .ms-layer-actions{flex-wrap:nowrap!important;overflow-x:auto;scrollbar-width:none;gap:6px!important;padding-bottom:1px}
+  .ms-layer-actions{flex-wrap:nowrap!important;overflow-x:auto;scrollbar-width:thin;gap:6px!important;padding-bottom:1px}
   .ms-layer-actions button{flex:0 0 auto;min-height:36px!important;padding-inline:11px!important}
   .ms-layer-actions button span{white-space:nowrap}
   .ms-editor-bottom-dock{flex:0 0 auto;min-height:0;max-height:39dvh;overflow:hidden}
@@ -809,5 +802,19 @@
     transition-duration: 0ms !important;
     animation-duration: 0ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+@media (max-width: 640px) {
+  /* Keep scroll position discoverable without letting scrollbars dominate. */
+  * {
+    scrollbar-width: thin;
+  }
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 4px;
+  }
+  ::-webkit-scrollbar-thumb {
+    border-width: 1px;
   }
 }

@@ -19,6 +19,7 @@
 - **Latest branch SHA after P0-07/P0-08:** `2ee6e37c3a200ab301a88fd319aa97d5f241e88a`
 - **Latest branch SHA after P0-09:** `b401c5b425531a9fdac93933e08497d69b57d2b1`
 - **Latest branch SHA after P0-10:** `0eafe8d0d89fd48aa50ca95c75f346ca815a20f3`
+- **Latest branch SHA after P0-10:** `0eafe8d0d89fd48aa50ca95c75f346ca815a20f3`
 - **Safety:** No force push, no deletion, no secrets or `.env` mutation. `main` has not been changed by this task.
 
 ## Repository inventory
@@ -84,6 +85,7 @@
 - P0-09 full CI passed on [run #49002484233](https://github.com/H1lol/Motion-Studio/actions/runs/49002484233), commit `b401c5b425531a9fdac93933e08497d69b57d2b1`.
 - Completed P0-10 in commit `0eafe8d0d89fd48aa50ca95c75f346ca815a20f3`: removed decorative gradients, backdrop blur, and dotted viewer-stage background from UI chrome; retained the transparency checkerboard and theme-aware flat surfaces.
 - Full verification passed on [run #49003005990](https://github.com/H1lol/Motion-Studio/actions/runs/49003005990): native CTest, TypeScript, web UI tests, Android unit tests, debug APK, release APK, and artifact upload.
+- Completed P0-11 in the current commit: removed global `scrollbar-width:none` and zero-size WebKit scrollbar rules. Horizontal tool/workspace strips and vertical inspector/timeline scrollers retain thin scroll indicators on phones. CI pending.
 - Local shell cloning is blocked because this environment cannot resolve github.com; source edits and CI verification are using the connected GitHub repository tools.
 
 ### 2026-12-12

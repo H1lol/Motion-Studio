@@ -15,7 +15,7 @@
 - [x] P0-08 Remove the obsolete positional dock selectors; the canonical `.ms-editor-bottom-dock` wrapper now owns dock sizing.
 - [x] P0-09 Remove the unused `--ms-phone-track-label-width` variable; `TimelinePanel.tsx` is the single source of truth.
 - [x] P0-10 Remove decorative gradients/backdrop blur from editor chrome; retain only the functional alpha checkerboard.
-- [ ] P0-11 Preserve useful scroll affordances instead of globally hiding every mobile scrollbar.
+- [x] P0-11 Preserve useful scroll affordances: removed global scrollbar suppression and restored thin scroll indicators on phones.
 
 ## Phase 1 — Editor shell and navigation
 - [ ] P1-01 Replace the current crowded mobile workspace strip with a compact, accessible workspace navigator.
