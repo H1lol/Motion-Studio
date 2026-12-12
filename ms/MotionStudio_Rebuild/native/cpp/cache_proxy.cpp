@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <cctype>
 #include <cstdint>
+#include <atomic>
 
 namespace ms {
 namespace fs = std::filesystem;
@@ -157,9 +158,25 @@ bool DiskFrameCache::get(const std::string& key, ImageBuffer& out) const {
   return true;
 }
 Error DiskFrameCache::put(const std::string& key, const ImageBuffer& image) const {
-  if (!image.valid()) return Error::make(ErrorCode::InvalidArgument,"invalid image");
-  fs::create_directories(root_); auto p=path_for(key); std::string tmp=p.string()+".tmp";
-  std::ofstream f(tmp,std::ios::binary); if(!f) return Error::make(ErrorCode::FilePermission,"cannot create cache entry",tmp);
+  if (!image.valid() || image.size_bytes() == 0 ||
+      image.size_bytes() > 512u * 1024u * 1024u) {
+    return Error::make(ErrorCode::InvalidArgument, "invalid image");
+  }
+
+  std::error_code ec;
+  fs::create_directories(root_, ec);
+  if (ec) return Error::make(ErrorCode::FilePermission, "cannot create cache directory", ec.message());
+
+  const auto path = path_for(key);
+  // A unique temporary name prevents concurrent frame writes from truncating
+  // each other's in-flight cache entries.
+  static std::atomic<uint64_t> tempSequence{0};
+  const std::string tmp = path.string() + ".tmp." +
+      std::to_string(tempSequence.fetch_add(1, std::memory_order_relaxed));
+
+  std::ofstream f(tmp, std::ios::binary);
+  if (!f) return Error::make(ErrorCode::FilePermission, "cannot create cache entry", tmp);
+
   f.write("MSFC", 4);
   const uint32_t w = static_cast<uint32_t>(image.width());
   const uint32_t h = static_cast<uint32_t>(image.height());
@@ -171,9 +188,25 @@ Error DiskFrameCache::put(const std::string& key, const ImageBuffer& image) cons
   write_u32(f, fmt);
   write_u32(f, cs);
   write_u32(f, bytes);
-  f.write(reinterpret_cast<const char*>(image.data()), bytes);
+  f.write(reinterpret_cast<const char*>(image.data()), static_cast<std::streamsize>(bytes));
+  f.flush();
+  if (!f) {
+    f.close();
+    fs::remove(tmp, ec);
+    return Error::make(ErrorCode::ProjectSaveFailed, "cache write failed", tmp);
+  }
   f.close();
-  std::error_code ec; fs::rename(tmp,p,ec); if(ec){fs::remove(tmp); return Error::make(ErrorCode::ProjectSaveFailed,"cache commit failed",ec.message());} return Error::success();
+  if (!f) {
+    fs::remove(tmp, ec);
+    return Error::make(ErrorCode::ProjectSaveFailed, "cache close failed", tmp);
+  }
+
+  fs::rename(tmp, path, ec);
+  if (ec) {
+    fs::remove(tmp, ec);
+    return Error::make(ErrorCode::ProjectSaveFailed, "cache commit failed", ec.message());
+  }
+  return Error::success();
 }
 bool DiskFrameCache::remove(const std::string& key) const { std::error_code ec; fs::remove(path_for(key),ec); return !ec; }
 void DiskFrameCache::clear() const { std::error_code ec; if(fs::exists(root_)) fs::remove_all(root_,ec); }
