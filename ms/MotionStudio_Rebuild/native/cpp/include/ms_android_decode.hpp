@@ -32,7 +32,7 @@ std::unique_ptr<IMediaDecoder> create_android_decoder(const std::string& path);
  */
 Error android_decode_audio(const std::string& path, AudioBuffer& out,
                            int target_rate = 48000, int target_ch = 2,
-                           double max_seconds = 600.0);
+                           double max_seconds = 600.0, double start_seconds = 0.0);
 
 #endif // __ANDROID__
 
