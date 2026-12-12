@@ -94,13 +94,13 @@ export const CompositionSettingsModal: React.FC<CompositionSettingsModalProps> =
       role="dialog"
       aria-modal="true"
       aria-labelledby="composition-settings-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 ms-scrim"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 ms-scrim"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <div
-        className="w-full max-w-lg rounded-[3px] border shadow-2xl overflow-hidden"
+        className="w-full max-w-md rounded-[2px] border shadow-2xl overflow-hidden"
         style={{
           backgroundColor: 'var(--ms-panel)',
           borderColor: 'var(--ms-border-strong)',
@@ -108,130 +108,131 @@ export const CompositionSettingsModal: React.FC<CompositionSettingsModalProps> =
         }}
       >
         <div
-          className="flex items-center justify-between px-4 h-11 border-b"
+          className="flex items-center justify-between px-3 h-8 border-b"
           style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
         >
-          <h2 id="composition-settings-title" className="text-[13px] font-semibold">
-            Composition Settings
+          <h2 id="composition-settings-title" className="text-[12px] font-semibold">
+            Composition
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close composition settings"
-            className="p-1 rounded-[2px] hover:bg-white/5 cursor-pointer"
+            className="p-0.5 rounded-[2px] hover:bg-white/5 cursor-pointer"
           >
-            <X className="w-4 h-4" />
+            <X className="w-3.5 h-3.5" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-4 flex flex-col gap-3 max-h-[80vh] overflow-y-auto">
-          <label className="flex flex-col gap-1 text-[11px]" style={{ color: 'var(--ms-text-muted)' }}>
+        <form onSubmit={handleSubmit} className="p-3 flex flex-col gap-2.5 max-h-[80vh] overflow-y-auto">
+          <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: 'var(--ms-text-muted)' }}>
             Name
             <input
               value={name}
               onChange={(e) => setName(e.target.value)}
               autoFocus
-              className="px-2 py-1.5 rounded-[2px] border text-[12px] outline-none"
+              className="px-2 py-1 rounded-[2px] border text-[11px] outline-none"
               style={inputStyle}
             />
           </label>
 
           <div className="grid grid-cols-2 gap-2">
-            <label className="flex flex-col gap-1 text-[11px]" style={{ color: 'var(--ms-text-muted)' }}>
-              Width (px)
+            <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: 'var(--ms-text-muted)' }}>
+              Width
               <input
                 type="number"
                 min={64}
                 max={7680}
                 value={width}
                 onChange={(e) => setWidth(Number(e.target.value))}
-                className="px-2 py-1.5 rounded-[2px] border text-[12px] font-mono outline-none"
+                className="px-2 py-1 rounded-[2px] border text-[11px] font-mono outline-none"
                 style={inputStyle}
               />
             </label>
-            <label className="flex flex-col gap-1 text-[11px]" style={{ color: 'var(--ms-text-muted)' }}>
-              Height (px)
+            <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: 'var(--ms-text-muted)' }}>
+              Height
               <input
                 type="number"
                 min={64}
                 max={7680}
                 value={height}
                 onChange={(e) => setHeight(Number(e.target.value))}
-                className="px-2 py-1.5 rounded-[2px] border text-[12px] font-mono outline-none"
+                className="px-2 py-1 rounded-[2px] border text-[11px] font-mono outline-none"
                 style={inputStyle}
               />
             </label>
           </div>
 
           <div className="grid grid-cols-2 gap-2">
-            <label className="flex flex-col gap-1 text-[11px]" style={{ color: 'var(--ms-text-muted)' }}>
-              Frame rate
+            <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: 'var(--ms-text-muted)' }}>
+              FPS
               <select
                 value={fps}
                 onChange={(e) => setFps(Number(e.target.value))}
-                className="px-2 py-1.5 rounded-[2px] border text-[12px] outline-none"
+                className="px-2 py-1 rounded-[2px] border text-[11px] outline-none"
                 style={inputStyle}
               >
                 {[23.976, 24, 25, 29.97, 30, 50, 60, 120].map((v) => (
                   <option key={v} value={v}>
-                    {v} fps
+                    {v}
                   </option>
                 ))}
               </select>
             </label>
-            <label className="flex flex-col gap-1 text-[11px]" style={{ color: 'var(--ms-text-muted)' }}>
+            <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: 'var(--ms-text-muted)' }}>
               Background
               <input
                 type="color"
                 value={backgroundColor}
                 onChange={(e) => setBackgroundColor(e.target.value)}
-                className="h-[31px] w-full rounded-[2px] border bg-transparent cursor-pointer"
+                className="h-7 w-full rounded-[2px] border bg-transparent cursor-pointer"
                 style={{ borderColor: 'var(--ms-border)' }}
               />
             </label>
           </div>
 
-          <label className="flex flex-col gap-1 text-[11px]" style={{ color: 'var(--ms-text-muted)' }}>
-            Color space
-            <select
-              value={colorSpace}
-              onChange={(e) => setColorSpace(e.target.value as MotionProject['colorSpace'])}
-              className="px-2 py-1.5 rounded-[2px] border text-[12px] outline-none"
-              style={inputStyle}
-            >
-              {(['Rec.709', 'sRGB', 'ACEScg', 'Display P3'] as const).map((v) => (
-                <option key={v} value={v}>
-                  {v}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="flex flex-col gap-1 text-[11px]" style={{ color: 'var(--ms-text-muted)' }}>
-            Bit depth
-            <select
-              value={bitDepth}
-              onChange={(e) => setBitDepth(e.target.value as MotionProject['bitDepth'])}
-              className="px-2 py-1.5 rounded-[2px] border text-[12px] outline-none"
-              style={inputStyle}
-            >
-              {(['8-bit', '10-bit', '16-bit float'] as const).map((v) => (
-                <option key={v} value={v}>
-                  {v}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="grid grid-cols-2 gap-2">
+            <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: 'var(--ms-text-muted)' }}>
+              Color space
+              <select
+                value={colorSpace}
+                onChange={(e) => setColorSpace(e.target.value as MotionProject['colorSpace'])}
+                className="px-2 py-1 rounded-[2px] border text-[11px] outline-none"
+                style={inputStyle}
+              >
+                {(['Rec.709', 'sRGB', 'ACEScg', 'Display P3'] as const).map((v) => (
+                  <option key={v} value={v}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: 'var(--ms-text-muted)' }}>
+              Bit depth
+              <select
+                value={bitDepth}
+                onChange={(e) => setBitDepth(e.target.value as MotionProject['bitDepth'])}
+                className="px-2 py-1 rounded-[2px] border text-[11px] outline-none"
+                style={inputStyle}
+              >
+                {(['8-bit', '10-bit', '16-bit float'] as const).map((v) => (
+                  <option key={v} value={v}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
 
           <div className="grid grid-cols-2 gap-2">
-            <label className="flex flex-col gap-1 text-[11px]" style={{ color: 'var(--ms-text-muted)' }}>
+            <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: 'var(--ms-text-muted)' }}>
               Audio rate
               <select
                 value={audioSampleRate}
                 onChange={(e) =>
                   setAudioSampleRate(Number(e.target.value) as MotionProject['audioSampleRate'])
                 }
-                className="px-2 py-1.5 rounded-[2px] border text-[12px] outline-none"
+                className="px-2 py-1 rounded-[2px] border text-[11px] outline-none"
                 style={inputStyle}
               >
                 {[44100, 48000, 96000].map((v) => (
@@ -241,14 +242,14 @@ export const CompositionSettingsModal: React.FC<CompositionSettingsModalProps> =
                 ))}
               </select>
             </label>
-            <label className="flex flex-col gap-1 text-[11px]" style={{ color: 'var(--ms-text-muted)' }}>
-              Audio channels
+            <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: 'var(--ms-text-muted)' }}>
+              Channels
               <select
                 value={audioChannels}
                 onChange={(e) =>
                   setAudioChannels(e.target.value as MotionProject['audioChannels'])
                 }
-                className="px-2 py-1.5 rounded-[2px] border text-[12px] outline-none"
+                className="px-2 py-1 rounded-[2px] border text-[11px] outline-none"
                 style={inputStyle}
               >
                 {(['Stereo', 'Mono', '5.1 Surround'] as const).map((v) => (
@@ -261,25 +262,16 @@ export const CompositionSettingsModal: React.FC<CompositionSettingsModalProps> =
           </div>
 
           {error && (
-            <p className="text-[11px]" style={{ color: '#fb7185' }}>
+            <p className="text-[10px]" style={{ color: '#fb7185' }}>
               {error}
             </p>
           )}
 
-          <div className="flex items-center justify-end gap-2 pt-1">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-3 py-1.5 rounded-[2px] border text-[11px] cursor-pointer"
-              style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
-            >
+          <div className="flex items-center justify-end gap-1.5 pt-1">
+            <button type="button" onClick={onClose} className="ms-btn h-7 px-2.5">
               Cancel
             </button>
-            <button
-              type="submit"
-              className="px-3 py-1.5 rounded-[2px] text-[11px] font-medium cursor-pointer"
-              style={{ backgroundColor: 'var(--ms-accent)', color: 'var(--ms-accent-fg)' }}
-            >
+            <button type="submit" className="ms-btn ms-btn--accent h-7 px-2.5">
               Apply
             </button>
           </div>
