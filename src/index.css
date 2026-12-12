@@ -788,3 +788,113 @@
     max-height: 42px;
   }
 }
+
+
+/* Shared semantic design tokens. Existing theme variables remain the source
+   for colors; these tokens describe hierarchy and interaction consistently. */
+:root,
+[data-theme="motion-dark"],
+[data-theme="dark"] {
+  --ms-space-0: 0px;
+  --ms-space-1: 4px;
+  --ms-space-2: 8px;
+  --ms-space-3: 12px;
+  --ms-space-4: 16px;
+  --ms-space-5: 20px;
+  --ms-space-6: 24px;
+  --ms-space-8: 32px;
+  --ms-space-10: 40px;
+  --ms-space-12: 48px;
+
+  --ms-type-micro: 10px;
+  --ms-type-xs: 11px;
+  --ms-type-sm: 12px;
+  --ms-type-body: 13px;
+  --ms-type-subhead: 15px;
+  --ms-type-title: 20px;
+  --ms-type-display: 30px;
+
+  --ms-radius-xs: 4px;
+  --ms-radius-sm: 6px;
+  --ms-radius-md: 9px;
+  --ms-radius-lg: 12px;
+  --ms-radius-xl: 16px;
+  --ms-radius-pill: 999px;
+
+  --ms-elevation-1: 0 2px 8px rgba(0,0,0,.22);
+  --ms-elevation-2: 0 8px 24px rgba(0,0,0,.32);
+  --ms-elevation-3: 0 18px 48px rgba(0,0,0,.46);
+
+  --ms-focus-ring: var(--ms-selection);
+  --ms-focus-width: 2px;
+  --ms-selected-surface: rgba(168,149,255,.15);
+  --ms-hover-surface: rgba(255,255,255,.055);
+  --ms-disabled-opacity: .42;
+  --ms-state-success: #50d6a0;
+  --ms-state-warning: #f6c66a;
+  --ms-state-error: #ff7b8b;
+  --ms-state-info: #7db7ff;
+  --ms-divider: var(--ms-border);
+  --ms-overlay-scrim: rgba(0,0,0,.66);
+  --ms-motion-fast: 140ms;
+  --ms-motion-standard: 200ms;
+  --ms-motion-slow: 280ms;
+}
+[data-theme="light"] {
+  --ms-focus-ring: #4b39bd;
+  --ms-selected-surface: rgba(91,70,214,.12);
+  --ms-hover-surface: rgba(22,26,38,.045);
+  --ms-disabled-opacity: .48;
+  --ms-state-success: #137a50;
+  --ms-state-warning: #8b5900;
+  --ms-state-error: #b42332;
+  --ms-state-info: #1759ad;
+  --ms-overlay-scrim: rgba(18,20,26,.38);
+  --ms-elevation-1: 0 2px 8px rgba(20,24,40,.08);
+  --ms-elevation-2: 0 8px 24px rgba(20,24,40,.12);
+  --ms-elevation-3: 0 18px 48px rgba(20,24,40,.16);
+}
+[data-theme="high-contrast"] {
+  --ms-focus-ring: #ffffff;
+  --ms-focus-width: 3px;
+  --ms-selected-surface: rgba(185,169,255,.28);
+  --ms-hover-surface: rgba(255,255,255,.12);
+  --ms-disabled-opacity: .62;
+  --ms-state-success: #63ffb7;
+  --ms-state-warning: #ffe08a;
+  --ms-state-error: #ff9eaa;
+  --ms-state-info: #9bcaff;
+  --ms-divider: #8f8fa8;
+  --ms-overlay-scrim: rgba(0,0,0,.84);
+  --ms-elevation-1: none;
+  --ms-elevation-2: none;
+  --ms-elevation-3: none;
+}
+
+.ms-editor-shell :focus-visible,
+.ms-home-shell :focus-visible {
+  outline: var(--ms-focus-width) solid var(--ms-focus-ring);
+  outline-offset: 2px;
+}
+.ms-editor-shell button:disabled,
+.ms-home-shell button:disabled {
+  opacity: var(--ms-disabled-opacity);
+  cursor: not-allowed;
+  transform: none;
+}
+.ms-editor-shell [aria-selected="true"],
+.ms-home-shell [aria-selected="true"] {
+  background-color: var(--ms-selected-surface);
+}
+.ms-editor-shell [data-state="error"],
+.ms-home-shell [data-state="error"] {
+  color: var(--ms-state-error);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ms-editor-shell button,
+  .ms-home-shell button {
+    transition-duration: 0ms !important;
+    animation-duration: 0ms !important;
+    scroll-behavior: auto !important;
+  }
+}
