@@ -209,9 +209,9 @@ Error ffmpeg_extract_sequence(const std::string& path, const std::string& out_di
   if (!std::isfinite(start) || !std::isfinite(duration) || !std::isfinite(fps) ||
       start < 0.0 || duration <= 0.0 || duration > 86400.0 || fps < 1.f || fps > 240.f)
     return Error::make(ErrorCode::InvalidArgument, "invalid sequence extraction settings");
-  std::error_code ec;
-  fs::create_directories(out_dir, ec);
-  if (ec) return Error::make(ErrorCode::FilePermission, "cannot create sequence directory", ec.message());
+  std::error_code fs_error;
+  fs::create_directories(out_dir, fs_error);
+  if (fs_error) return Error::make(ErrorCode::FilePermission, "cannot create sequence directory", fs_error.message());
   std::ostringstream scale;
   if (max_w > 0) scale << " -vf scale=" << max_w << ":-2";
   std::ostringstream cmd;
