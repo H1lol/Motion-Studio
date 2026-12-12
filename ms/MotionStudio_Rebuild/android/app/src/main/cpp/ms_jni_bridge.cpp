@@ -51,6 +51,12 @@ auto guarded(const char* what, Fn&& fn) -> decltype(fn()) {
     return R{};
 }
 
+constexpr jint kMaxBridgeSampleBins = 16384;
+bool valid_float_output(JNIEnv* env, jfloatArray out, jint count) {
+    return out != nullptr && count >= 0 && count <= kMaxBridgeSampleBins &&
+           env->GetArrayLength(out) >= count;
+}
+
 } // namespace
 
 extern "C" {
@@ -272,9 +278,11 @@ JNIEXPORT jboolean JNICALL
 Java_com_motionstudio_app_native_NativeEngine_nativeReadAudioPcm(JNIEnv* env, jobject,
                                                                  jfloatArray buffer, jint frames,
                                                                  jint channels) {
-    if (!buffer || frames <= 0 || channels <= 0) return JNI_FALSE;
+    if (!buffer || frames <= 0 || frames > 1048576 || channels <= 0 || channels > 8)
+        return JNI_FALSE;
     const jsize len = env->GetArrayLength(buffer);
-    if (len < frames * channels) return JNI_FALSE;
+    const jlong required = static_cast<jlong>(frames) * static_cast<jlong>(channels);
+    if (required > static_cast<jlong>(len)) return JNI_FALSE;
     jfloat* data = env->GetFloatArrayElements(buffer, nullptr);
     if (!data) return JNI_FALSE;
     const int rc = ms_audio_read_pcm(reinterpret_cast<float*>(data), frames, channels);
@@ -503,7 +511,7 @@ JNIEXPORT jboolean JNICALL
 Java_com_motionstudio_app_native_NativeEngine_nativeAudioKeyframeSample(
         JNIEnv* env, jobject, jint track, jint clip, jint prop, jdouble t0, jdouble t1,
         jfloatArray out, jint bins) {
-    if (!out || bins < 2 || env->GetArrayLength(out) < bins) return JNI_FALSE;
+    if (!valid_float_output(env, out, bins) || bins < 2) return JNI_FALSE;
     std::vector<float> tmp(static_cast<size_t>(bins), 0.f);
     if (ms_audio_keyframe_sample(track, clip, prop, t0, t1, tmp.data(), bins) != 0)
         return JNI_FALSE;
@@ -564,8 +572,9 @@ Java_com_motionstudio_app_native_NativeEngine_nativeGradeGet(JNIEnv* env, jobjec
 
 JNIEXPORT jboolean JNICALL
 Java_com_motionstudio_app_native_NativeEngine_nativeScopesHistogram(JNIEnv* env, jobject, jintArray out, jint bins) {
-    if (!out || bins <= 0) return JNI_FALSE;
-    if (env->GetArrayLength(out) < bins * 4) return JNI_FALSE;
+    if (!out || bins <= 0 || bins > kMaxBridgeSampleBins) return JNI_FALSE;
+    const jlong required = static_cast<jlong>(bins) * 4;
+    if (required > static_cast<jlong>(env->GetArrayLength(out))) return JNI_FALSE;
     jint* buf = env->GetIntArrayElements(out, nullptr);
     if (!buf) return JNI_FALSE;
     const bool ok = ms_scopes_histogram(buf, bins) == 0;
@@ -970,7 +979,7 @@ JNIEXPORT jboolean JNICALL
 Java_com_motionstudio_app_native_NativeEngine_nativeMaskKeyframeSample(
         JNIEnv* env, jobject, jint track, jint clip, jint mask, jint prop, jdouble t0,
         jdouble t1, jfloatArray out, jint bins) {
-    if (!out || bins < 2 || env->GetArrayLength(out) < bins) return JNI_FALSE;
+    if (!valid_float_output(env, out, bins) || bins < 2) return JNI_FALSE;
     std::vector<float> tmp(static_cast<size_t>(bins), 0.f);
     if (ms_mask_keyframe_sample(track, clip, mask, prop, t0, t1, tmp.data(), bins) != 0)
         return JNI_FALSE;
@@ -1121,7 +1130,7 @@ Java_com_motionstudio_app_native_NativeEngine_nativeKeyframeSample(JNIEnv* env, 
                                                                  jint prop, jdouble t0,
                                                                  jdouble t1, jfloatArray out,
                                                                  jint bins) {
-    if (!out || bins < 2 || env->GetArrayLength(out) < bins) return JNI_FALSE;
+    if (!valid_float_output(env, out, bins) || bins < 2) return JNI_FALSE;
     std::vector<float> scratch(static_cast<size_t>(bins), 0.f);
     if (ms_keyframe_sample(track, clip, prop, t0, t1, scratch.data(), bins) != 0)
         return JNI_FALSE;
@@ -1262,7 +1271,7 @@ JNIEXPORT jboolean JNICALL
 Java_com_motionstudio_app_native_NativeEngine_nativeEffectKeyframeSample(
     JNIEnv* env, jobject, jint track, jint clip, jint index, jstring param, jdouble t0,
     jdouble t1, jfloatArray out, jint bins) {
-    if (!param || !out || bins < 2 || env->GetArrayLength(out) < bins) return JNI_FALSE;
+    if (!param || !valid_float_output(env, out, bins) || bins < 2) return JNI_FALSE;
     const char* utf = env->GetStringUTFChars(param, nullptr);
     std::vector<float> scratch(static_cast<size_t>(bins), 0.f);
     const bool ok =
