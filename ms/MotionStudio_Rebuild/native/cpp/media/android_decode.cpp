@@ -273,10 +273,16 @@ public:
       if (info.size > 0 && out_buf_valid_) {
         size_t cap = 0;
         uint8_t* yuv = AMediaCodec_getOutputBuffer(codec_, static_cast<size_t>(out_index), &cap);
-        if (yuv) {
-          const Error e = convert(yuv, static_cast<size_t>(info.size), out);
+        if (!yuv || info.offset < 0 || info.size < 0 ||
+            static_cast<size_t>(info.offset) > cap ||
+            static_cast<size_t>(info.size) > cap - static_cast<size_t>(info.offset)) {
           AMediaCodec_releaseOutputBuffer(codec_, static_cast<size_t>(out_index), false);
-          if (!e.ok()) return e;
+          return Error::make(ErrorCode::MediaDecodeFailed, "invalid video output buffer bounds");
+        }
+        const Error e = convert(yuv + static_cast<size_t>(info.offset),
+                                static_cast<size_t>(info.size), out);
+        AMediaCodec_releaseOutputBuffer(codec_, static_cast<size_t>(out_index), false);
+        if (!e.ok()) return e;
           // Report the frame's own timestamp. This used to report pos_ms_ — the
           // position that was *asked for* — so a frame decoded after a seek was
           // labelled with the seek target rather than with when it really is.
@@ -505,7 +511,7 @@ std::unique_ptr<IMediaDecoder> create_android_decoder(const std::string& path) {
 Error android_decode_audio(const std::string& path, AudioBuffer& out, int target_rate,
                            int target_ch, double max_seconds, double start_seconds) {
   out.samples.clear();
-  if (target_rate <= 0 || target_ch <= 0 || target_ch > 8 ||
+  if (target_rate <= 0 || target_rate > 192000 || target_ch <= 0 || target_ch > 8 ||
       !std::isfinite(max_seconds) || max_seconds <= 0.0 || max_seconds > 600.0 ||
       !std::isfinite(start_seconds) || start_seconds < 0.0) {
     return Error::make(ErrorCode::InvalidArgument, "invalid Android audio window");
@@ -598,8 +604,14 @@ Error android_decode_audio(const std::string& path, AudioBuffer& out, int target
       if (ofmt) {
         AMediaFormat_getInt32(ofmt, AMEDIAFORMAT_KEY_CHANNEL_COUNT, &src_channels);
         AMediaFormat_getInt32(ofmt, AMEDIAFORMAT_KEY_SAMPLE_RATE, &src_rate);
-        if (src_rate > 0) out.sample_rate = src_rate;
         AMediaFormat_delete(ofmt);
+        if (src_channels <= 0 || src_channels > 32 || src_rate <= 0 || src_rate > 384000) {
+          AMediaCodec_stop(codec);
+          AMediaCodec_delete(codec);
+          AMediaExtractor_delete(ex);
+          return Error::make(ErrorCode::MediaDecodeFailed, "invalid decoded audio format");
+        }
+        out.sample_rate = src_rate;
       }
       continue;
     }
@@ -610,26 +622,43 @@ Error android_decode_audio(const std::string& path, AudioBuffer& out, int target
     if (info.size > 0) {
       size_t cap = 0;
       uint8_t* pcm = AMediaCodec_getOutputBuffer(codec, static_cast<size_t>(out_index), &cap);
-      if (pcm && info.size >= 2) {
+      if (!pcm || info.offset < 0 || info.size < 0 ||
+          static_cast<size_t>(info.offset) > cap ||
+          static_cast<size_t>(info.size) > cap - static_cast<size_t>(info.offset) ||
+          (info.offset % static_cast<int32_t>(alignof(int16_t))) != 0 ||
+          src_channels <= 0 || src_channels > 32 || src_rate <= 0) {
+        AMediaCodec_releaseOutputBuffer(codec, static_cast<size_t>(out_index), false);
+        AMediaCodec_stop(codec);
+        AMediaCodec_delete(codec);
+        AMediaExtractor_delete(ex);
+        return Error::make(ErrorCode::MediaDecodeFailed, "invalid decoded audio buffer bounds");
+      }
+      if (info.size >= static_cast<int32_t>(2 * sizeof(int16_t) * static_cast<size_t>(src_channels))) {
         // Decoders emit 16-bit PCM in the track's channel layout. Timestamp
         // each frame so a seek to the previous sync sample can discard decoder
         // preroll without returning audio from before the requested window.
-        const int frames = info.size / (2 * std::max(1, src_channels));
-        const int16_t* src = reinterpret_cast<const int16_t*>(pcm + info.offset);
+        const size_t frameBytes = sizeof(int16_t) * static_cast<size_t>(src_channels);
+        const size_t frames = static_cast<size_t>(info.size) / frameBytes;
+        const auto* src = reinterpret_cast<const int16_t*>(pcm + static_cast<size_t>(info.offset));
         const int64_t block_pts_us = info.presentationTimeUs;
-        for (int f = 0; f < frames; ++f) {
-          const int64_t frame_pts_us = block_pts_us +
-              static_cast<int64_t>((static_cast<double>(f) * 1000000.0) /
-                                   std::max(1, src_rate));
+        for (size_t frame = 0; frame < frames; ++frame) {
+          const int64_t frame_offset_us = static_cast<int64_t>(
+              (static_cast<double>(frame) * 1000000.0) / static_cast<double>(src_rate));
+          if (block_pts_us > std::numeric_limits<int64_t>::max() - frame_offset_us) {
+            output_done = true;
+            break;
+          }
+          const int64_t frame_pts_us = block_pts_us + frame_offset_us;
           if (frame_pts_us < start_us) continue;
           if (frame_pts_us >= end_us) {
             output_done = true;
             break;
           }
           for (int c = 0; c < target_ch; ++c) {
-            const int sc = std::min(c, src_channels - 1);
-            const float v = static_cast<float>(src[f * src_channels + sc]) / 32768.f;
-            out.samples.push_back(std::max(-1.f, std::min(1.f, v)));
+            const size_t sourceChannel = static_cast<size_t>(std::min(c, src_channels - 1));
+            const size_t sampleIndex = frame * static_cast<size_t>(src_channels) + sourceChannel;
+            const float value = static_cast<float>(src[sampleIndex]) / 32768.f;
+            out.samples.push_back(std::max(-1.f, std::min(1.f, value)));
           }
         }
       }
