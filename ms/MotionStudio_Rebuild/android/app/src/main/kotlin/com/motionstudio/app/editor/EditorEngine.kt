@@ -315,7 +315,10 @@ class EditorEngine(
         val buf = IntArray(5)
         for (i in 0 until NativeEngine.nativeCompNodeCount()) {
             if (NativeEngine.nativeCompNodeAt(i, buf)) {
-                nodes += CompNode(buf[0], buf[1], buf[2] != 0, buf[3].toFloat(), buf[4].toFloat())
+                val position = NativeEngine.nativeCompNodePos(i)
+                val x = position?.getOrNull(0) ?: buf[3].toFloat()
+                val y = position?.getOrNull(1) ?: buf[4].toFloat()
+                nodes += CompNode(buf[0], buf[1], buf[2] != 0, x, y)
             }
         }
         compNodes = nodes
