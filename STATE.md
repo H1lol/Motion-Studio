@@ -16,6 +16,7 @@
 - **Latest branch SHA after P0-03:** `07d3467b82a4ab123fae1a2d82f2fc94c7480725`
 - **Latest branch SHA after P1-07:** `4d168abfd355eb9c9099e844715d493053cb4b1f`
 - **Latest branch SHA after P0-04:** `2c6bbb52f21261f4fa79cc1c8c22d8ec25d4e81c`
+- **Latest branch SHA after P0-07/P0-08:** `2ee6e37c3a200ab301a88fd319aa97d5f241e88a`
 - **Safety:** No force push, no deletion, no secrets or `.env` mutation. `main` has not been changed by this task.
 
 ## Repository inventory
@@ -55,7 +56,8 @@
 8. CI success does not imply device smoke tests, performance profiling, or UI correctness; record these separately.
 
 ## Latest verification
-- **Latest passing run:** [#49001043765](https://github.com/H1lol/Motion-Studio/actions/runs/49001043765), commit `2c6bbb52f21261f4fa79cc1c8c22d8ec25d4e81c`; all jobs passed.
+- **Latest passing run:** [#49001861415](https://github.com/H1lol/Motion-Studio/actions/runs/49001861415), commit `2ee6e37c3a200ab301a88fd319aa97d5f241e88a`; all jobs passed.
+- Earlier passing run: [#49001043765](https://github.com/H1lol/Motion-Studio/actions/runs/49001043765), commit `2c6bbb52f21261f4fa79cc1c8c22d8ec25d4e81c`.
 - **Run:** [#48999748341](https://github.com/H1lol/Motion-Studio/actions/runs/48999748341)
 - **Commit:** `07d3467b82a4ab123fae1a2d82f2fc94c7480725`
 - **Conclusion:** success; both native and Android build jobs completed.
@@ -74,6 +76,8 @@
 - Full verification passed on [Actions run #49001043765](https://github.com/H1lol/Motion-Studio/actions/runs/49001043765).
 - Completed P0-05 CSS audit: exact cascade findings and risk-ranked cleanup tasks are recorded in `docs/UI_CSS_AUDIT.md`; no behavior-changing CSS consolidation was attempted as part of the audit.
 - Completed P0-06 in `docs/MOBILE_WORKSTATION_DESIGN.md`: recorded the source-of-truth mobile workstation layout, panel purposes, viewport classes, touch/gesture rules, visual constraints, and accessibility behavior. Documentation-only change; no executable source changed, so no separate CI run was necessary.
+- Completed P0-07/P0-08 in commit `2ee6e37c3a200ab301a88fd319aa97d5f241e88a`: removed the first superseded workstation style block, unified the default Motion Dark palette in the original theme definitions, moved desktop stage styling to the canonical section, and eliminated broad `.ms-editor-main > :last-child` rules. The explicit `.ms-editor-bottom-dock` wrapper remains responsible for dock sizing.
+- Full verification passed on [Actions run #49001861415](https://github.com/H1lol/Motion-Studio/actions/runs/49001861415).
 - Local shell cloning is blocked because this environment cannot resolve github.com; source edits and CI verification are using the connected GitHub repository tools.
 
 ### 2026-12-12

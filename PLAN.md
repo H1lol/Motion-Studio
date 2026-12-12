@@ -11,8 +11,8 @@
 - [x] P0-04 Define spacing, typography, radius, elevation, semantic colors, focus, selected, disabled, and error tokens.
 - [x] P0-05 Audit global CSS for conflicting Tailwind utilities, duplicate tokens, stale selectors, and theme overrides; findings recorded in `docs/UI_CSS_AUDIT.md`.
 - [x] P0-06 Add a design-system note describing mobile panel hierarchy, touch target policy, safe areas, and motion/reduced-motion behavior.
-- [ ] P0-07 Consolidate the duplicate workstation visual-system blocks into one canonical CSS section without changing responsive behavior.
-- [ ] P0-08 Replace `.ms-editor-main > :last-child` rules with the explicit `.ms-editor-bottom-dock` hook.
+- [x] P0-07 Consolidate the duplicate workstation visual-system blocks into one canonical CSS section without changing responsive behavior.
+- [x] P0-08 Remove the obsolete positional dock selectors; the canonical `.ms-editor-bottom-dock` wrapper now owns dock sizing.
 - [ ] P0-09 Remove the unused `--ms-phone-track-label-width` variable or make it the actual source of the adaptive label width.
 - [ ] P0-10 Remove decorative gradients/backdrop blur that conflict with the canonical UI master prompt; prefer flat, restrained depth.
 - [ ] P0-11 Preserve useful scroll affordances instead of globally hiding every mobile scrollbar.
