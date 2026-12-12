@@ -142,7 +142,8 @@ export interface StudioLayer {
   locked: boolean;
   solo: boolean;
   muted: boolean;
-  expanded: boolean;
+  /** Layer row shows its audio/keyframe detail. Saved projects may set it. */
+  expanded?: boolean;
   is3D: boolean;
   blendMode: 'normal' | 'screen' | 'multiply' | 'overlay' | 'add';
   colorTag: string;
