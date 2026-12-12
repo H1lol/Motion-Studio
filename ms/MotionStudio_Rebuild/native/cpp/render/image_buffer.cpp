@@ -71,6 +71,9 @@ void ImageBuffer::clear(float r, float g, float b, float a) {
 
 bool ImageBuffer::copy_from(const ImageBuffer& src) {
     if (!src.valid()) return false;
+    // Self-copy is already complete. Reallocating here would replace the source
+    // pixels with a zeroed buffer before memcpy sees them.
+    if (this == &src) return true;
     if (!allocate(src.width_, src.height_, src.format_, src.color_space_)) return false;
     std::memcpy(data_.data(), src.data_.data(), data_.size());
     return true;
