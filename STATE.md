@@ -55,6 +55,7 @@
 8. CI success does not imply device smoke tests, performance profiling, or UI correctness; record these separately.
 
 ## Latest verification
+- **Latest passing run:** [#49001043765](https://github.com/H1lol/Motion-Studio/actions/runs/49001043765), commit `2c6bbb52f21261f4fa79cc1c8c22d8ec25d4e81c`; all jobs passed.
 - **Run:** [#48999748341](https://github.com/H1lol/Motion-Studio/actions/runs/48999748341)
 - **Commit:** `07d3467b82a4ab123fae1a2d82f2fc94c7480725`
 - **Conclusion:** success; both native and Android build jobs completed.
@@ -71,6 +72,7 @@
 - Completed P1-07 in commit `4d168abfd355eb9c9099e844715d493053cb4b1f`: added a phone-only collapsed-timeline rule (42 dp) with explicit min/max height so the timeline's normal mobile height cannot override collapse.
 - Completed P0-04 in commit `2c6bbb52f21261f4fa79cc1c8c22d8ec25d4e81c`: introduced shared spacing/type/radius/elevation/focus/interaction/status tokens and light/high-contrast overrides, plus reduced-motion handling.
 - Full verification passed on [Actions run #49001043765](https://github.com/H1lol/Motion-Studio/actions/runs/49001043765).
+- Completed P0-05 CSS audit: exact cascade findings and risk-ranked cleanup tasks are recorded in `docs/UI_CSS_AUDIT.md`; no behavior-changing CSS consolidation was attempted as part of the audit.
 - Local shell cloning is blocked because this environment cannot resolve github.com; source edits and CI verification are using the connected GitHub repository tools.
 
 ### 2026-12-12

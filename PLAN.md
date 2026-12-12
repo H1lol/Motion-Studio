@@ -9,8 +9,13 @@
 - [x] P0-02 Maintain a reproducible baseline record for web, native C++, Android unit tests, debug APK, and release APK.
 - [x] P0-03 Define phone reference viewport classes (compact ≤360 dp, common 361–430 dp, large phone 431–600 dp) and tablet fallback.
 - [x] P0-04 Define spacing, typography, radius, elevation, semantic colors, focus, selected, disabled, and error tokens.
-- [ ] P0-05 Audit global CSS for conflicting Tailwind utilities, duplicate tokens, stale selectors, and theme overrides.
+- [x] P0-05 Audit global CSS for conflicting Tailwind utilities, duplicate tokens, stale selectors, and theme overrides; findings recorded in `docs/UI_CSS_AUDIT.md`.
 - [ ] P0-06 Add a design-system note describing mobile panel hierarchy, touch target policy, safe areas, and motion/reduced-motion behavior.
+- [ ] P0-07 Consolidate the duplicate workstation visual-system blocks into one canonical CSS section without changing responsive behavior.
+- [ ] P0-08 Replace `.ms-editor-main > :last-child` rules with the explicit `.ms-editor-bottom-dock` hook.
+- [ ] P0-09 Remove the unused `--ms-phone-track-label-width` variable or make it the actual source of the adaptive label width.
+- [ ] P0-10 Remove decorative gradients/backdrop blur that conflict with the canonical UI master prompt; prefer flat, restrained depth.
+- [ ] P0-11 Preserve useful scroll affordances instead of globally hiding every mobile scrollbar.
 
 ## Phase 1 — Editor shell and navigation
 - [ ] P1-01 Replace the current crowded mobile workspace strip with a compact, accessible workspace navigator.
