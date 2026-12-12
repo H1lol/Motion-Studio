@@ -68,10 +68,13 @@ struct CacheKeyHash {
 
 class FrameCache {
 public:
-    explicit FrameCache(size_t max_entries = 64);
+    explicit FrameCache(size_t max_entries = 64,
+                        size_t max_bytes = 96u * 1024u * 1024u);
 
     void set_capacity(size_t max_entries);
+    void set_byte_capacity(size_t max_bytes);
     size_t size() const;
+    size_t bytes() const;
     void clear();
 
     // Returns true if hit
@@ -91,6 +94,8 @@ private:
     };
 
     size_t max_entries_;
+    size_t max_bytes_;
+    size_t current_bytes_ = 0;
     uint64_t clock_ = 0;
     std::unordered_map<CacheKey, Entry, CacheKeyHash> map_;
 
