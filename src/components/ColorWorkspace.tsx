@@ -61,7 +61,7 @@ export const ColorWorkspace: React.FC<ColorWorkspaceProps> = ({
           else ctx.lineTo(x, y);
         });
         ctx.strokeStyle = stroke;
-        ctx.lineWidth = 2;
+        ctx.lineWidth = 1.5;
         ctx.stroke();
         ctx.lineTo(w, h);
         ctx.lineTo(0, h);
@@ -98,7 +98,6 @@ export const ColorWorkspace: React.FC<ColorWorkspaceProps> = ({
         }
       });
     } else {
-      // Vectorscope graticule + color cloud
       const cx = w / 2;
       const cy = h / 2;
       const r = Math.min(w, h) * 0.4;
@@ -129,15 +128,16 @@ export const ColorWorkspace: React.FC<ColorWorkspaceProps> = ({
 
   return (
     <div
-      className="border-t p-4 flex flex-col gap-3 max-h-72 overflow-y-auto shrink-0"
+      className="border-t p-2.5 flex flex-col gap-2 max-h-64 overflow-y-auto shrink-0"
       style={{ backgroundColor: 'var(--ms-panel)', borderColor: 'var(--ms-border)' }}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="ms-label" style={{ color: 'var(--ms-text-muted)' }}>
-          Color Grading, Scopes & Look LUTs
-        </span>
-        <div className="flex items-center gap-2">
-          <div className="flex items-center p-0.5 rounded-[2px] border text-[11px]" style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}>
+      <div className="flex flex-wrap items-center justify-between gap-1.5">
+        <span className="ms-label">Color</span>
+        <div className="flex items-center gap-1.5">
+          <div
+            className="flex items-center p-0.5 rounded-[2px] border text-[10px]"
+            style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
+          >
             {(
               [
                 ['histogram', 'Hist'],
@@ -150,7 +150,7 @@ export const ColorWorkspace: React.FC<ColorWorkspaceProps> = ({
                 key={m}
                 type="button"
                 onClick={() => setScopeMode(m)}
-                className="px-2 py-0.5 rounded-[2px] cursor-pointer"
+                className="px-1.5 py-0.5 rounded-[2px] cursor-pointer"
                 style={{
                   backgroundColor: scopeMode === m ? 'var(--ms-surface)' : 'transparent',
                   color: scopeMode === m ? 'var(--ms-accent)' : 'var(--ms-text-muted)',
@@ -163,25 +163,27 @@ export const ColorWorkspace: React.FC<ColorWorkspaceProps> = ({
           <button
             type="button"
             onClick={() => onUpdateGrade({ ...DEFAULT_COLOR_GRADE })}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[2px] border text-[11px] cursor-pointer"
-            style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
+            className="ms-btn h-6 px-1.5"
           >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>Reset Grade</span>
+            <RotateCcw className="w-3 h-3" />
+            <span>Reset</span>
           </button>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-3 items-start">
-        <div className="rounded-[3px] border p-2.5 flex flex-col gap-2" style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}>
+      <div className="grid grid-cols-1 lg:grid-cols-4 gap-2 items-start">
+        <div
+          className="rounded-[2px] border p-1.5 flex flex-col gap-1.5"
+          style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
+        >
           <canvas
             ref={scopeCanvasRef}
             width={320}
-            height={118}
-            className="w-full h-28 rounded-[2px] border"
+            height={100}
+            className="w-full h-24 rounded-[2px] border"
             style={{ borderColor: 'var(--ms-border)' }}
           />
-          <div className="flex items-center gap-2 text-[11px]">
+          <div className="flex items-center gap-1.5 text-[10px]">
             <select
               aria-label="Look LUT preset"
               value={grade.lutId ?? 'none'}
@@ -192,7 +194,7 @@ export const ColorWorkspace: React.FC<ColorWorkspaceProps> = ({
                   lutIntensity: grade.lutIntensity ?? 100,
                 })
               }
-              className="flex-1 px-2 py-1 rounded-[2px] border text-[11px]"
+              className="flex-1 px-1.5 py-0.5 rounded-[2px] border text-[10px]"
               style={{ backgroundColor: 'var(--ms-panel)', borderColor: 'var(--ms-border)' }}
             >
               {LOOK_LUTS.map((lut) => (
@@ -201,7 +203,7 @@ export const ColorWorkspace: React.FC<ColorWorkspaceProps> = ({
                 </option>
               ))}
             </select>
-            <span className="font-mono tabular-nums w-9 text-right" style={{ color: 'var(--ms-accent)' }}>
+            <span className="font-mono tabular-nums w-8 text-right" style={{ color: 'var(--ms-accent)' }}>
               {grade.lutIntensity ?? 100}%
             </span>
           </div>
@@ -216,26 +218,28 @@ export const ColorWorkspace: React.FC<ColorWorkspaceProps> = ({
           />
         </div>
 
-        <div className="lg:col-span-3 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
+        <div className="lg:col-span-3 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-1.5">
           {(
             [
               ['exposure', 'Exposure', -2, 2, 0.05, ' EV'],
               ['contrast', 'Contrast', 50, 150, 1, '%'],
               ['saturation', 'Saturation', 0, 200, 1, '%'],
-              ['temperature', 'Temperature', -50, 50, 1, ''],
+              ['temperature', 'Temp', -50, 50, 1, ''],
               ['tint', 'Tint', -50, 50, 1, ''],
               ['highlights', 'Highlights', -50, 50, 1, ''],
+              ['shadows', 'Shadows', -50, 50, 1, ''],
             ] as const
           ).map(([key, label, min, max, step, unit]) => (
             <div
               key={key}
-              className="p-2 rounded-[3px] border flex flex-col gap-1"
+              className="p-1.5 rounded-[2px] border flex flex-col gap-0.5"
               style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
             >
-              <div className="flex items-center justify-between text-[11px]">
+              <div className="flex items-center justify-between text-[10px]">
                 <span>{label}</span>
                 <span className="font-mono tabular-nums" style={{ color: 'var(--ms-accent)' }}>
-                  {grade[key]}{unit}
+                  {grade[key]}
+                  {unit}
                 </span>
               </div>
               <input
@@ -251,13 +255,12 @@ export const ColorWorkspace: React.FC<ColorWorkspaceProps> = ({
             </div>
           ))}
 
-          {/* 3-Way Wheels (Lift / Gamma / Gain) */}
           <div
-            className="p-2 rounded-[3px] border flex flex-col gap-1"
+            className="p-1.5 rounded-[2px] border flex flex-col gap-0.5"
             style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
           >
-            <div className="flex items-center justify-between text-[11px]">
-              <span>Shadows Lift</span>
+            <div className="flex items-center justify-between text-[10px]">
+              <span>Lift</span>
               <span className="font-mono tabular-nums" style={{ color: 'var(--ms-accent)' }}>
                 {grade.lift[0].toFixed(2)}
               </span>
@@ -278,11 +281,11 @@ export const ColorWorkspace: React.FC<ColorWorkspaceProps> = ({
           </div>
 
           <div
-            className="p-2 rounded-[3px] border flex flex-col gap-1"
+            className="p-1.5 rounded-[2px] border flex flex-col gap-0.5"
             style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
           >
-            <div className="flex items-center justify-between text-[11px]">
-              <span>Master Gain</span>
+            <div className="flex items-center justify-between text-[10px]">
+              <span>Gain</span>
               <span className="font-mono tabular-nums" style={{ color: 'var(--ms-accent)' }}>
                 {grade.gain[0].toFixed(2)}
               </span>
