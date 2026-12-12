@@ -20,3 +20,12 @@ test('computePeaks mixes multiple channels and handles empty input', () => {
   assert.deepEqual(computePeaks([], 4), []);
   assert.deepEqual(computePeaks([left], 0), []);
 });
+
+test('computePeaks safely handles invalid and excessive bin counts', () => {
+  const samples = new Float32Array([0.25, 0.5, -0.75]);
+  assert.deepEqual(computePeaks([samples], Number.NaN), []);
+  assert.deepEqual(computePeaks([samples], Number.POSITIVE_INFINITY), []);
+  assert.deepEqual(computePeaks([samples], 0), []);
+  assert.equal(computePeaks([samples], 1.9).length, 1);
+  assert.equal(computePeaks([samples], 9000).length, 8192);
+});
