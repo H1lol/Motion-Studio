@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Brand mark for the launch window. A vector, because a <bitmap> element
+     cannot inflate an adaptive icon (the only @mipmap/ic_launcher on API 26+),
+     and that failure killed the activity before its first frame. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="112dp"
+    android:height="112dp"
+    android:viewportWidth="112"
+    android:viewportHeight="112">
+
+    <path
+        android:fillColor="#1B1533"
+        android:pathData="M28,0 L84,0 A28,28 0 0,1 112,28 L112,84 A28,28 0 0,1 84,112 L28,112 A28,28 0 0,1 0,84 L0,28 A28,28 0 0,1 28,0 Z" />
+    <path
+        android:fillColor="#8B7CF6"
+        android:pathData="M44,34 L82,56 L44,78 Z" />
+</vector>
