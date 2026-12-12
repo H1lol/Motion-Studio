@@ -1263,7 +1263,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
       {/* Canvas Viewport Stage */}
       <div className="relative flex-1 min-h-0 flex items-center justify-center p-4 overflow-auto">
         <div
-          className={`relative rounded-[2px] border shadow-xl overflow-hidden flex items-center justify-center ${
+          className={`ms-composition-frame relative rounded-[2px] border shadow-xl overflow-hidden flex items-center justify-center ${
             checkerVisible ? 'ms-checkerboard' : ''
           }`}
           style={{
