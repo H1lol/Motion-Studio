@@ -7,6 +7,7 @@
 #include <cstring>
 #include <sstream>
 #include <algorithm>
+#include <limits>
 #include <filesystem>
 #include <sys/wait.h>
 
@@ -249,6 +250,8 @@ Error TimelineAudioPlayback::prepare() {
   if (!session_) return Error::make(ErrorCode::NotInitialized, "no session");
   fps_ = session_->meta().fps > 1 ? session_->meta().fps : 24.f;
   decoders_.clear();
+  decoder_last_use_.clear();
+  decoder_use_clock_ = 0;
   // The mix runs at a fixed 48 kHz here; tell the meter so its K-weighting is
   // computed for the rate the samples actually arrive at.
   meter_.set_sample_rate(48000);
@@ -280,6 +283,52 @@ Error TimelineAudioPlayback::seek(TimeSec t) {
 
 void TimelineAudioPlayback::advance(double dt) {
   if (playing_) time_ += dt;
+}
+
+void TimelineAudioPlayback::touch_decoder(const std::string& path) {
+  if (decoder_use_clock_ == std::numeric_limits<uint64_t>::max()) {
+    // Avoid a wrap that would make new entries look older than every prior one.
+    uint64_t oldest = 0;
+    for (auto& entry : decoder_last_use_) entry.second = ++oldest;
+    decoder_use_clock_ = oldest;
+  }
+  decoder_last_use_[path] = ++decoder_use_clock_;
+}
+
+void TimelineAudioPlayback::trim_decoder_cache() {
+  size_t total_bytes = 0;
+  for (const auto& entry : decoders_) {
+    if (!entry.second) continue;
+    const size_t sample_count = entry.second->buffer().samples.size();
+    const size_t bytes = sample_count > std::numeric_limits<size_t>::max() / sizeof(float)
+        ? std::numeric_limits<size_t>::max()
+        : sample_count * sizeof(float);
+    total_bytes = bytes > std::numeric_limits<size_t>::max() - total_bytes
+        ? std::numeric_limits<size_t>::max()
+        : total_bytes + bytes;
+  }
+
+  while (total_bytes > kMaxCachedAudioBytes || decoders_.size() > kMaxCachedAudioDecoders) {
+    auto oldest = decoders_.end();
+    uint64_t oldest_use = std::numeric_limits<uint64_t>::max();
+    for (auto it = decoders_.begin(); it != decoders_.end(); ++it) {
+      const auto use = decoder_last_use_.find(it->first);
+      const uint64_t stamp = use == decoder_last_use_.end() ? 0 : use->second;
+      if (stamp < oldest_use) {
+        oldest_use = stamp;
+        oldest = it;
+      }
+    }
+    if (oldest == decoders_.end()) break;
+
+    if (oldest->second) {
+      const size_t sample_count = oldest->second->buffer().samples.size();
+      const size_t bytes = sample_count * sizeof(float);
+      total_bytes = bytes > total_bytes ? 0 : total_bytes - bytes;
+    }
+    decoder_last_use_.erase(oldest->first);
+    decoders_.erase(oldest);
+  }
 }
 
 void TimelineAudioPlayback::sync_track_chains() {
@@ -358,10 +407,11 @@ Error TimelineAudioPlayback::read_pcm(float* interleaved, int frames, int channe
       if (it == decoders_.end()) {
         auto dec = std::make_unique<AudioDecoderFFmpeg>(paths_);
         if (!dec->open(mi->path).ok()) continue;
-        // decode full short media for simplicity
+        // Decode a bounded playback window; older entries are evicted after this block.
         if (!dec->decode_all(120.0).ok()) continue;
         it = decoders_.emplace(mi->path, std::move(dec)).first;
       }
+      touch_decoder(mi->path);
       const AudioBuffer& pcm = it->second->buffer();
       int src_ch = pcm.channels > 0 ? pcm.channels : 2;
       int src_rate = pcm.sample_rate > 0 ? pcm.sample_rate : 48000;
@@ -422,6 +472,7 @@ Error TimelineAudioPlayback::read_pcm(float* interleaved, int frames, int channe
   Error mixed = effects_.process(interleaved, static_cast<std::size_t>(frames), rate, ch);
   // Meter what the listener actually hears: post-fader, post-insert.
   if (mixed.ok()) meter_.process(interleaved, static_cast<std::size_t>(frames), ch);
+  trim_decoder_cache();
   return mixed;
 }
 
@@ -443,6 +494,7 @@ Error TimelineAudioPlayback::clip_peaks(const ClipInfo& clip, int bins, std::vec
     if (!e.ok()) return e;
     it = decoders_.emplace(mi->path, std::move(dec)).first;
   }
+  touch_decoder(mi->path);
 
   const AudioBuffer& pcm = it->second->buffer();
   const int src_ch = pcm.channels > 0 ? pcm.channels : 2;
@@ -470,6 +522,7 @@ Error TimelineAudioPlayback::clip_peaks(const ClipInfo& clip, int bins, std::vec
     }
     out[static_cast<size_t>(b)] = std::clamp(peak, 0.f, 1.f);
   }
+  trim_decoder_cache();
   return Error::success();
 }
 
