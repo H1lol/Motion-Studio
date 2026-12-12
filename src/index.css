@@ -22,6 +22,8 @@
     --ms-viewer-bg: #08080a;
     --ms-checker-a: #131317;
     --ms-checker-b: #1a1a20;
+    --ms-playhead: #f0a020;
+    --ms-port: #5a8cff;
     /* Density scale: compact controls, tight radii. */
     --ms-ctl-h: 22px;
     --ms-row-h: 24px;
@@ -47,6 +49,8 @@
     --ms-viewer-bg: #08080a;
     --ms-checker-a: #141418;
     --ms-checker-b: #1c1c22;
+    --ms-playhead: #f0a020;
+    --ms-port: #5a8cff;
   }
 
   [data-theme="light"] {
@@ -67,6 +71,8 @@
     --ms-viewer-bg: #dfe2e8;
     --ms-checker-a: #d8dae1;
     --ms-checker-b: #e7e9ee;
+    --ms-playhead: #c87800;
+    --ms-port: #2563eb;
     --ms-shadow-elevated: 0 12px 28px rgba(20, 24, 40, 0.12);
   }
 
@@ -88,6 +94,8 @@
     --ms-viewer-bg: #000000;
     --ms-checker-a: #101014;
     --ms-checker-b: #1e1e25;
+    --ms-playhead: #ffb020;
+    --ms-port: #7aa2ff;
   }
 
   html,
@@ -148,6 +156,17 @@
     letter-spacing: 0.08em;
     text-transform: uppercase;
     color: var(--ms-text-dim);
+  }
+
+  .ms-panel-header {
+    display: flex;
+    align-items: center;
+    height: 28px;
+    padding: 0 8px;
+    border-bottom: 1px solid var(--ms-border);
+    background: var(--ms-panel-alt);
+    gap: 6px;
+    flex-shrink: 0;
   }
 
   .ms-btn {
@@ -228,6 +247,30 @@
 
   .ms-scrim {
     background-color: var(--ms-scrim);
+  }
+
+  /* Node graph ports */
+  .ms-port {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--ms-port);
+    border: 1px solid color-mix(in srgb, var(--ms-port) 40%, #000);
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+  }
+
+  /* Timeline playhead */
+  .ms-playhead {
+    width: 1px;
+    background: var(--ms-playhead);
+    box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.4);
+  }
+  .ms-playhead-head {
+    width: 9px;
+    height: 9px;
+    margin-left: -4px;
+    background: var(--ms-playhead);
+    clip-path: polygon(50% 100%, 0 0, 100% 0);
   }
 
   /* Flat range inputs */
@@ -312,6 +355,11 @@
     height: 34px;
     padding: 0 10px;
     font-size: 12px;
+  }
+
+  .ms-panel-header {
+    height: 36px;
+    padding: 0 10px;
   }
 
   input[type="range"] {
