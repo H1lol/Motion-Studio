@@ -1,6 +1,8 @@
 #include "../include/ms_image.hpp"
 #include <algorithm>
 #include <cmath>
+#include <new>
+#include <stdexcept>
 
 namespace ms {
 
@@ -10,12 +12,39 @@ ImageBuffer::ImageBuffer(int w, int h, PixelFormat fmt, ColorSpace cs) {
 
 bool ImageBuffer::allocate(int w, int h, PixelFormat fmt, ColorSpace cs) {
     if (w <= 0 || h <= 0) return false;
+    if (static_cast<uint8_t>(fmt) > static_cast<uint8_t>(PixelFormat::YUV420)) return false;
+    if (static_cast<uint8_t>(cs) > static_cast<uint8_t>(ColorSpace::Rec2020)) return false;
+
+    const size_t bpp = static_cast<size_t>(bytes_per_pixel(fmt));
+    const size_t width = static_cast<size_t>(w);
+    const size_t height = static_cast<size_t>(h);
+    constexpr size_t kMaxImageBytes = size_t{512} * 1024 * 1024;
+
+    // Check each multiplication before performing it. A corrupt project or
+    // cache header must never wrap the size and trigger an undersized buffer.
+    const size_t maxSize = data_.max_size();
+    if (width > maxSize / bpp) return false;
+    const size_t nextStride = width * bpp;
+    if (height > maxSize / nextStride) return false;
+    const size_t nextBytes = nextStride * height;
+    if (nextBytes == 0 || nextBytes > kMaxImageBytes) return false;
+
+    // Allocate separately so a failed request leaves the current frame intact.
+    std::vector<uint8_t> nextData;
+    try {
+        nextData.assign(nextBytes, 0);
+    } catch (const std::bad_alloc&) {
+        return false;
+    } catch (const std::length_error&) {
+        return false;
+    }
+
+    data_.swap(nextData);
     width_ = w;
     height_ = h;
     format_ = fmt;
     color_space_ = cs;
-    stride_ = static_cast<size_t>(w) * bytes_per_pixel(fmt);
-    data_.assign(stride_ * static_cast<size_t>(h), 0);
+    stride_ = nextStride;
     return true;
 }
 
