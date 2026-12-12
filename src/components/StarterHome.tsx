@@ -76,14 +76,20 @@ export const StarterHome: React.FC<StarterHomeProps> = ({
   return (
     <div
       className="min-h-screen flex flex-col"
-      style={{ backgroundColor: 'var(--ms-bg)', color: 'var(--ms-text)' }}
+      style={{
+        backgroundColor: 'var(--ms-bg)',
+        color: 'var(--ms-text)',
+        minHeight: '100dvh',
+        paddingBottom: 'env(safe-area-inset-bottom)',
+      }}
     >
       {/* Top Bar Contract: Brand wordmark — clean spacing — Settings action */}
       <header
-        className="flex items-center justify-between gap-8 px-4 h-11 border-b shrink-0"
+        className="flex items-center justify-between gap-8 px-4 min-h-11 border-b shrink-0"
         style={{
           backgroundColor: 'var(--ms-panel)',
           borderColor: 'var(--ms-border)',
+          paddingTop: 'env(safe-area-inset-top)',
         }}
       >
         <div className="flex items-center gap-3 shrink-0">

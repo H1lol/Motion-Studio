@@ -4,6 +4,7 @@ import {
   Box,
   Camera,
   ChevronDown,
+  ChevronUp,
   ChevronRight,
   Copy,
   Crosshair,
@@ -276,6 +277,9 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
 }) => {
   const [zoom, setZoom] = useState(1);
   const [addMenuOpen, setAddMenuOpen] = useState(false);
+  // Phones: fold the timeline down to its action bar so the viewer gets the
+  // whole screen while scrubbing or watching playback.
+  const [timelineCollapsed, setTimelineCollapsed] = useState(false);
   const [graphProp, setGraphProp] = useState<KeyframeProperty>('y');
   const [selectedKfId, setSelectedKfId] = useState<string | null>(null);
   const [captionsTabOpen, setCaptionsTabOpen] = useState(false);
@@ -786,7 +790,9 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
   return (
     <section
       aria-label="Timeline"
-      className="flex flex-col border-t h-[236px] md:h-[300px] shrink-0"
+      className={`flex flex-col border-t shrink-0 ${
+        timelineCollapsed ? 'h-8 ms-timeline-collapsed' : 'h-[236px] md:h-[300px]'
+      }`}
       style={{
         backgroundColor: 'var(--ms-panel)',
         borderColor: 'var(--ms-border)',
@@ -1053,6 +1059,21 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
             />
             <span className="font-mono text-[10px] tabular-nums w-8">{zoom.toFixed(2)}x</span>
           </div>
+
+          <button
+            type="button"
+            onClick={() => setTimelineCollapsed((v) => !v)}
+            aria-label={timelineCollapsed ? 'Expand timeline' : 'Collapse timeline'}
+            aria-pressed={timelineCollapsed}
+            className="sm:hidden inline-flex items-center justify-center w-8 h-6 rounded-[2px] border cursor-pointer shrink-0"
+            style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel)' }}
+          >
+            {timelineCollapsed ? (
+              <ChevronUp className="w-4 h-4" />
+            ) : (
+              <ChevronDown className="w-4 h-4" />
+            )}
+          </button>
         </div>
       </div>
 

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { MediaAsset, MotionProject, StudioSettings } from './engine/types';
 import {
   createEmptyProject,
@@ -8,6 +8,7 @@ import {
 } from './engine/projectStore';
 import { StarterHome } from './components/StarterHome';
 import { createTemplateProject } from './engine/projectTemplates';
+import { createStarterProjects } from './engine/projectFixtures';
 import { probeMediaDuration } from './engine/mediaProbe';
 import { NewProjectModal } from './components/NewProjectModal';
 import { SettingsModal } from './components/SettingsModal';
@@ -16,10 +17,22 @@ import { EditorShell } from './components/EditorShell';
 const PROJECTS_KEY = 'motionstudio_projects_v1';
 const SETTINGS_KEY = 'motionstudio_settings_v1';
 const LAST_PROJECT_KEY = 'motionstudio_last_project_v1';
+// Bumped when the shipped sample projects change, so each install gets them
+// once. After that, a deleted sample stays deleted.
+const SAMPLES_KEY = 'motionstudio_samples_v2';
 
-// Sample projects that older builds shipped on first run. Drop them on load so
-// they do not come back for people who already have them in storage.
-const LEGACY_SAMPLE_IDS = new Set(['proj_kinetic_reel', 'proj_vertical_social']);
+/** Adds the two sample compositions the first time this build opens. */
+function withSampleProjects(list: MotionProject[]): MotionProject[] {
+  try {
+    if (localStorage.getItem(SAMPLES_KEY) === '1') return list;
+    localStorage.setItem(SAMPLES_KEY, '1');
+  } catch {
+    return list;
+  }
+  const have = new Set(list.map((p) => p.id));
+  const samples = createStarterProjects().filter((p) => !have.has(p.id));
+  return [...samples, ...list];
+}
 
 function loadStoredProjects(): MotionProject[] {
   try {
@@ -27,23 +40,23 @@ function loadStoredProjects(): MotionProject[] {
     if (raw) {
       const parsed = JSON.parse(raw) as MotionProject[];
       if (Array.isArray(parsed)) {
-        return parsed
+        const stored = parsed
           .filter(
             (p): p is MotionProject =>
               !!p &&
               typeof p === 'object' &&
               typeof (p as MotionProject).id === 'string' &&
               typeof (p as MotionProject).name === 'string' &&
-              Array.isArray((p as MotionProject).layers) &&
-              !LEGACY_SAMPLE_IDS.has((p as MotionProject).id),
+              Array.isArray((p as MotionProject).layers),
           )
           .map(repairProjectMediaLinks);
+        return withSampleProjects(stored);
       }
     }
   } catch {
-    // Ignore unreadable storage and start empty
+    // Ignore unreadable storage and start with the samples
   }
-  return [];
+  return withSampleProjects([]);
 }
 
 function loadStoredSettings(): StudioSettings {
@@ -121,15 +134,25 @@ export function App() {
     }
   }, [activeProjectId]);
 
-  // Persist projects when autosave enabled
+  // Persist projects when autosave enabled. The write is debounced: projects
+  // carry base64 media, so stringifying on every keystroke froze the phone UI.
+  const firstSaveRef = useRef(true);
   useEffect(() => {
     if (!settings.autosaveEnabled) return;
-    try {
-      localStorage.setItem(PROJECTS_KEY, JSON.stringify(projects));
-      setSaveStatus('Saved');
-    } catch {
-      // Ignore quota errors
+    if (firstSaveRef.current) {
+      firstSaveRef.current = false;
+      return;
     }
+    setSaveStatus('Unsaved');
+    const timer = window.setTimeout(() => {
+      try {
+        localStorage.setItem(PROJECTS_KEY, JSON.stringify(projects));
+        setSaveStatus('Saved');
+      } catch {
+        // Ignore quota errors
+      }
+    }, 700);
+    return () => window.clearTimeout(timer);
   }, [projects, settings.autosaveEnabled]);
 
   const activeProject = projects.find((p) => p.id === activeProjectId) ?? null;

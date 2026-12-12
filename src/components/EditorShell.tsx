@@ -1297,12 +1297,23 @@ export const EditorShell: React.FC<EditorShellProps> = ({
   return (
     <div
       className="h-screen flex flex-col overflow-hidden"
-      style={{ backgroundColor: 'var(--ms-bg)', color: 'var(--ms-text)' }}
+      style={{
+        backgroundColor: 'var(--ms-bg)',
+        color: 'var(--ms-text)',
+        // Fills a 19.5:9 phone screen without the URL-bar jump and keeps the
+        // editor clear of the notch and the gesture bar.
+        height: '100dvh',
+        paddingBottom: 'env(safe-area-inset-bottom)',
+      }}
     >
       {/* Top Toolbar */}
       <header
-        className="h-9 px-2 border-b flex items-center justify-between gap-1.5 shrink-0"
-        style={{ backgroundColor: 'var(--ms-panel)', borderColor: 'var(--ms-border)' }}
+        className="min-h-9 px-2 border-b flex items-center justify-between gap-1.5 shrink-0"
+        style={{
+          backgroundColor: 'var(--ms-panel)',
+          borderColor: 'var(--ms-border)',
+          paddingTop: 'env(safe-area-inset-top)',
+        }}
       >
         <div className="flex items-center gap-2 min-w-0">
           <button
@@ -1367,7 +1378,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
             type="button"
             onClick={() => setSnapshotsOpen(true)}
             aria-label="Version Snapshots"
-            className="p-1.5 rounded-[2px] border cursor-pointer"
+            className="hidden sm:inline-flex p-1.5 rounded-[2px] border cursor-pointer"
             style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
           >
             <History className="w-4 h-4" />
@@ -1407,7 +1418,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
             onClick={() => setCompositionSettingsOpen(true)}
             aria-label="Composition settings"
             title="Composition settings"
-            className="p-1.5 rounded-[2px] border cursor-pointer"
+            className="hidden sm:inline-flex p-1.5 rounded-[2px] border cursor-pointer"
             style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
           >
             <Settings2 className="w-4 h-4" />
@@ -1426,7 +1437,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
             type="button"
             onClick={onOpenSettings}
             aria-label="Open Settings"
-            className="p-1.5 rounded-[2px] border cursor-pointer"
+            className="hidden sm:inline-flex p-1.5 rounded-[2px] border cursor-pointer"
             style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
           >
             <Settings className="w-4 h-4" />

@@ -92,6 +92,7 @@
   body,
   #root {
     height: 100%;
+    height: 100dvh;
     margin: 0;
     background-color: var(--ms-bg);
     color: var(--ms-text);
@@ -100,6 +101,14 @@
     line-height: 1.35;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
+    /* Phone first: no rubber-band page, no double-tap zoom, no grey flashes. */
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    touch-action: manipulation;
   }
 
   h1,
@@ -271,6 +280,62 @@
     linear-gradient(-45deg, transparent 75%, var(--ms-checker-b) 75%);
   background-size: 20px 20px;
   background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+}
+
+/* -------------------------------------------------------------------------
+ * Phone layout (19.5:9 and similar tall screens, 360-430 CSS px wide).
+ * Bigger tap targets, safe-area insets and no desktop-only hover effects.
+ * ---------------------------------------------------------------------- */
+@media (max-width: 640px) {
+  :root {
+    --ms-ctl-h: 32px;
+    --ms-row-h: 34px;
+    --ms-radius: 6px;
+  }
+
+  html,
+  body,
+  #root {
+    font-size: 13px;
+  }
+
+  .ms-btn {
+    height: 32px;
+    padding: 0 10px;
+    font-size: 12px;
+  }
+
+  .ms-tab {
+    height: 34px;
+    padding: 0 10px;
+    font-size: 12px;
+  }
+
+  input[type="range"] {
+    height: 26px;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    width: 16px;
+    height: 16px;
+    margin-top: -7px;
+  }
+  input[type="range"]::-moz-range-thumb {
+    width: 16px;
+    height: 16px;
+  }
+
+  * {
+    scrollbar-width: none;
+  }
+  *::-webkit-scrollbar {
+    width: 0;
+    height: 0;
+  }
+}
+
+/* Folded phone timeline: keep the action bar, hide the tracks and the ruler. */
+.ms-timeline-collapsed > *:not(:first-child) {
+  display: none;
 }
 
 * {
