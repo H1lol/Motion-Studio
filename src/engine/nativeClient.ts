@@ -81,6 +81,13 @@ function androidBridge(): MotionStudioNativeBridge | null {
   return window.MotionStudioNative ?? null;
 }
 
+// Keep the native document loaded while only the playhead changes. Re-parsing
+// the complete project JSON on every preview tick was expensive; failed loads
+// were also retried on every tick even though the canvas renderer can continue.
+let cachedAndroidBridge: MotionStudioNativeBridge | null = null;
+let loadedAndroidProject: MotionProject | null = null;
+let failedAndroidProject: MotionProject | null = null;
+
 function parseJson<T>(raw: string, fallback: T): T {
   try {
     return JSON.parse(raw) as T;
@@ -108,20 +115,48 @@ export async function renderFrameViaNativeEngine(
 ): Promise<NativeRenderResponse> {
   const bridge = androidBridge();
   if (bridge) {
-    const loaded = parseJson<{ ok?: boolean; error?: string }>(
-      bridge.loadProject(JSON.stringify(project)),
-      { ok: false, error: 'load failed' },
-    );
-    if (!loaded.ok) {
-      bridge.init(width, height);
-      bridge.newProject(project.name || 'Untitled', width, height, project.fps || 30);
-      const again = parseJson<{ ok?: boolean; error?: string }>(
-        bridge.loadProject(JSON.stringify(project)),
+    if (bridge !== cachedAndroidBridge) {
+      cachedAndroidBridge = bridge;
+      loadedAndroidProject = null;
+      failedAndroidProject = null;
+    }
+    if (loadedAndroidProject !== project) {
+      if (failedAndroidProject === project) {
+        return { ok: false, error: 'Native project load failed; using the canvas renderer.' };
+      }
+      const projectJson = JSON.stringify(project);
+      const loaded = parseJson<{ ok?: boolean; error?: string }>(
+        bridge.loadProject(projectJson),
         { ok: false, error: 'load failed' },
       );
-      if (!again.ok) {
-        return { ok: false, error: again.error || loaded.error || 'native load failed' };
+      if (!loaded.ok) {
+        const initialized = parseJson<{ ok?: boolean; error?: string }>(
+          bridge.init(width, height),
+          { ok: false, error: 'native init failed' },
+        );
+        if (!initialized.ok) {
+          failedAndroidProject = project;
+          return { ok: false, error: initialized.error || loaded.error || 'native init failed' };
+        }
+        const created = parseJson<{ ok?: boolean; error?: string }>(
+          bridge.newProject(project.name || 'Untitled', width, height, project.fps || 30),
+          { ok: false, error: 'native project creation failed' },
+        );
+        if (!created.ok) {
+          failedAndroidProject = project;
+          return { ok: false, error: created.error || 'native project creation failed' };
+        }
+        const again = parseJson<{ ok?: boolean; error?: string }>(
+          bridge.loadProject(projectJson),
+          { ok: false, error: 'load failed' },
+        );
+        if (!again.ok) {
+          failedAndroidProject = project;
+          return { ok: false, error: again.error || loaded.error || 'native load failed' };
+        }
       }
+      loadedAndroidProject = project;
+      failedAndroidProject = null;
     }
     bridge.seek(time);
 
