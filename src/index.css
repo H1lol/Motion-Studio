@@ -5,21 +5,21 @@
   :root,
   [data-theme="motion-dark"] {
     /* Neutral graphite chrome — reads like an NLE, not a web dashboard. */
-    --ms-bg: #0e0e10;
-    --ms-panel: #151519;
-    --ms-panel-alt: #1a1a1f;
-    --ms-surface: #24242a;
-    --ms-border: #2a2a32;
-    --ms-border-strong: #3c3c46;
-    --ms-text: #e8e8ec;
-    --ms-text-muted: #9a9aa5;
-    --ms-text-dim: #6a6a76;
-    --ms-accent: #8b7cf6;
-    --ms-accent-strong: #6d5ce7;
-    --ms-accent-fg: #0b0914;
+    --ms-bg: #0a0e15;
+    --ms-panel: #111722;
+    --ms-panel-alt: #171f2c;
+    --ms-surface: #202b3b;
+    --ms-border: #293649;
+    --ms-border-strong: #40516b;
+    --ms-text: #edf2fb;
+    --ms-text-muted: #aab6c9;
+    --ms-text-dim: #718097;
+    --ms-accent: #a895ff;
+    --ms-accent-strong: #8f7af0;
+    --ms-accent-fg: #100e1b;
     --ms-scrim: rgba(0, 0, 0, 0.64);
-    --ms-selection: #4d7cff;
-    --ms-viewer-bg: #08080a;
+    --ms-selection: #a895ff;
+    --ms-viewer-bg: #070b12;
     --ms-checker-a: #131317;
     --ms-checker-b: #1a1a20;
     --ms-playhead: #f0a020;
@@ -27,8 +27,8 @@
     /* Density scale: compact controls, tight radii. */
     --ms-ctl-h: 22px;
     --ms-row-h: 24px;
-    --ms-radius: 2px;
-    --ms-shadow-elevated: 0 12px 32px rgba(0, 0, 0, 0.45);
+    --ms-radius: 9px;
+    --ms-shadow-elevated: 0 18px 48px rgba(0,0,0,.46);
   }
 
   [data-theme="dark"] {
@@ -41,12 +41,12 @@
     --ms-text: #e9e9ed;
     --ms-text-muted: #9e9ea8;
     --ms-text-dim: #6e6e7a;
-    --ms-accent: #8b7cf6;
-    --ms-accent-strong: #6d5ce7;
-    --ms-accent-fg: #0b0914;
+    --ms-accent: #a895ff;
+    --ms-accent-strong: #8f7af0;
+    --ms-accent-fg: #100e1b;
     --ms-scrim: rgba(0, 0, 0, 0.64);
-    --ms-selection: #4d7cff;
-    --ms-viewer-bg: #08080a;
+    --ms-selection: #a895ff;
+    --ms-viewer-bg: #070b12;
     --ms-checker-a: #141418;
     --ms-checker-b: #1c1c22;
     --ms-playhead: #f0a020;
@@ -412,91 +412,10 @@
 }
 
 
-/* Motion Studio workstation visual system */
-:root,[data-theme="motion-dark"]{--ms-bg:#0b0d12;--ms-panel:#11151d;--ms-panel-alt:#171c26;--ms-surface:#202838;--ms-border:#252e3c;--ms-border-strong:#3a465a;--ms-text:#edf1fa;--ms-text-muted:#a3aec1;--ms-text-dim:#6d7a90;--ms-accent:#a99aff;--ms-accent-strong:#8e7cf2;--ms-accent-fg:#11101b;--ms-selection:#9c8bff;--ms-viewer-bg:#07090e;--ms-radius:8px;--ms-shadow-elevated:0 18px 48px rgba(0,0,0,.42)}
-[data-theme="dark"]{--ms-bg:#0b0d12;--ms-panel:#11151d;--ms-panel-alt:#171c26;--ms-surface:#202838;--ms-border:#252e3c;--ms-border-strong:#3a465a;--ms-text:#edf1fa;--ms-text-muted:#a3aec1;--ms-text-dim:#6d7a90;--ms-accent:#a99aff;--ms-accent-strong:#8e7cf2;--ms-accent-fg:#11101b;--ms-selection:#9c8bff;--ms-viewer-bg:#07090e;--ms-radius:8px}
-.ms-editor-shell,.ms-home-shell{background:radial-gradient(ellipse at 50% -20%,rgba(139,119,255,.09),transparent 48%),var(--ms-bg)!important}
-.ms-editor-shell header{min-height:52px}
-.ms-editor-shell button,.ms-home-shell button{transition:background-color .14s ease,border-color .14s ease,color .14s ease,transform .14s ease,box-shadow .14s ease}
-.ms-editor-shell button:active,.ms-home-shell button:active{transform:scale(.975)}
-.ms-editor-shell .ms-btn{border-radius:9px;min-height:36px;padding-inline:12px}
-.ms-editor-shell .ms-tab{height:40px;padding-inline:14px;font-size:12px;letter-spacing:.01em}
-.ms-editor-shell .ms-tab.is-active{color:var(--ms-accent);border-bottom:2px solid var(--ms-accent)}
-.ms-workspace-bar{min-height:46px;padding:4px 10px!important;background:rgba(17,21,29,.96)!important;backdrop-filter:blur(18px)}
-.ms-workspace-bar>div:first-child{gap:4px}
-.ms-workspace-bar>div:first-child button{min-height:34px;border-radius:8px;padding-inline:13px!important;font-size:12px!important}
-.ms-editor-main,.ms-editor-stage{min-height:0}
-.ms-editor-viewport{background:#080a10;min-width:0}
-.ms-inspector-dock{background:linear-gradient(180deg,#151b26,#10151e)!important;border-color:var(--ms-border)!important}
-.ms-inspector-dock input,.ms-inspector-dock select,.ms-inspector-dock textarea{border-radius:8px!important;min-height:38px}
-.ms-editor-main>:last-child{min-height:0;background:#0f141d;border-top:1px solid #303a4b}
-.ms-editor-shell .ms-btn:not(.ms-btn--accent){background:#171e2a;border-color:#303b4e;color:#c2ccdc}
-.ms-editor-shell .ms-btn--accent{background:linear-gradient(135deg,#b3a4ff,#8f7cf1);border-color:transparent;box-shadow:0 5px 18px rgba(139,119,255,.2)}
-.ms-home-shell header{min-height:58px!important;padding-inline:18px!important;background:rgba(17,21,29,.94)!important;backdrop-filter:blur(18px)}
-.ms-home-shell header img{width:30px!important;height:30px!important;border-radius:8px!important}
-.ms-home-shell h1{letter-spacing:-.04em;line-height:1.08}
-.ms-home-shell input{min-height:44px;border-radius:10px!important;padding-inline:14px!important}
-.ms-home-shell [class*="rounded-[4px]"]{border-radius:14px!important}
-@media(max-width:640px){
- html,body,#root{font-size:14px}
- .ms-editor-shell{height:100dvh!important}
- .ms-editor-shell>header{min-height:54px!important;padding-inline:10px!important;gap:8px;background:rgba(15,19,27,.98)!important}
- .ms-editor-shell>header button{min-width:38px;min-height:38px;border-radius:10px!important}
- .ms-editor-shell>header .ms-btn--accent{min-width:44px}
- .ms-workspace-bar{min-height:46px;overflow:hidden;gap:6px}
- .ms-workspace-bar>div:first-child{flex:1;min-width:0;overflow-x:auto;scrollbar-width:none}
- .ms-workspace-bar>div:first-child button{flex:0 0 auto;min-height:36px;padding-inline:12px!important}
- .ms-workspace-bar>div:last-child{display:none!important}
- .ms-editor-main{display:flex;flex:1 1 auto;min-height:0}
- .ms-editor-stage{display:flex;flex:1 1 auto;min-height:0;overflow:hidden}
- .ms-editor-viewport{flex:1 1 auto;min-height:180px;overflow:hidden;background:radial-gradient(ellipse at center,#111827 0%,#080a10 72%)}
- .ms-inspector-dock{flex:1 1 auto!important;min-height:0;overflow:hidden;border-top:1px solid #303a4b!important}
- .ms-inspector-dock>div:first-child{min-height:46px;padding-inline:8px}
- .ms-inspector-dock .ms-tab{min-height:42px}
- .ms-editor-main>:last-child{flex:0 0 clamp(218px,34dvh,330px);max-height:40dvh;min-height:218px;overflow:hidden;display:flex;flex-direction:column}
- .ms-editor-main>:last-child>*{flex:1 1 auto;min-height:0}
- .ms-editor-shell .ms-btn{min-height:38px;border-radius:10px}
- .ms-editor-shell input,.ms-editor-shell select{min-height:38px}
- .ms-home-shell header{min-height:58px!important}
- .ms-home-shell h1{font-size:clamp(28px,7vw,38px)!important}
- .ms-home-shell button{min-height:42px}
- .ms-home-shell input{min-height:46px}
-}
-@media(min-width:641px){.ms-editor-stage{background:#0b0f17}.ms-editor-viewport{border-right:1px solid var(--ms-border)}}
-
-@media(max-width:640px){
- .ms-workspace-bar>div:last-child{
-   display:flex!important; flex:0 0 auto; align-items:center;
-   padding:3px; border-radius:10px; gap:2px;
-   background:#0d121b!important; border:1px solid #293447!important;
- }
- .ms-workspace-bar>div:last-child button{
-   min-height:32px; padding:0 9px!important; border-radius:7px!important;
-   font-size:11px!important; white-space:nowrap;
- }
- .ms-workspace-bar>div:first-child{max-width:calc(100% - 112px)}
-}
-
-
 /* ──────────────────────────────────────────────────────────────────────
    Motion Studio workstation UI · responsive layout pass
    The editor is organized as a real work surface, not a compressed web page.
    ────────────────────────────────────────────────────────────────────── */
-:root,[data-theme="motion-dark"]{
-  --ms-bg:#0a0e15;--ms-panel:#111722;--ms-panel-alt:#171f2c;
-  --ms-surface:#202b3b;--ms-border:#293649;--ms-border-strong:#40516b;
-  --ms-text:#edf2fb;--ms-text-muted:#aab6c9;--ms-text-dim:#718097;
-  --ms-accent:#a895ff;--ms-accent-strong:#8f7af0;--ms-accent-fg:#100e1b;
-  --ms-selection:#a895ff;--ms-viewer-bg:#070b12;--ms-radius:9px;
-  --ms-shadow-elevated:0 18px 48px rgba(0,0,0,.46)
-}
-[data-theme="dark"]{
-  --ms-bg:#0a0e15;--ms-panel:#111722;--ms-panel-alt:#171f2c;
-  --ms-surface:#202b3b;--ms-border:#293649;--ms-border-strong:#40516b;
-  --ms-text:#edf2fb;--ms-text-muted:#aab6c9;--ms-text-dim:#718097;
-  --ms-accent:#a895ff;--ms-accent-strong:#8f7af0;--ms-accent-fg:#100e1b;
-  --ms-selection:#a895ff;--ms-viewer-bg:#070b12;--ms-radius:9px
-}
 .ms-editor-shell,.ms-home-shell{
   background:radial-gradient(ellipse 90% 32% at 50% -12%,rgba(134,112,255,.12),transparent 72%),var(--ms-bg)!important;
 }
@@ -545,6 +464,7 @@
 .ms-editor-main{min-height:0;display:flex;flex:1 1 auto}
 .ms-editor-stage{min-height:0;min-width:0;display:flex}
 .ms-editor-viewport{min-width:0;min-height:0;background:#080d15}
+@media(min-width:641px){.ms-editor-stage{background:#0b0f17}.ms-editor-viewport{border-right:1px solid var(--ms-border)}}
 .ms-composition-viewer{
   background:radial-gradient(ellipse at 50% 42%,#111a29 0%,#080d15 68%)!important;
 }
