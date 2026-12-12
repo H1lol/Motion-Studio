@@ -463,3 +463,16 @@
  .ms-home-shell input{min-height:46px}
 }
 @media(min-width:641px){.ms-editor-stage{background:#0b0f17}.ms-editor-viewport{border-right:1px solid var(--ms-border)}}
+
+@media(max-width:640px){
+ .ms-workspace-bar>div:last-child{
+   display:flex!important; flex:0 0 auto; align-items:center;
+   padding:3px; border-radius:10px; gap:2px;
+   background:#0d121b!important; border:1px solid #293447!important;
+ }
+ .ms-workspace-bar>div:last-child button{
+   min-height:32px; padding:0 9px!important; border-radius:7px!important;
+   font-size:11px!important; white-space:nowrap;
+ }
+ .ms-workspace-bar>div:first-child{max-width:calc(100% - 112px)}
+}
