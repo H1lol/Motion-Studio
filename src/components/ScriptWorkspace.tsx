@@ -139,7 +139,7 @@ export const ScriptWorkspace: React.FC<ScriptWorkspaceProps> = ({
           >
             {logs.map((line, i) => (
               <div key={i} className="break-words">
-                <span style={{ color: 'var(--ms-accent)' }}>></span> {line}
+                <span style={{ color: 'var(--ms-accent)' }}>{'>'}</span> {line}
               </div>
             ))}
           </div>
