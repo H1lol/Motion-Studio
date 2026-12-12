@@ -4,6 +4,7 @@
 #include "../include/ms_effect_presets.hpp"
 #include "../include/ms_performance.hpp"
 #include "../include/ms_audio.hpp"
+#include "../include/ms_gpu.hpp"
 #include <iostream>
 #include <filesystem>
 #include <fstream>
@@ -36,6 +37,21 @@ int main(){
   CHECK(guarded.data()[0] == 0 && guarded.data()[1] == 255 &&
         guarded.data()[2] == 0 && guarded.data()[3] == 0,
         "non-finite image clear values are sanitized");
+  FrameCache boundedFrames(8, 32);
+  ImageBuffer cacheFrame(2,2);
+  cacheFrame.clear(1,0,0,1);
+  boundedFrames.put({1,0}, cacheFrame);
+  boundedFrames.put({2,0}, cacheFrame);
+  CHECK(boundedFrames.size() == 2 && boundedFrames.bytes() == 32,
+        "frame cache accounts for pixel bytes");
+  boundedFrames.get({1,0}, out);
+  boundedFrames.put({3,0}, cacheFrame);
+  CHECK(boundedFrames.size() == 2 && boundedFrames.bytes() == 32,
+        "frame cache evicts least-recently-used frame at byte limit");
+  ImageBuffer overBudget(3,3);
+  boundedFrames.put({4,0}, overBudget);
+  CHECK(!boundedFrames.get({4,0}, out),
+        "frame cache skips a single frame larger than its byte budget");
   CHECK(!guarded.allocate(100000,100000,PixelFormat::RGBA8),"oversized image allocation rejected");
   CHECK(guarded.valid() && guarded.width()==2,"failed allocation preserves prior image");
   CHECK(!guarded.allocate(8,8,static_cast<PixelFormat>(255)),"invalid pixel format rejected");
