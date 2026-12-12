@@ -15,6 +15,7 @@
 - **Branch SHA at inventory:** `3d7608c7fccb39558f38d1fa6131978f177f9369`
 - **Latest branch SHA after P0-03:** `07d3467b82a4ab123fae1a2d82f2fc94c7480725`
 - **Latest branch SHA after P1-07:** `4d168abfd355eb9c9099e844715d493053cb4b1f`
+- **Latest branch SHA after P0-04:** `2c6bbb52f21261f4fa79cc1c8c22d8ec25d4e81c`
 - **Safety:** No force push, no deletion, no secrets or `.env` mutation. `main` has not been changed by this task.
 
 ## Repository inventory
@@ -58,6 +59,7 @@
 - **Commit:** `07d3467b82a4ab123fae1a2d82f2fc94c7480725`
 - **Conclusion:** success; both native and Android build jobs completed.
 - **Artifact:** debug APK artifact collected and uploaded.
+- **Earlier check for P1-07:** [run #49000414894](https://github.com/H1lol/Motion-Studio/actions/runs/49000414894) also passed all jobs.
 
 ## Progress log
 ### 2026-12-12
@@ -65,9 +67,10 @@
 - Completed P0-02: recorded the passing full CI baseline for the redesign branch.
 - Completed P0-03 in commit `07d3467b82a4ab123fae1a2d82f2fc94c7480725`: added compact (≤360), common (361–430), and large-phone (431–640) viewport contracts with per-class gutters, minimum touch target sizes, timeline sizing, and timeline label widths.
 - Full verification passed on [Actions run #48999748341](https://github.com/H1lol/Motion-Studio/actions/runs/48999748341): native CMake/CTest, TypeScript typecheck, web UI tests, Android Gradle unit tests, debug APK, release APK, and APK artifact upload.
-- Audit note: the stylesheet contains several overlapping mobile media-query blocks; consolidate only after documenting exact cascade behavior.
+- Audit note: the stylesheet contains several overlapping mobile media-query blocks; consolidate only after documenting exact cascade behavior. Also note that the current visual CSS still contains decorative gradients/backdrop blur that conflict with the canonical UI prompt; remove these in the upcoming visual cleanup.
 - Completed P1-07 in commit `4d168abfd355eb9c9099e844715d493053cb4b1f`: added a phone-only collapsed-timeline rule (42 dp) with explicit min/max height so the timeline's normal mobile height cannot override collapse.
-- Full verification passed on [Actions run #49000414894](https://github.com/H1lol/Motion-Studio/actions/runs/49000414894).
+- Completed P0-04 in commit `2c6bbb52f21261f4fa79cc1c8c22d8ec25d4e81c`: introduced shared spacing/type/radius/elevation/focus/interaction/status tokens and light/high-contrast overrides, plus reduced-motion handling.
+- Full verification passed on [Actions run #49001043765](https://github.com/H1lol/Motion-Studio/actions/runs/49001043765).
 - Local shell cloning is blocked because this environment cannot resolve github.com; source edits and CI verification are using the connected GitHub repository tools.
 
 ### 2026-12-12
