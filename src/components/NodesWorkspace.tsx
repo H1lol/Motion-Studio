@@ -8,6 +8,7 @@ import {
   Unlink,
 } from 'lucide-react';
 import type { GraphEdge, GraphNode, GraphNodeCategory, MotionProject } from '../engine/types';
+import { resolvePointerEndAction, type PointerEndEvent } from '../engine/pointerLifecycle';
 import {
   autoLayoutNodes,
   evaluateNodeGraphEffects,
@@ -113,11 +114,26 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
 
   const dragRef = useRef<{
     id: string;
+    pointerId: number;
     startX: number;
     startY: number;
     origX: number;
     origY: number;
   } | null>(null);
+
+  const finishNodeGesture = (pointerId: number, endEvent: PointerEndEvent) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== pointerId) return;
+    dragRef.current = null;
+    if (resolvePointerEndAction(endEvent) === 'rollback') {
+      onUpdateNodes(
+        project.nodes.map((node) =>
+          node.id === drag.id ? { ...node, x: drag.origX, y: drag.origY } : node,
+        ),
+        project.edges,
+      );
+    }
+  };
 
   const selectedNode = project.nodes.find((n) => n.id === selectedNodeId) ?? null;
   const graphSummary = evaluateNodeGraphEffects(project.nodes, project.edges);
@@ -273,7 +289,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
           data-testid="node-graph-canvas"
           onPointerMove={(e) => {
             const d = dragRef.current;
-            if (!d) return;
+            if (!d || d.pointerId !== e.pointerId) return;
             const dx = e.clientX - d.startX;
             const dy = e.clientY - d.startY;
             onUpdateNodes(
@@ -285,9 +301,8 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
               project.edges,
             );
           }}
-          onPointerUp={() => {
-            dragRef.current = null;
-          }}
+          onPointerUp={(e) => finishNodeGesture(e.pointerId, 'pointerup')}
+          onPointerCancel={(e) => finishNodeGesture(e.pointerId, 'pointercancel')}
           onClick={() => {
             if (addMenuOpen) setAddMenuOpen(false);
           }}
@@ -324,9 +339,11 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
                   key={node.id}
                   data-testid={`graph-node-${node.id}`}
                   onPointerDown={(e) => {
-                    if ((e.target as HTMLElement).closest('button')) return;
+                    if ((e.target as HTMLElement).closest('button') || dragRef.current) return;
+                    e.preventDefault();
                     dragRef.current = {
                       id: node.id,
+                      pointerId: e.pointerId,
                       startX: e.clientX,
                       startY: e.clientY,
                       origX: node.x,
@@ -335,6 +352,9 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
                     setSelectedNodeId(node.id);
                     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
                   }}
+                  onLostPointerCapture={(e) =>
+                    finishNodeGesture(e.pointerId, 'lostpointercapture')
+                  }
                   className="absolute w-[168px] rounded-[2px] border text-[11px] select-none"
                   style={{
                     left: node.x,

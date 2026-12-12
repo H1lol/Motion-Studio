@@ -818,3 +818,10 @@
     border-width: 1px;
   }
 }
+
+@media (max-width: 640px) {
+  .ms-node-workspace [data-testid^="graph-node-"],
+  .ms-viewer-canvas {
+    touch-action: none;
+  }
+}

@@ -89,6 +89,7 @@
 - Completed P0-11 in commit `589ce70443e403dbb35a5d40dd08b4bcc2fb3274`: restored thin scrollbars on phone-sized viewports, removing blanket hidden/zero-size scrollbar rules.
 - Full verification passed on [run #49003572336](https://github.com/H1lol/Motion-Studio/actions/runs/49003572336): native CTest, TypeScript, web tests, Android unit tests, debug/release APK, and artifact upload.
 - Phase 0 (baseline/design contracts/CSS cleanup) is complete.
+- Completed P2-07 in the current commit: viewer transforms/keyframes restore on pointercancel/lost capture; node drags are pointer-ID scoped and restore position on cancel; timeline interactions are pointer-ID scoped, discard queued movement on cancel, restore clips/gain/playhead/project duration atomically, and reorder only after normal pointerup. Direct-drag surfaces own touch input while blank graph/timeline remain scrollable. CI pending.
 - Completed P0-11 in the current commit: removed global `scrollbar-width:none` and zero-size WebKit scrollbar rules. Horizontal tool/workspace strips and vertical inspector/timeline scrollers retain thin scroll indicators on phones. CI pending.
 - Local shell cloning is blocked because this environment cannot resolve github.com; source edits and CI verification are using the connected GitHub repository tools.
 

@@ -48,6 +48,7 @@ import {
   type TransformHandleKind,
 } from '../engine/canvasInteraction';
 import { renderFrameViaNativeEngine, type NativeRenderResponse } from '../engine/nativeClient';
+import { resolvePointerEndAction, type PointerEndEvent } from '../engine/pointerLifecycle';
 import {
   applyEffectChain,
   getEffectPaddingPx,
@@ -66,7 +67,7 @@ interface CompositionViewerProps {
   onSelectLayer: (id: string | null) => void;
   onUpdateLayerPosition: (id: string, x: number, y: number) => void;
   onUpdateLayerTransform?: (id: string, patch: Partial<LayerTransform>) => void;
-  onUpdateLayer?: (id: string, patch: Partial<StudioLayer>) => void;
+  onUpdateLayer?: (id: string, patch: Partial<StudioLayer>, recordHistory?: boolean) => void;
   onToggleKeyframe?: (id: string, prop: KeyframeProperty) => void;
   onDuplicateLayer?: (id: string) => void;
   onDeleteLayer?: (id: string) => void;
@@ -191,6 +192,8 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
     origY: number;
     origScale: number;
     origRotation: number;
+    origTransform: LayerTransform;
+    origKeyframes: StudioLayer['keyframes'];
     centerCompX: number;
     centerCompY: number;
     startDist: number;
@@ -964,6 +967,8 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
           origY: selectedLayer.transform.y,
           origScale: selectedLayer.transform.scale,
           origRotation: selectedLayer.transform.rotation,
+          origTransform: selectedLayer.transform,
+          origKeyframes: selectedLayer.keyframes,
           centerCompX: resolved.x,
           centerCompY: resolved.y,
           startDist: Math.hypot(px - resolved.x, py - resolved.y),
@@ -991,6 +996,8 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
         origY: hit.transform.y,
         origScale: hit.transform.scale,
         origRotation: hit.transform.rotation,
+        origTransform: hit.transform,
+        origKeyframes: hit.keyframes,
         centerCompX: resolved.x,
         centerCompY: resolved.y,
         startDist: Math.hypot(px - resolved.x, py - resolved.y),
@@ -1086,13 +1093,43 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
     }
   };
 
-  const handleCanvasPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (dragRef.current && canvasRef.current && canvasRef.current.hasPointerCapture(e.pointerId)) {
-      canvasRef.current.releasePointerCapture(e.pointerId);
-    }
+  const finishCanvasGesture = (
+    e: React.PointerEvent<HTMLCanvasElement>,
+    endEvent: PointerEndEvent,
+  ) => {
+    const drag = dragRef.current;
+    // Clear first so a resulting lostpointercapture event cannot roll back twice.
     dragRef.current = null;
+    if (drag && resolvePointerEndAction(endEvent) === 'rollback') {
+      if (onUpdateLayer) {
+        onUpdateLayer(
+          drag.layerId,
+          { transform: drag.origTransform, keyframes: drag.origKeyframes },
+          false,
+        );
+      } else if (onUpdateLayerTransform) {
+        const patch: Partial<LayerTransform> =
+          drag.mode === 'move'
+            ? { x: drag.origX, y: drag.origY }
+            : drag.mode === 'rotate'
+              ? { rotation: drag.origRotation }
+              : { scale: drag.origScale };
+        onUpdateLayerTransform(drag.layerId, patch);
+      } else if (drag.mode === 'move') {
+        onUpdateLayerPosition(drag.layerId, drag.origX, drag.origY);
+      }
+    }
+    const canvas = canvasRef.current;
+    if (canvas?.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
     setDragHudText(null);
   };
+
+  const handleCanvasPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) =>
+    finishCanvasGesture(e, 'pointerup');
+  const handleCanvasPointerCancel = (e: React.PointerEvent<HTMLCanvasElement>) =>
+    finishCanvasGesture(e, 'pointercancel');
+  const handleCanvasLostPointerCapture = (e: React.PointerEvent<HTMLCanvasElement>) =>
+    finishCanvasGesture(e, 'lostpointercapture');
 
   const selectedLayer = project.layers.find((l) => l.id === selectedLayerId) ?? null;
   const inlineTextLayer = inlineTextEditId
@@ -1279,6 +1316,8 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
             onPointerDown={handleCanvasPointerDown}
             onPointerMove={handleCanvasPointerMove}
             onPointerUp={handleCanvasPointerUp}
+            onPointerCancel={handleCanvasPointerCancel}
+            onLostPointerCapture={handleCanvasLostPointerCapture}
             onDoubleClick={handleCanvasDoubleClick}
             onPointerLeave={() => setPixelProbe(null)}
             style={{ cursor: hoverCursor }}

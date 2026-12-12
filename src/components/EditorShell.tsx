@@ -1710,7 +1710,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
                   onSelectLayer={(id) => setSelectedLayerId(id)}
                   onUpdateLayerPosition={(id, x, y) => handleUpdateLayerTransform(id, { x, y })}
                   onUpdateLayerTransform={handleUpdateLayerTransform}
-                  onUpdateLayer={(id, patch) => updateLayer(id, patch)}
+                  onUpdateLayer={(id, patch, recordHistory) => updateLayer(id, patch, recordHistory ?? true)}
                   onToggleKeyframe={toggleKeyframeAtPlayhead}
                   onDuplicateLayer={duplicateLayer}
                   onDeleteLayer={deleteLayer}
@@ -1871,6 +1871,17 @@ export const EditorShell: React.FC<EditorShellProps> = ({
               onClearPlayRange={clearPlayRange}
               onUpdateLayer={updateLayer}
               onUpdateDuration={handleUpdateDuration}
+              onRestoreLayerAndDuration={(layerId, patch, duration) => {
+                onChangeProject({
+                  ...project,
+                  updatedAt: 'Just now',
+                  duration,
+                  layers: project.layers.map((layer) =>
+                    layer.id === layerId ? { ...layer, ...patch } : layer,
+                  ),
+                }, false);
+                setCurrentTime((time) => Math.min(duration, Math.max(0, time)));
+              }}
               onUpdateLayerAndDuration={handleUpdateLayerAndDuration}
               onReorderLayer={reorderLayer}
               onDuplicateLayer={duplicateLayer}

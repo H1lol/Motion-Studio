@@ -49,6 +49,7 @@ import { formatTimecode, snapTime } from '../engine/interpolator';
 import { exportCaptionsToSrt, parseSubtitles } from '../engine/interchange';
 import { loadWaveformPeaks } from '../engine/waveform';
 import { getPlaybackBounds } from '../engine/timelineOps';
+import { resolvePointerEndAction, type PointerEndAction } from '../engine/pointerLifecycle';
 
 interface TimelinePanelProps {
   project: MotionProject;
@@ -66,6 +67,11 @@ interface TimelinePanelProps {
   onAddMarker: () => void;
   onUpdateLayer: (id: string, patch: Partial<StudioLayer>, recordHistory?: boolean) => void;
   onUpdateDuration?: (nextDuration: number, extendBoundaryLayers?: boolean) => void;
+  onRestoreLayerAndDuration?: (
+    layerId: string,
+    patch: Partial<StudioLayer>,
+    projectDuration: number,
+  ) => void;
   onUpdateLayerAndDuration?: (
     layerId: string,
     patch: Partial<StudioLayer>,
@@ -239,6 +245,7 @@ interface ClipDragState {
   startClientY: number;
   origStart: number;
   origDuration: number;
+  origProjectDuration: number;
   moved: boolean;
   sourceIndex: number;
   dropIndex: number | null;
@@ -262,6 +269,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
   onAddMarker,
   onUpdateLayer,
   onUpdateDuration,
+  onRestoreLayerAndDuration,
   onUpdateLayerAndDuration,
   onToggleKeyframeAtPlayhead,
   onUpdateKeyframeInterpolation,
@@ -312,6 +320,8 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
     moved: boolean;
   } | null>(null);
   const scrubRef = useRef(false);
+  const activePointerIdRef = useRef<number | null>(null);
+  const scrubStartTimeRef = useRef<number | null>(null);
   const scrubSnapTargetsRef = useRef<number[]>([]);
   const pointerMoveFrameRef = useRef<number | null>(null);
   const pendingPointerRef = useRef<{ clientX: number; clientY: number } | null>(null);
@@ -329,8 +339,8 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
     (Math.max(160, (viewportWidth || 720) - labelWidth) * zoom) / Math.max(0.1, viewDuration);
   const trackWidth = Math.max(160, project.duration * pxPerSecond);
 
-  const callbacksRef = useRef({ onUpdateLayer, onUpdateLayerAndDuration, onSeek, onSelectLayer, onReorderLayer });
-  callbacksRef.current = { onUpdateLayer, onUpdateLayerAndDuration, onSeek, onSelectLayer, onReorderLayer };
+  const callbacksRef = useRef({ onUpdateLayer, onUpdateLayerAndDuration, onRestoreLayerAndDuration, onSeek, onSelectLayer, onReorderLayer, onUpdateDuration });
+  callbacksRef.current = { onUpdateLayer, onUpdateLayerAndDuration, onRestoreLayerAndDuration, onSeek, onSelectLayer, onReorderLayer, onUpdateDuration };
 
   const liveRef = useRef({
     pxPerSecond,
@@ -552,15 +562,47 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
     callbacksRef.current.onUpdateLayer(drag.layerId, { audioGainDb: nextGain }, false);
   };
 
-  const finishPointerInteraction = () => {
+  const finishPointerInteraction = (action: PointerEndAction) => {
     const drag = clipDragRef.current;
+    const gainDrag = gainDragRef.current;
+    const wasScrubbing = scrubRef.current;
+
+    if (action === 'rollback') {
+      if (drag?.moved) {
+        const patch = { startTime: drag.origStart, duration: drag.origDuration };
+        if (callbacksRef.current.onRestoreLayerAndDuration) {
+          callbacksRef.current.onRestoreLayerAndDuration(
+            drag.layerId,
+            patch,
+            drag.origProjectDuration,
+          );
+        } else {
+          callbacksRef.current.onUpdateLayer(drag.layerId, patch, false);
+        }
+      }
+      if (gainDrag?.moved) {
+        callbacksRef.current.onUpdateLayer(
+          gainDrag.layerId,
+          { audioGainDb: gainDrag.origGainDb },
+          false,
+        );
+      }
+      if (wasScrubbing && scrubStartTimeRef.current !== null) {
+        callbacksRef.current.onSeek(scrubStartTimeRef.current);
+      }
+    }
+
     clipDragRef.current = null;
     gainDragRef.current = null;
     scrubRef.current = false;
+    activePointerIdRef.current = null;
+    scrubStartTimeRef.current = null;
     scrubSnapTargetsRef.current = [];
     setSnapGuide(null);
     setDropIndex(null);
+
     if (
+      action === 'commit' &&
       drag &&
       drag.moved &&
       drag.mode === 'move' &&
@@ -592,6 +634,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
       }
     };
     const onMove = (e: PointerEvent) => {
+      if (activePointerIdRef.current !== e.pointerId) return;
       if (!gainDragRef.current && !clipDragRef.current && !scrubRef.current) return;
       if (gainDragRef.current || clipDragRef.current) e.preventDefault();
       pendingPointerRef.current = { clientX: e.clientX, clientY: e.clientY };
@@ -602,23 +645,31 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
       });
     };
     const onUp = (e: PointerEvent) => {
+      if (activePointerIdRef.current !== e.pointerId) return;
       if (gainDragRef.current || clipDragRef.current || scrubRef.current) {
         // Pointer-up can be the final position event; include it before commit.
         pendingPointerRef.current = { clientX: e.clientX, clientY: e.clientY };
       }
       cancelQueuedMove();
       flushPendingMove();
-      finishPointerInteraction();
+      finishPointerInteraction(resolvePointerEndAction('pointerup'));
+    };
+    const onCancel = (e: PointerEvent) => {
+      if (activePointerIdRef.current !== e.pointerId) return;
+      cancelQueuedMove();
+      pendingPointerRef.current = null;
+      finishPointerInteraction(resolvePointerEndAction('pointercancel'));
     };
     window.addEventListener('pointermove', onMove, { passive: false });
     window.addEventListener('pointerup', onUp);
-    window.addEventListener('pointercancel', onUp);
+    window.addEventListener('pointercancel', onCancel);
     return () => {
       cancelQueuedMove();
       pendingPointerRef.current = null;
+      activePointerIdRef.current = null;
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onUp);
+      window.removeEventListener('pointercancel', onCancel);
     };
     // The handlers read everything from refs, so they only need to mount once.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -675,11 +726,12 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
     mode: ClipDragState['mode'],
     index: number,
   ) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || activePointerIdRef.current !== null) return;
     e.preventDefault();
     e.stopPropagation();
     onSelectLayer(layer.id);
     if (layer.locked) return;
+    activePointerIdRef.current = e.pointerId;
     clipDragRef.current = {
       layerId: layer.id,
       mode,
@@ -687,6 +739,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
       startClientY: e.clientY,
       origStart: layer.startTime,
       origDuration: layer.duration,
+      origProjectDuration: project.duration,
       moved: false,
       sourceIndex: index,
       dropIndex: null,
@@ -696,21 +749,24 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
   };
 
   const startScrub = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || activePointerIdRef.current !== null) return;
     e.preventDefault();
+    activePointerIdRef.current = e.pointerId;
+    scrubStartTimeRef.current = liveRef.current.playhead;
     scrubRef.current = true;
     scrubSnapTargetsRef.current = liveRef.current.snapEnabled ? collectSnapTargets() : [];
     scrubToClientX(e.clientX);
   };
 
   const startGainDrag = (e: React.PointerEvent<HTMLElement>, layer: StudioLayer) => {
-    if (e.button !== 0 || layer.locked) return;
+    if (e.button !== 0 || layer.locked || activePointerIdRef.current !== null) return;
     e.preventDefault();
     e.stopPropagation();
     onSelectLayer(layer.id);
     // The band the handle slides in: its height spans the full -24..+12 dB range,
     // so the handle stays under the pointer while dragging.
     const bandEl = (e.currentTarget as HTMLElement).parentElement;
+    activePointerIdRef.current = e.pointerId;
     gainDragRef.current = {
       layerId: layer.id,
       startY: e.clientY,
@@ -1764,7 +1820,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                                 y: Math.min(e.clientY, Math.max(8, window.innerHeight - 260)),
                               });
                             }}
-                            className={`group absolute top-[2px] bottom-[2px] rounded-[3px] overflow-hidden flex items-center gap-1.5 pl-2 pr-2 border select-none ${
+                            className={`group absolute top-[2px] bottom-[2px] rounded-[3px] overflow-hidden flex items-center gap-1.5 pl-2 pr-2 border select-none touch-none ${
                               layer.locked ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'
                             }`}
                             style={{
