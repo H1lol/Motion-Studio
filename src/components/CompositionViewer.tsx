@@ -1100,10 +1100,10 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
     : null;
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col" style={{ backgroundColor: 'var(--ms-viewer-bg)' }}>
+    <div className="ms-composition-viewer flex-1 min-h-0 flex flex-col" style={{ backgroundColor: 'var(--ms-viewer-bg)' }}>
       {/* Viewer Header */}
       <div
-        className="flex items-center justify-between gap-2 px-2 h-8 border-b shrink-0 text-[11px] overflow-x-auto"
+        className="ms-viewer-toolbar flex items-center justify-between gap-2 px-2 h-8 border-b shrink-0 text-[11px] overflow-x-auto"
         style={{
           backgroundColor: 'var(--ms-panel)',
           borderColor: 'var(--ms-border)',
@@ -1121,7 +1121,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
           )}
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="ms-viewer-controls flex items-center gap-1.5 shrink-0">
           <select
             aria-label="Viewer color channel"
             value={channel}
@@ -1261,7 +1261,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
       </div>
 
       {/* Canvas Viewport Stage */}
-      <div className="relative flex-1 min-h-0 flex items-center justify-center p-4 overflow-auto">
+      <div className="ms-viewer-canvas-stage relative flex-1 min-h-0 flex items-center justify-center p-4 overflow-auto">
         <div
           className={`ms-composition-frame relative rounded-[2px] border shadow-xl overflow-hidden flex items-center justify-center ${
             checkerVisible ? 'ms-checkerboard' : ''
@@ -1369,11 +1369,11 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
       {selectedLayer && (
         <div
           aria-label="Selected layer quick actions"
-          className="border-t px-3 py-1.5 flex flex-col gap-1.5 shrink-0"
+          className="ms-layer-quickbar border-t px-3 py-1.5 flex flex-col gap-1.5 shrink-0"
           style={{ backgroundColor: 'var(--ms-panel-alt)', borderColor: 'var(--ms-border)' }}
         >
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-            <div className="flex items-center gap-1.5 min-w-0">
+          <div className="ms-layer-quickbar-main flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <div className="ms-layer-select flex items-center gap-1.5 min-w-0">
               <Layers className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--ms-accent)' }} />
               <select
                 aria-label="Quick select layer"
@@ -1412,7 +1412,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
               )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-1">
+            <div className="ms-layer-actions flex flex-wrap items-center gap-1">
               <button
                 type="button"
                 onClick={() => setQuickPanel(quickPanel === 'move' ? 'none' : 'move')}
