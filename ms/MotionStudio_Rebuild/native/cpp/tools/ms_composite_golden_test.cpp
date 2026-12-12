@@ -208,10 +208,20 @@ int main(int argc, char** argv) {
         }
         const Mismatch m = compare(f, want, gw, gh);
         if (m.max_diff > kMaxChannelDiff || m.mean_diff > kMaxMeanDiff) {
+            uint8_t got_alpha_min = 255, got_alpha_max = 0;
+            uint8_t want_alpha_min = 255, want_alpha_max = 0;
+            for (size_t pixel = 0; pixel < static_cast<size_t>(gw) * gh; ++pixel) {
+                got_alpha_min = std::min(got_alpha_min, f.pixels[pixel * 4 + 3]);
+                got_alpha_max = std::max(got_alpha_max, f.pixels[pixel * 4 + 3]);
+                want_alpha_min = std::min(want_alpha_min, want[pixel * 4 + 3]);
+                want_alpha_max = std::max(want_alpha_max, want[pixel * 4 + 3]);
+            }
             std::printf("FAIL %s: max channel diff %d at (%d,%d) channel %d, mean %.3f "
-                        "(limits %d / %.2f)\n",
+                        "(limits %d / %.2f); alpha got %u..%u expected %u..%u\\n",
                         c.name, m.max_diff, m.at_x, m.at_y, m.at_channel, m.mean_diff,
-                        kMaxChannelDiff, kMaxMeanDiff);
+                        kMaxChannelDiff, kMaxMeanDiff,
+                        static_cast<unsigned>(got_alpha_min), static_cast<unsigned>(got_alpha_max),
+                        static_cast<unsigned>(want_alpha_min), static_cast<unsigned>(want_alpha_max));
             ++failures;
         } else {
             std::printf("ok: %-22s %dx%d  max %d  mean %.3f\n",
