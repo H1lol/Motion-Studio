@@ -11,6 +11,7 @@ import android.view.KeyEvent
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -18,6 +19,7 @@ import androidx.core.content.FileProvider
 import com.motionstudio.app.export.BridgeExporter
 import com.motionstudio.app.export.ExportSettings
 import com.motionstudio.app.native.NativeEngine
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -47,8 +49,15 @@ class MainActivity : Activity() {
             settings.domStorageEnabled = true
             settings.allowFileAccess = false
             settings.allowContentAccess = false
+            settings.allowFileAccessFromFileURLs = false
+            settings.allowUniversalAccessFromFileURLs = false
+            settings.javaScriptCanOpenWindowsAutomatically = false
+            settings.setSupportMultipleWindows(false)
+            settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             settings.mediaPlaybackRequiresUserGesture = false
-            settings.domStorageEnabled = true
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                settings.safeBrowsingEnabled = true
+            }
             addJavascriptInterface(EngineBridge(), "MotionStudioNative")
             webViewClient = AssetClient()
         }
@@ -491,11 +500,31 @@ class MainActivity : Activity() {
     }
 
     private inner class AssetClient : WebViewClient() {
+        private fun isAppOrigin(uri: Uri): Boolean =
+            uri.scheme == "https" && uri.host == HOST && (uri.port == -1 || uri.port == 443)
+
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+            // The JavaScript bridge is privileged. Never let a link or redirect
+            // navigate this WebView onto a page outside the bundled app origin.
+            return !isAppOrigin(request.url)
+        }
+
         override fun shouldInterceptRequest(
             view: WebView,
             request: WebResourceRequest,
         ): WebResourceResponse? {
-            if (request.url.host != HOST) return null
+            if (!isAppOrigin(request.url)) {
+                // JavaScript interfaces are visible to frames too; block remote
+                // scripts, frames, fonts and other cross-origin subresources.
+                return WebResourceResponse(
+                    "text/plain",
+                    "utf-8",
+                    403,
+                    "Blocked by Motion Studio",
+                    emptyMap(),
+                    ByteArrayInputStream(ByteArray(0)),
+                )
+            }
             return openAsset(request.url.path.orEmpty())
         }
     }
