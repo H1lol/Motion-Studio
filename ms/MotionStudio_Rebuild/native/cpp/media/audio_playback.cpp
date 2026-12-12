@@ -90,18 +90,14 @@ Error AudioDecoderFFmpeg::decode_window(double start, double duration, AudioBuff
 #if defined(__ANDROID__)
   // Decode only the requested media interval. Seeking the extractor first
   // prevents a late timeline clip from retaining every sample before its in.
-  const int rate = info_.sample_rate > 0 ? info_.sample_rate : 48000;
-  const int ch_req = info_.channels > 0 ? info_.channels : 2;
-  return android_decode_audio(path_, dst, rate, ch_req, duration, start);
+  const int android_rate = info_.sample_rate > 0 ? info_.sample_rate : 48000;
+  const int android_channels = info_.channels > 0 ? info_.channels : 2;
+  return android_decode_audio(path_, dst, android_rate, android_channels, duration, start);
 #endif
   if (!ffmpeg_available(paths_))
     return Error::make(ErrorCode::NotSupported, "ffmpeg not found");
   int rate = info_.sample_rate;
   int ch = info_.channels;
-  if (!std::isfinite(start) || !std::isfinite(duration) || start < 0.0 ||
-      duration <= 0.0 || duration > 600.0) {
-    return Error::make(ErrorCode::InvalidArgument, "audio decode window");
-  }
   std::ostringstream cmd;
   cmd << shell_quote_audio(paths_.ffmpeg) << " -nostdin -v error -ss " << start
       << " -i " << shell_quote_audio(path_)
