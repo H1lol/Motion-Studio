@@ -52,6 +52,11 @@ int main(){
   ProxySpec unsafeProxy; unsafeProxy.codec = "libx264;touch /tmp/ms_proxy_injected";
   const auto rejectedProxy = pm.build_proxy("/no/such/media.mp4", unsafeProxy);
   CHECK(rejectedProxy.code == ErrorCode::InvalidArgument,"proxy codec rejects shell metacharacters");
+  const fs::path injectionMarker = root/"proxy_command_injection";
+  const fs::path trickyMedia = root/("$(touch "+injectionMarker.string()+").mp4");
+  { std::ofstream media(trickyMedia); media << "not a real video"; }
+  const auto pathResult = pm.build_proxy(trickyMedia.string(), ProxySpec{});
+  CHECK(!fs::exists(injectionMarker),"proxy media paths are shell quoted");
   auto lib=EffectPresetLibrary::builtins(); CHECK(lib.find("soft_glow")!=nullptr,"preset library"); CHECK(lib.search("glow").size()==1,"preset search"); CHECK(lib.save((root/"presets.json").string()),"preset save");
   PerformanceMonitor perf; perf.set_backend("mobile-gpu"); perf.begin_frame(); perf.end_frame(true); CHECK(perf.stats().rendered==1 && perf.stats().cache_hits==1,"perf monitor"); RenderBudget budget(30); CHECK(budget.preview_scale(50)<=67,"adaptive preview scale");
   AudioMixer mix; auto at=mix.add_track("Audio"); AudioClip ac; ac.duration=1; mix.add_clip(at,ac); AudioBuffer buf; CHECK(mix.mix(0,0.1,buf).ok()&&buf.samples.size()>0,"audio mixer");
