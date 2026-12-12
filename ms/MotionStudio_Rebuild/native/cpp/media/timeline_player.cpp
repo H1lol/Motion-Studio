@@ -163,8 +163,12 @@ void TimelinePlayer::apply_clip_look(const ClipInfo& clip, TimeSec clip_local, I
                                      ImageBuffer& tmp) {
   // An empty stack used to copy the whole frame into a fresh buffer for no
   // reason; with no enabled effect there is nothing to do at all.
-  if (!clip.motion.effects.empty()) {
-    Error fx = EffectStack::apply(clip.motion.effects, buf, tmp, clip_local);
+  const bool has_enabled_effect = std::any_of(
+      clip.motion.effects.begin(), clip.motion.effects.end(),
+      [](const EffectOp& fx) { return fx.enabled; });
+  if (has_enabled_effect) {
+    Error fx = EffectStack::apply(clip.motion.effects, buf, tmp, clip_local,
+                                  &effect_scratch_[0], &effect_scratch_[1]);
     if (fx.ok() && tmp.valid()) buf.swap(tmp);
   }
 
