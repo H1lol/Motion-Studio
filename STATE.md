@@ -73,6 +73,7 @@
 - Completed P0-04 in commit `2c6bbb52f21261f4fa79cc1c8c22d8ec25d4e81c`: introduced shared spacing/type/radius/elevation/focus/interaction/status tokens and light/high-contrast overrides, plus reduced-motion handling.
 - Full verification passed on [Actions run #49001043765](https://github.com/H1lol/Motion-Studio/actions/runs/49001043765).
 - Completed P0-05 CSS audit: exact cascade findings and risk-ranked cleanup tasks are recorded in `docs/UI_CSS_AUDIT.md`; no behavior-changing CSS consolidation was attempted as part of the audit.
+- Completed P0-06 in `docs/MOBILE_WORKSTATION_DESIGN.md`: recorded the source-of-truth mobile workstation layout, panel purposes, viewport classes, touch/gesture rules, visual constraints, and accessibility behavior. Documentation-only change; no executable source changed, so no separate CI run was necessary.
 - Local shell cloning is blocked because this environment cannot resolve github.com; source edits and CI verification are using the connected GitHub repository tools.
 
 ### 2026-12-12

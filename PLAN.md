@@ -10,7 +10,7 @@
 - [x] P0-03 Define phone reference viewport classes (compact ≤360 dp, common 361–430 dp, large phone 431–600 dp) and tablet fallback.
 - [x] P0-04 Define spacing, typography, radius, elevation, semantic colors, focus, selected, disabled, and error tokens.
 - [x] P0-05 Audit global CSS for conflicting Tailwind utilities, duplicate tokens, stale selectors, and theme overrides; findings recorded in `docs/UI_CSS_AUDIT.md`.
-- [ ] P0-06 Add a design-system note describing mobile panel hierarchy, touch target policy, safe areas, and motion/reduced-motion behavior.
+- [x] P0-06 Add a design-system note describing mobile panel hierarchy, touch target policy, safe areas, and motion/reduced-motion behavior.
 - [ ] P0-07 Consolidate the duplicate workstation visual-system blocks into one canonical CSS section without changing responsive behavior.
 - [ ] P0-08 Replace `.ms-editor-main > :last-child` rules with the explicit `.ms-editor-bottom-dock` hook.
 - [ ] P0-09 Remove the unused `--ms-phone-track-label-width` variable or make it the actual source of the adaptive label width.
