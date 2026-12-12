@@ -4,6 +4,7 @@
 #include <android/bitmap.h>
 #include <android/log.h>
 #include <exception>
+#include <memory>
 #include <string>
 #include <vector>
 #include "bridge/ms_bridge.h"
@@ -38,6 +39,18 @@ jstring to_jstring(JNIEnv* env, const std::string& value) {
  * there turns "the app closed when I added a video" into a failed import the
  * Kotlin side already reports.
  */
+template <typename Fn, typename R>
+R guarded_or(const char* what, R fallback, Fn&& fn) {
+    try {
+        return fn();
+    } catch (const std::exception& e) {
+        LOGE("%s threw: %s", what, e.what());
+    } catch (...) {
+        LOGE("%s threw an unknown exception", what);
+    }
+    return fallback;
+}
+
 template <typename Fn>
 auto guarded(const char* what, Fn&& fn) -> decltype(fn()) {
     using R = decltype(fn());
@@ -63,14 +76,18 @@ extern "C" {
 
 JNIEXPORT jboolean JNICALL
 Java_com_motionstudio_app_native_NativeEngine_nativeInit(JNIEnv*, jobject, jint width, jint height) {
-    return ms_engine_init(width, height) == 0 ? JNI_TRUE : JNI_FALSE;
+    return guarded("nativeInit", [=] {
+        return ms_engine_init(width, height) == 0 ? JNI_TRUE : JNI_FALSE;
+    });
 }
 
 JNIEXPORT jboolean JNICALL
 Java_com_motionstudio_app_native_NativeEngine_nativeNewProject(JNIEnv* env, jobject, jstring name,
                                                                jint width, jint height, jdouble fps) {
-    const std::string n = to_std(env, name);
-    return ms_project_new(n.c_str(), width, height, fps) == 0 ? JNI_TRUE : JNI_FALSE;
+    return guarded("nativeNewProject", [&] {
+        const std::string n = to_std(env, name);
+        return ms_project_new(n.c_str(), width, height, fps) == 0 ? JNI_TRUE : JNI_FALSE;
+    });
 }
 
 JNIEXPORT void JNICALL
@@ -80,29 +97,35 @@ Java_com_motionstudio_app_native_NativeEngine_nativeShutdown(JNIEnv*, jobject) {
 
 JNIEXPORT jboolean JNICALL
 Java_com_motionstudio_app_native_NativeEngine_nativeProjectLoad(JNIEnv* env, jobject, jstring json) {
-    const std::string j = to_std(env, json);
-    return ms_project_load(j.c_str()) == 0 ? JNI_TRUE : JNI_FALSE;
+    return guarded("nativeProjectLoad", [&] {
+        const std::string j = to_std(env, json);
+        return ms_project_load(j.c_str()) == 0 ? JNI_TRUE : JNI_FALSE;
+    });
 }
 
 JNIEXPORT jstring JNICALL
 Java_com_motionstudio_app_native_NativeEngine_nativeProjectToJson(JNIEnv* env, jobject) {
-    char* json = ms_project_to_json();
-    if (!json) return to_jstring(env, "{}");
-    std::string out(json);
-    ms_free_string(json);
-    return to_jstring(env, out);
+    return guarded("nativeProjectToJson", [&]() -> jstring {
+        std::unique_ptr<char, void (*)(char*)> json(ms_project_to_json(), ms_free_string);
+        if (!json) return to_jstring(env, "{}");
+        return to_jstring(env, std::string(json.get()));
+    });
 }
 
 JNIEXPORT jboolean JNICALL
 Java_com_motionstudio_app_native_NativeEngine_nativeSaveProject(JNIEnv* env, jobject, jstring path) {
-    const std::string p = to_std(env, path);
-    return ms_project_save(p.c_str()) == 0 ? JNI_TRUE : JNI_FALSE;
+    return guarded("nativeSaveProject", [&] {
+        const std::string p = to_std(env, path);
+        return ms_project_save(p.c_str()) == 0 ? JNI_TRUE : JNI_FALSE;
+    });
 }
 
 JNIEXPORT jboolean JNICALL
 Java_com_motionstudio_app_native_NativeEngine_nativeAutosaveProject(JNIEnv* env, jobject, jstring path) {
-    const std::string p = to_std(env, path);
-    return ms_project_autosave(p.c_str()) == 0 ? JNI_TRUE : JNI_FALSE;
+    return guarded("nativeAutosaveProject", [&] {
+        const std::string p = to_std(env, path);
+        return ms_project_autosave(p.c_str()) == 0 ? JNI_TRUE : JNI_FALSE;
+    });
 }
 
 JNIEXPORT void JNICALL
@@ -313,7 +336,7 @@ Java_com_motionstudio_app_native_NativeEngine_nativeAudioFxCount(JNIEnv*, jobjec
 
 JNIEXPORT jint JNICALL
 Java_com_motionstudio_app_native_NativeEngine_nativeAudioFxAdd(JNIEnv*, jobject, jint kind) {
-    return ms_audio_fx_add(kind);
+    return guarded_or("nativeAudioFxAdd", -1, [=] { return ms_audio_fx_add(kind); });
 }
 
 JNIEXPORT jboolean JNICALL
@@ -641,7 +664,7 @@ Java_com_motionstudio_app_native_NativeEngine_nativeCompEdgeAt(JNIEnv* env, jobj
 JNIEXPORT jint JNICALL
 Java_com_motionstudio_app_native_NativeEngine_nativeCompAddNode(JNIEnv*, jobject, jint op,
                                                                 jfloat x, jfloat y) {
-    return ms_comp_add_node(op, x, y);
+    return guarded("nativeCompAddNode", [=] { return ms_comp_add_node(op, x, y); });
 }
 
 JNIEXPORT jboolean JNICALL
@@ -1180,8 +1203,11 @@ Java_com_motionstudio_app_native_NativeEngine_nativeTrackFlags(JNIEnv*, jobject,
 JNIEXPORT jint JNICALL
 Java_com_motionstudio_app_native_NativeEngine_nativeEffectAdd(JNIEnv* env, jobject, jint track, jint clip, jstring base_id) {
     const char* utf = base_id ? env->GetStringUTFChars(base_id, nullptr) : nullptr;
-    const int index = ms_effect_add(track, clip, utf);
-    if (utf) env->ReleaseStringUTFChars(base_id, utf);
+    if (!utf) return -1;
+    const int index = guarded_or("nativeEffectAdd", -1, [&] {
+        return ms_effect_add(track, clip, utf);
+    });
+    env->ReleaseStringUTFChars(base_id, utf);
     return index;
 }
 
