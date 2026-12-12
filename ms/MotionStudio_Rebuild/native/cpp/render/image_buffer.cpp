@@ -66,10 +66,15 @@ void ImageBuffer::release() {
 
 void ImageBuffer::clear(float r, float g, float b, float a) {
     if (!valid() || format_ != PixelFormat::RGBA8) return;
-    uint8_t R = static_cast<uint8_t>(std::clamp(r, 0.f, 1.f) * 255.f);
-    uint8_t G = static_cast<uint8_t>(std::clamp(g, 0.f, 1.f) * 255.f);
-    uint8_t B = static_cast<uint8_t>(std::clamp(b, 0.f, 1.f) * 255.f);
-    uint8_t A = static_cast<uint8_t>(std::clamp(a, 0.f, 1.f) * 255.f);
+    const auto channel = [](float value) -> uint8_t {
+        // NaN survives std::clamp comparisons; never cast it to an integer.
+        if (std::isnan(value)) value = 0.f;
+        return static_cast<uint8_t>(std::clamp(value, 0.f, 1.f) * 255.f);
+    };
+    const uint8_t R = channel(r);
+    const uint8_t G = channel(g);
+    const uint8_t B = channel(b);
+    const uint8_t A = channel(a);
     for (size_t i = 0; i < data_.size(); i += 4) {
         data_[i+0] = R;
         data_[i+1] = G;
