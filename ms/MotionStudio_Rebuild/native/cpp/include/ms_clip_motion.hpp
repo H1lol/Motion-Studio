@@ -87,7 +87,9 @@ public:
    */
   static Error apply(const std::vector<EffectOp>& effects,
                      const ImageBuffer& in, ImageBuffer& out,
-                     double clip_local = -1.0);
+                     double clip_local = -1.0,
+                     ImageBuffer* scratch_a = nullptr,
+                     ImageBuffer* scratch_b = nullptr);
 };
 
 } // namespace ms
