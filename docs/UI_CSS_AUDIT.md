@@ -16,13 +16,13 @@ The current stylesheet works in CI but has accumulated multiple override layers.
 
 3. **Overly broad editor-dock selector.** `.ms-editor-main > :last-child` appears in the legacy mobile rules and targets whichever element happens to be last, not specifically the timeline/export dock. The component now has an explicit `.ms-editor-bottom-dock` wrapper. The broad selector should be replaced with that stable hook.
 
-4. **Decorative visual effects exceed the canonical visual brief.** The workstation blocks use radial/linear gradients and `backdrop-filter: blur` on the shell and headers. The repository's canonical prompt says to avoid excessive gradients and glassmorphism, and prioritizes useful preview space and purposeful pixels. Replace these effects with flat surfaces and restrained elevation as part of the visual refinement.
+4. **Resolved — decorative shell effects removed.** Editor and home chrome now use flat theme surfaces; the viewer stage no longer uses a decorative dot pattern; header blur and gradient accent buttons were removed. The alpha checkerboard remains because it conveys transparency rather than decoration.
 
 5. **Resolved — viewport label token removed.** The unused `--ms-phone-track-label-width` declarations have been deleted. `TimelinePanel.tsx` is the sole source of truth for measured phone label widths.
 
-6. **Global mobile scrollbar suppression hides affordances.** The original phone media query sets `scrollbar-width: none` and zeroes WebKit scrollbars for all elements. This makes horizontal navigation less discoverable and removes vertical scroll feedback from property-heavy panels. Limit suppression to intentionally horizontal, touch-scrollable strips; leave vertical content scrollable and discoverable.
+6. **Open — global mobile scrollbar suppression hides affordances.** The original phone media query sets `scrollbar-width: none` and zeroes WebKit scrollbars for all elements. This makes horizontal navigation less discoverable and removes vertical scroll feedback from property-heavy panels. Limit suppression to intentionally horizontal, touch-scrollable strips; leave vertical content scrollable and discoverable.
 
-7. **Token adoption is incomplete.** The shared spacing, typography, radius and elevation tokens now exist, but many components still use literal pixel values and colors. This is acceptable as a foundation task; adopt tokens component-by-component rather than a risky global replacement. Focus and disabled-state tokens are already wired to editor/home controls.
+7. **Open — token adoption is incomplete.** The shared spacing, typography, radius and elevation tokens now exist, but many components still use literal pixel values and colors. This is acceptable as a foundation task; adopt tokens component-by-component rather than a risky global replacement. Focus and disabled-state tokens are already wired to editor/home controls.
 
 ## Safe consolidation order
 

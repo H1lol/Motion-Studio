@@ -92,7 +92,7 @@ The timeline label width is computed in `TimelinePanel.tsx` from its measured vi
 
 ## 8. Visual system and tokens
 
-- Surfaces: near-black graphite panels, subtly separated by borders.
+- Surfaces: near-black graphite panels, subtly separated by borders. Use flat fills; gradients and glass blur are not part of the default chrome.
 - Accent: restrained lavender/violet, reserved for active selection, primary actions, and keyframe highlights.
 - Timeline playhead, keyframes, node categories, warnings, and errors use separate semantic colors.
 - Typography: compact but readable labels, distinct panel headings, monospaced timecode/numeric fields.

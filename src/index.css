@@ -417,7 +417,7 @@
    The editor is organized as a real work surface, not a compressed web page.
    ────────────────────────────────────────────────────────────────────── */
 .ms-editor-shell,.ms-home-shell{
-  background:radial-gradient(ellipse 90% 32% at 50% -12%,rgba(134,112,255,.12),transparent 72%),var(--ms-bg)!important;
+  background:var(--ms-bg)!important;
 }
 .ms-editor-shell button,.ms-home-shell button{
   transition:background-color .14s ease,border-color .14s ease,color .14s ease,
@@ -426,19 +426,18 @@
 .ms-editor-shell button:active,.ms-home-shell button:active{transform:scale(.975)}
 .ms-editor-shell header{
   min-height:52px;background:rgba(16,22,32,.96)!important;
-  border-color:#293649!important;backdrop-filter:blur(20px);
+  border-color:var(--ms-border)!important;
 }
 .ms-editor-shell header button{
   border-radius:10px!important;border-color:#314057!important;
 }
 .ms-editor-shell header .ms-btn--accent{
-  background:linear-gradient(135deg,#b7aaff,#8f7af0)!important;
+  background:var(--ms-accent)!important;
   box-shadow:0 6px 22px rgba(143,122,240,.24);
 }
 .ms-workspace-bar{
   min-height:46px;padding:4px 10px!important;gap:10px;
-  background:rgba(18,24,35,.96)!important;border-color:#293649!important;
-  backdrop-filter:blur(18px);
+  background:var(--ms-panel-alt)!important;border-color:var(--ms-border)!important;
 }
 .ms-workspace-tabs{min-width:0;scrollbar-width:none}
 .ms-workspace-tab{
@@ -466,7 +465,7 @@
 .ms-editor-viewport{min-width:0;min-height:0;background:#080d15}
 @media(min-width:641px){.ms-editor-stage{background:#0b0f17}.ms-editor-viewport{border-right:1px solid var(--ms-border)}}
 .ms-composition-viewer{
-  background:radial-gradient(ellipse at 50% 42%,#111a29 0%,#080d15 68%)!important;
+  background:var(--ms-viewer-bg)!important;
 }
 .ms-viewer-toolbar{
   min-height:40px;height:40px;padding-inline:12px!important;
@@ -478,18 +477,17 @@
 .ms-viewer-controls{max-width:72%;overflow-x:auto;scrollbar-width:none}
 .ms-viewer-canvas-stage{
   min-height:0;padding:clamp(10px,2vw,22px)!important;
-  background-image:radial-gradient(rgba(130,150,185,.09) .7px,transparent .7px);
-  background-size:18px 18px;
+  background-image:none;
 }
 .ms-composition-frame{
   max-width:100%;max-height:100%;border-radius:5px!important;
   border-color:#43516b!important;
-  box-shadow:0 18px 54px rgba(0,0,0,.5),0 0 0 1px rgba(255,255,255,.035)!important;
+  box-shadow:var(--ms-elevation-1)!important;
 }
 .ms-viewer-canvas{max-width:100%;max-height:100%;object-fit:contain}
 .ms-layer-quickbar{
   gap:8px!important;padding:9px 12px!important;
-  background:linear-gradient(180deg,#151e2c,#111824)!important;border-color:#2d3a50!important;
+  background:var(--ms-panel-alt)!important;border-color:var(--ms-border)!important;
 }
 .ms-layer-quickbar-main{gap:9px!important}
 .ms-layer-select select{min-height:34px;border-radius:8px!important}
@@ -516,7 +514,7 @@
 }
 .ms-object-toolbar button:hover{background:#253249!important;border-color:#40516b!important}
 .ms-inspector-dock,.ms-inspector-panel{
-  min-width:0;background:linear-gradient(180deg,#141d2a,#101722)!important;
+  min-width:0;background:var(--ms-panel)!important;
   border-color:#2b394e!important;
 }
 .ms-inspector-tabs{
@@ -542,8 +540,7 @@
 }
 .ms-home-shell header{
   min-height:60px!important;padding-inline:18px!important;
-  background:rgba(17,23,34,.94)!important;border-color:#293649!important;
-  backdrop-filter:blur(20px);
+  background:var(--ms-panel)!important;border-color:var(--ms-border)!important;
 }
 .ms-home-shell header img{width:30px!important;height:30px!important;border-radius:9px!important}
 .ms-home-main{max-width:1320px!important;gap:24px!important;padding-top:24px!important}
@@ -554,12 +551,12 @@
   min-height:42px!important;padding-inline:15px!important;border-radius:10px!important;
 }
 .ms-home-actions .ms-btn--accent{
-  background:linear-gradient(135deg,#b7aaff,#8f7af0)!important;
+  background:var(--ms-accent)!important;
   box-shadow:0 7px 22px rgba(143,122,240,.22);
 }
 .ms-template-grid button{
   min-height:72px;padding:13px!important;border-radius:12px!important;
-  background:linear-gradient(145deg,#182232,#121925)!important;
+  background:var(--ms-panel)!important;
   border-color:#2b3a50!important;
 }
 .ms-template-grid button:hover{border-color:#8578cc!important;transform:translateY(-1px)}

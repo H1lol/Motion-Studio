@@ -14,7 +14,7 @@
 - [x] P0-07 Consolidate the duplicate workstation visual-system blocks into one canonical CSS section without changing responsive behavior.
 - [x] P0-08 Remove the obsolete positional dock selectors; the canonical `.ms-editor-bottom-dock` wrapper now owns dock sizing.
 - [x] P0-09 Remove the unused `--ms-phone-track-label-width` variable; `TimelinePanel.tsx` is the single source of truth.
-- [ ] P0-10 Remove decorative gradients/backdrop blur that conflict with the canonical UI master prompt; prefer flat, restrained depth.
+- [x] P0-10 Remove decorative gradients/backdrop blur from editor chrome; retain only the functional alpha checkerboard.
 - [ ] P0-11 Preserve useful scroll affordances instead of globally hiding every mobile scrollbar.
 
 ## Phase 1 — Editor shell and navigation
