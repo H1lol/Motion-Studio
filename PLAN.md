@@ -1,0 +1,115 @@
+# Motion Studio Mobile Workstation — UI Transformation Backlog
+
+**Branch:** `redesign/mobile-workstation-v2`  
+**Target:** Phone-first professional compositing, motion design, and NLE experience drawing on the workflow principles of Foundry Nuke, Houdini, and After Effects.  
+**Rule:** Preserve existing behavior unless a task explicitly changes it. One task per commit. No destructive changes. Keep `main` untouched until the branch is reviewed and deliberately merged.
+
+## Phase 0 — Baseline, safety, and design contracts
+- [ ] P0-01 Keep this work isolated on the redesign branch; verify branch head before every batch of writes.
+- [ ] P0-02 Maintain a reproducible baseline record for web, native C++, Android unit tests, debug APK, and release APK.
+- [ ] P0-03 Define phone reference viewport classes (compact ≤360 dp, common 361–430 dp, large phone 431–600 dp) and tablet fallback.
+- [ ] P0-04 Define spacing, typography, radius, elevation, semantic colors, focus, selected, disabled, and error tokens.
+- [ ] P0-05 Audit global CSS for conflicting Tailwind utilities, duplicate tokens, stale selectors, and theme overrides.
+- [ ] P0-06 Add a design-system note describing mobile panel hierarchy, touch target policy, safe areas, and motion/reduced-motion behavior.
+
+## Phase 1 — Editor shell and navigation
+- [ ] P1-01 Replace the current crowded mobile workspace strip with a compact, accessible workspace navigator.
+- [ ] P1-02 Make Viewer / Properties navigation explicit, stable, and reachable without horizontal-scroll ambiguity.
+- [ ] P1-03 Introduce a clear editor vertical hierarchy: app chrome, workspace bar, viewer, contextual layer tools, timeline.
+- [ ] P1-04 Make editor viewport and timeline heights respond to actual available viewport and safe-area insets.
+- [ ] P1-05 Prevent horizontal overflow in the top bar on narrow Android devices.
+- [ ] P1-06 Keep save state, undo, redo, and export affordances discoverable at phone width.
+- [ ] P1-07 Add clear panel collapse/expand state and restore the previous panel after workspace switches.
+- [ ] P1-08 Verify every workspace transition and export open/close path remains functional.
+
+## Phase 2 — Composition viewer and direct manipulation
+- [ ] P2-01 Separate essential viewer controls from secondary scopes/roto/alpha controls on small screens.
+- [ ] P2-02 Add a deliberate viewer overflow/tool menu for secondary controls rather than squeezing a toolbar.
+- [ ] P2-03 Fit the composition canvas to the true available viewport dimensions.
+- [ ] P2-04 Keep canvas aspect ratio and transform handles correct across portrait, landscape, and square compositions.
+- [ ] P2-05 Prevent canvas clipping when layer quick actions expand.
+- [ ] P2-06 Improve direct touch hit areas for move, scale, rotate, and selection handles.
+- [ ] P2-07 Audit pointer capture, pointer cancel, multi-touch, and accidental page-scroll behavior.
+- [ ] P2-08 Add viewer interaction regression tests for coordinate mapping and gestures.
+- [ ] P2-09 Make layer quick actions contextual and scrollable without hiding selected-layer identity.
+- [ ] P2-10 Add accessible labels, state descriptions, and visible focus to viewer controls.
+
+## Phase 3 — Timeline as a professional mobile editing surface
+- [ ] P3-01 Re-audit track label width, row heights, and compact clip labels at 320–430 dp.
+- [ ] P3-02 Separate timeline navigation/transport controls from editing commands.
+- [ ] P3-03 Make horizontal timeline pan, vertical track scroll, and ruler scrubbing predictable.
+- [ ] P3-04 Audit trim and clip-move gestures for touch target size and pointer cancellation.
+- [ ] P3-05 Verify playhead visibility and scrubbing precision at different zoom levels.
+- [ ] P3-06 Improve selected track and clip state contrast without relying on color alone.
+- [ ] P3-07 Make keyframe rows readable and collapsible on phones.
+- [ ] P3-08 Reduce wasted empty timeline space while preserving a usable drag-to-scrub region.
+- [ ] P3-09 Make add-layer/object tools useful on touch without overcrowding the timeline toolbar.
+- [ ] P3-10 Add timeline geometry and drag/trim edge-case tests.
+
+## Phase 4 — Properties, effects, and media
+- [ ] P4-01 Convert the inspector into grouped, scannable property sections with clear selected-layer context.
+- [ ] P4-02 Make numeric fields usable with Android keyboards and avoid viewport jumps.
+- [ ] P4-03 Provide a deliberate control density hierarchy for transforms, appearance, compositing, masks, and expressions.
+- [ ] P4-04 Give the effects browser search, category navigation, and predictable add/apply feedback.
+- [ ] P4-05 Keep Chroma Key in its dedicated workflow rather than presenting it as an ordinary catalog effect.
+- [ ] P4-06 Improve effect parameter controls for mobile (sliders, numeric entry, reset, enabled state).
+- [ ] P4-07 Make media browser empty/loading/error/permission states clear and recoverable.
+- [ ] P4-08 Test inspector behavior when selection is deleted, changed, or absent.
+- [ ] P4-09 Add targeted tests for property editing and effect add/remove/toggle/update flows.
+
+## Phase 5 — Node graph / compositing workspace
+- [ ] P5-01 Replace the fixed-width graph canvas assumptions with a scalable pan/zoom graph viewport.
+- [ ] P5-02 Keep node cards readable and touch-selectable on phone screens.
+- [ ] P5-03 Provide a clear mobile node-selection/detail editor without overlapping the graph.
+- [ ] P5-04 Improve connection creation and deletion feedback for touch users.
+- [ ] P5-05 Add graph fit-to-content and return-to-selection controls.
+- [ ] P5-06 Preserve graph acyclicity and validate node/edge updates.
+- [ ] P5-07 Test node graph layout, pan, zoom, connection, cycle-block, and deletion behavior.
+
+## Phase 6 — Animation, 3D, color, audio, export workspaces
+- [ ] P6-01 Make Animation workspace expose graph/keyframe controls clearly on a phone.
+- [ ] P6-02 Make curve editor axes, handles, and keyframes touch-operable.
+- [ ] P6-03 Simplify 3D workspace navigation while preserving viewport controls and selection.
+- [ ] P6-04 Improve color workspace scope layout for portrait screens.
+- [ ] P6-05 Improve audio mixer and waveform visibility at phone width.
+- [ ] P6-06 Make export settings and progress readable without nested scrolling traps.
+- [ ] P6-07 Add workspace-specific empty, busy, failed, and success states.
+- [ ] P6-08 Verify transitions between Edit, Animation, Nodes, 3D, Color, Audio, Script, and Export.
+
+## Phase 7 — Home, onboarding, and project management
+- [ ] P7-01 Redesign project launcher hierarchy for a small phone screen.
+- [ ] P7-02 Make New Project the clear primary action with Open and Import secondary.
+- [ ] P7-03 Make starter templates a concise, horizontally navigable or compact grid section.
+- [ ] P7-04 Improve recent-project cards and metadata for touch.
+- [ ] P7-05 Add useful empty, search-no-results, and project-load error states.
+- [ ] P7-06 Verify project open, rename, duplicate, delete, import, and template creation paths.
+
+## Phase 8 — Performance, accessibility, and reliability
+- [ ] P8-01 Profile React render churn in the timeline and viewer before adding memoization.
+- [ ] P8-02 Avoid serializing large project/media payloads on high-frequency UI events.
+- [ ] P8-03 Audit large media data URLs and localStorage quota failure handling.
+- [ ] P8-04 Audit animation frame scheduling, playback cleanup, and background/foreground lifecycle.
+- [ ] P8-05 Audit reduced-motion preference and disable nonessential transitions when requested.
+- [ ] P8-06 Verify minimum 44 dp touch controls where practical and explain unavoidable dense controls.
+- [ ] P8-07 Verify text contrast, keyboard focus, labels, and state semantics.
+- [ ] P8-08 Add Android viewport regression checks for safe areas, scrolling, and keyboard resize.
+- [ ] P8-09 Add error boundaries/recovery for malformed or incompatible project files.
+- [ ] P8-10 Audit external font dependency and provide a stable offline fallback.
+
+## Phase 9 — Native integration, verification, and release readiness
+- [ ] P9-01 Document the current WebView + JNI architecture and its boundaries accurately.
+- [ ] P9-02 Audit UI `MotionProject` versus native C++ session schema and enumerate mismatches.
+- [ ] P9-03 Design a versioned adapter for project metadata, layers/tracks, keyframes, effects, and media references.
+- [ ] P9-04 Replace embedded data URLs with native-readable persisted media references in a backward-compatible way.
+- [ ] P9-05 Add bridge contract tests for load, seek, preview, export, errors, and cancellation.
+- [ ] P9-06 Add Android instrumentation/smoke coverage for file picker, preview, and export where testable.
+- [ ] P9-07 Verify APK artifacts and metadata are uploaded consistently for both debug and release builds.
+- [ ] P9-08 Run a complete audit of all new code, accessibility, layout breakpoints, and regressions.
+- [ ] P9-09 Update README and getting-started documentation to reflect verified capabilities only.
+- [ ] P9-10 Record known limitations and a native-C++ Android UI migration plan without pretending it is already complete.
+
+## Newly discovered backlog policy
+When fewer than 10 unchecked tasks remain in the active phase, scan the codebase for TODO/FIXME, unsafe parsing, unhandled promise rejections, duplicated UI patterns, low-coverage interaction paths, slow render loops, accessibility gaps, and stale documentation. Add concrete tasks before continuing.
+
+## Completion policy
+A task is complete only when its code/documentation change is committed separately, the relevant tests pass, and the result is recorded in `STATE.md`. A CSS-only change does not count as a structural workflow improvement unless it is paired with verified layout/interaction behavior.
