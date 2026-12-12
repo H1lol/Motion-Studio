@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <fstream>
 #include <cstdint>
+#include <limits>
 #include <cmath>
 using namespace ms;
 namespace fs=std::filesystem;
@@ -28,6 +29,13 @@ int main(){
   CHECK(guarded.allocate(2,2,PixelFormat::RGBA8),"same-size allocation succeeds");
   CHECK(guarded.data() == reusablePixels,"same-size allocation reuses pixel storage");
   CHECK(guarded.data()[1] == 0,"reused allocation preserves zero-initialized contract");
+  guarded.clear(std::numeric_limits<float>::quiet_NaN(),
+                std::numeric_limits<float>::infinity(),
+                -std::numeric_limits<float>::infinity(),
+                std::numeric_limits<float>::quiet_NaN());
+  CHECK(guarded.data()[0] == 0 && guarded.data()[1] == 255 &&
+        guarded.data()[2] == 0 && guarded.data()[3] == 0,
+        "non-finite image clear values are sanitized");
   CHECK(!guarded.allocate(100000,100000,PixelFormat::RGBA8),"oversized image allocation rejected");
   CHECK(guarded.valid() && guarded.width()==2,"failed allocation preserves prior image");
   CHECK(!guarded.allocate(8,8,static_cast<PixelFormat>(255)),"invalid pixel format rejected");
