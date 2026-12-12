@@ -17,6 +17,19 @@ namespace {
 
 // Field-by-field so a document change is detected without touching padding, and
 // so an untouched chain keeps its reverb/delay tails running across blocks.
+// Quote shell arguments so imported media paths cannot execute substitutions.
+std::string shell_quote_audio(const std::string& value) {
+  std::string quoted;
+  quoted.reserve(value.size() + 2);
+  quoted.push_back('\'');
+  for (char ch : value) {
+    if (ch == '\'') quoted += "'\\''";
+    else quoted.push_back(ch);
+  }
+  quoted.push_back('\'');
+  return quoted;
+}
+
 bool same_fx(const AudioFxParams& a, const AudioFxParams& b) {
   return a.kind == b.kind && a.enabled == b.enabled && a.wet == b.wet &&
          a.gain_db == b.gain_db && a.low_gain_db == b.low_gain_db &&
@@ -99,9 +112,13 @@ Error AudioDecoderFFmpeg::decode_window(double start, double duration, AudioBuff
 
   int rate = info_.sample_rate;
   int ch = info_.channels;
+  if (!std::isfinite(start) || !std::isfinite(duration) || start < 0.0 ||
+      duration <= 0.0 || duration > 600.0) {
+    return Error::make(ErrorCode::InvalidArgument, "audio decode window");
+  }
   std::ostringstream cmd;
-  cmd << paths_.ffmpeg << " -v error -ss " << start
-      << " -i \"" << path_ << "\""
+  cmd << shell_quote_audio(paths_.ffmpeg) << " -nostdin -v error -ss " << start
+      << " -i " << shell_quote_audio(path_)
       << " -t " << duration
       << " -vn -ac " << ch << " -ar " << rate
       << " -f f32le -";
