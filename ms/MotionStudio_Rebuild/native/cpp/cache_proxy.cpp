@@ -1,5 +1,6 @@
 #include "include/ms_cache_proxy.hpp"
 #include <fstream>
+#include <limits>
 #include <sstream>
 #include <iomanip>
 #include <functional>
@@ -47,13 +48,52 @@ std::string DiskFrameCache::hash_key(const std::string& key) {
 }
 fs::path DiskFrameCache::path_for(const std::string& key) const { return fs::path(root_) / (hash_key(key) + ".msfc"); }
 bool DiskFrameCache::get(const std::string& key, ImageBuffer& out) const {
-  std::ifstream f(path_for(key), std::ios::binary); if (!f) return false;
-  char magic[4]; f.read(magic,4); if (std::string(magic,4)!="MSFC") return false;
-  uint32_t w=0,h=0,fmt=0,cs=0,bytes=0; f.read(reinterpret_cast<char*>(&w),4); f.read(reinterpret_cast<char*>(&h),4); f.read(reinterpret_cast<char*>(&fmt),4); f.read(reinterpret_cast<char*>(&cs),4); f.read(reinterpret_cast<char*>(&bytes),4);
-  if (!w || !h || bytes > 512u*1024u*1024u) return false;
-  if (!out.allocate((int)w,(int)h,(PixelFormat)fmt,(ColorSpace)cs)) return false;
-  if (bytes != out.size_bytes()) return false;
-  f.read(reinterpret_cast<char*>(out.data()), bytes); return f.good();
+  const auto path = path_for(key);
+  std::ifstream f(path, std::ios::binary);
+  if (!f) return false;
+
+  char magic[4]{};
+  f.read(magic, 4);
+  if (!f || std::string(magic, 4) != "MSFC") return false;
+
+  uint32_t w = 0, h = 0, fmt = 0, cs = 0, bytes = 0;
+  f.read(reinterpret_cast<char*>(&w), 4);
+  f.read(reinterpret_cast<char*>(&h), 4);
+  f.read(reinterpret_cast<char*>(&fmt), 4);
+  f.read(reinterpret_cast<char*>(&cs), 4);
+  f.read(reinterpret_cast<char*>(&bytes), 4);
+  if (!f || w == 0 || h == 0) return false;
+
+  constexpr uint32_t kMaxCacheBytes = 512u * 1024u * 1024u;
+  constexpr uint32_t kHeaderBytes = 24;
+  if (bytes == 0 || bytes > kMaxCacheBytes) return false;
+  if (w > static_cast<uint32_t>(std::numeric_limits<int>::max()) ||
+      h > static_cast<uint32_t>(std::numeric_limits<int>::max())) return false;
+  if (fmt > static_cast<uint32_t>(PixelFormat::YUV420) ||
+      cs > static_cast<uint32_t>(ColorSpace::Rec2020)) return false;
+
+  const size_t bpp = static_cast<size_t>(bytes_per_pixel(static_cast<PixelFormat>(fmt)));
+  const size_t width = static_cast<size_t>(w);
+  const size_t height = static_cast<size_t>(h);
+  if (width > static_cast<size_t>(kMaxCacheBytes) / bpp) return false;
+  const size_t rowBytes = width * bpp;
+  if (height > static_cast<size_t>(kMaxCacheBytes) / rowBytes) return false;
+  const size_t expectedBytes = rowBytes * height;
+  if (expectedBytes != bytes) return false;
+
+  // Reject truncated, padded, or otherwise malformed entries before allocating.
+  std::error_code sizeError;
+  const auto actualSize = fs::file_size(path, sizeError);
+  if (sizeError || actualSize != static_cast<std::uintmax_t>(kHeaderBytes) + expectedBytes) return false;
+
+  if (!out.allocate(static_cast<int>(w), static_cast<int>(h),
+                    static_cast<PixelFormat>(fmt), static_cast<ColorSpace>(cs))) return false;
+  f.read(reinterpret_cast<char*>(out.data()), static_cast<std::streamsize>(bytes));
+  if (!f) {
+    out.release();
+    return false;
+  }
+  return true;
 }
 Error DiskFrameCache::put(const std::string& key, const ImageBuffer& image) const {
   if (!image.valid()) return Error::make(ErrorCode::InvalidArgument,"invalid image");
