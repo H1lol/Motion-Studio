@@ -30,6 +30,13 @@ struct EffectOp {
     return it != curves.end() && !it->second.empty();
   }
 
+  bool has_automation() const {
+    for (const auto& entry : curves) {
+      if (!entry.second.empty()) return true;
+    }
+    return false;
+  }
+
   /** Curve value when animated, else the static parameter, else `fallback`. */
   double param_at(const std::string& name, double clip_local, double fallback = 0.0) const {
     if (animated(name)) return curves.find(name)->second.eval(clip_local);
