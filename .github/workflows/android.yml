@@ -29,6 +29,11 @@ on:
 permissions:
   contents: write
 
+# Keep the newest build for a branch; queued builds for older commits are stale.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   # Desktop golden / unit suite. Keep visible, but do not block the APK when
   # pixel goldens drift during engine work.
