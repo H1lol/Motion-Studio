@@ -1,0 +1,60 @@
+# Motion Studio UI Transformation — State Log
+
+## Session start
+- **Start time (Asia/Kolkata):** 2026-12-12T22:14:45+05:30
+- **Start command:** `TZ=Asia/Kolkata date -Iseconds`
+- **Requested work window:** 8–9 hours.
+- **Execution constraint:** This assistant session cannot keep running in the background or guarantee future autonomous execution. Work and verification are performed in the current session only; elapsed time is never fabricated.
+
+## Repository and branch
+- **Repository:** `H1lol/Motion-Studio`
+- **Default branch:** `main`
+- **Working branch:** `redesign/mobile-workstation-v2`
+- **Pull request:** [Draft PR #1](https://github.com/H1lol/Motion-Studio/pull/1)
+- **Base SHA at inventory:** `22be549f77c781bc8517196fe347b72b4776f063`
+- **Branch SHA at inventory:** `3d7608c7fccb39558f38d1fa6131978f177f9369`
+- **Safety:** No force push, no deletion, no secrets or `.env` mutation. `main` has not been changed by this task.
+
+## Repository inventory
+- Recursive Git tree contained **502 tracked files** (not truncated).
+- Top-level areas: `.github`, `ms`, `native_bridge`, `public`, `src`, plus root package/build/config/docs.
+- Main UI: React 19 + TypeScript + Tailwind 4 + Vite 6 in `src/`.
+- Android shell: Kotlin/Gradle app under `ms/MotionStudio_Rebuild/android`; WebView consumes Vite bundle copied to `assets/web`.
+- Native engine: C++17 under `ms/MotionStudio_Rebuild/native/cpp`, bridged to Android with JNI.
+- README explicitly describes the current UI as TypeScript + Tailwind in Android WebView; the product's longer-term pure native C++ Android UI objective remains unmet.
+- Product sources include `EditorShell`, `CompositionViewer`, `TimelinePanel`, `InspectorPanel`, `NodesWorkspace`, `Stage3DWorkspace`, `ColorWorkspace`, `AudioWorkspace`, `ExportWorkspace`, and `StarterHome`.
+- Tests include engine tests under `src/engine/*.test.ts` plus native CTest executables in the CMake project.
+
+## Build and test configuration reviewed
+- `package.json`: `npm run build` (Vite), `npm run lint` (tsc --noEmit), `npm test` (tsx node tests).
+- `tsconfig.json`: strict TypeScript, excludes test files from typecheck.
+- `vite.config.ts`: React and Tailwind plugins.
+- Android Gradle: minSdk 29 (Android 10), compile/target SDK 35, NDK 27, CMake 3.22.1; web UI bundled by `buildWebUi` and `syncWebUi`.
+- CMake: C++17; `MS_BUILD_TESTS=ON` enables native CTest suite; Android builds use tests off.
+- Android CI: workflow `.github/workflows/android.yml` runs native CMake/CTest, TypeScript, web tests, Gradle unit tests, debug and release APK builds, and artifact upload.
+
+## Baseline
+- **Baseline run:** [GitHub Actions run #48998453881](https://github.com/H1lol/Motion-Studio/actions/runs/48998453881)
+- **Commit tested:** `3d7608c7fccb39558f38d1fa6131978f177f9369`
+- **Result:** success for both `native-tests` and `build` jobs.
+- **Observed green steps:** native configure/build/CTest; TypeScript typecheck; web UI unit tests; Android Gradle unit tests; debug APK; release APK; APK collection and upload.
+- **Artifact:** `MotionStudio-debug-apk` uploaded, 42,912,933 bytes; artifact available from the run page.
+- This baseline is a CI baseline, not a physical-device visual or interaction test.
+
+## Assumptions and decisions
+1. Work only on `redesign/mobile-workstation-v2` and keep PR #1 draft until a representative-device validation is available.
+2. No destructive changes; existing project files and user data are out of scope.
+3. Nuke/Houdini/After Effects are workflow references, not claims of feature parity.
+4. Mobile-first means designing within phone viewport constraints; do not merely shrink desktop panels.
+5. Preserve existing editor callbacks/data model while refactoring layout. Add adapter/schema changes as independently tested tasks.
+6. Chroma Key remains a dedicated tool/workflow, not a generic catalog item.
+7. Do not introduce Flutter, Rust, or Qt; the eventual native Android interface target remains C++.
+8. CI success does not imply device smoke tests, performance profiling, or UI correctness; record these separately.
+
+## Progress log
+### 2026-12-12
+- Repository structure, README, getting-started, package scripts, TypeScript config, Vite config, Android Gradle config, native CMake config, and Android CI reviewed.
+- Existing draft redesign includes a dark graphite/lavender palette, structural class hooks, timeline density changes, and responsive launcher styles.
+- Baseline Actions run succeeded.
+- Created prioritized backlog in `PLAN.md` (see task IDs).
+- Next task: audit the current CSS and component markup for layout contradictions; then make one bounded fix with a focused regression check.
