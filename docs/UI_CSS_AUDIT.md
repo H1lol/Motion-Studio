@@ -14,7 +14,7 @@ The current stylesheet works in CI but has accumulated multiple override layers.
 
 2. **Phone layout is spread over multiple media-query blocks.** Relevant regions at the audited commit: the original phone rules around lines 335–385, a legacy mobile shell block around 440–479, the detailed workstation block around 659–737, and viewport-contract/collapse overrides around 747–790. Repeated selectors include `.ms-editor-main`, `.ms-editor-stage`, `.ms-editor-viewport`, `.ms-home-main`, and `.ms-timeline-panel`. The final matching rule wins; future changes need to preserve this ordering until consolidation is tested.
 
-3. **Overly broad editor-dock selector.** `.ms-editor-main > :last-child` appears in the legacy mobile rules and targets whichever element happens to be last, not specifically the timeline/export dock. The component now has an explicit `.ms-editor-bottom-dock` wrapper. The broad selector should be replaced with that stable hook.
+3. **Resolved — positional editor-dock selector removed.** The `.ms-editor-main > :last-child` rules are gone. Dock sizing now targets the explicit `.ms-editor-bottom-dock` wrapper, so DOM order changes cannot silently restyle the dock.
 
 4. **Resolved — decorative shell effects removed.** Editor and home chrome now use flat theme surfaces; the viewer stage no longer uses a decorative dot pattern; header blur and gradient accent buttons were removed. The alpha checkerboard remains because it conveys transparency rather than decoration.
 
