@@ -267,13 +267,14 @@ void TimelinePlayer::render_clip_into(const ClipInfo& clip, TimeSec time, int W,
       animated = true;
       break;
     }
-    std::vector<Mask> evaluated;
+    evaluated_masks_.clear();
     if (animated) {
-      evaluated.reserve(clip.masks.size());
-      for (const auto& m : clip.masks) evaluated.push_back(m.at(local));
+      if (evaluated_masks_.capacity() < clip.masks.size())
+        evaluated_masks_.reserve(clip.masks.size());
+      for (const auto& m : clip.masks) evaluated_masks_.push_back(m.at(local));
     }
-    if (rasterize_masks(animated ? evaluated : clip.masks, W, H, mask_img).ok() &&
-        mask_img.valid())
+    const auto& masks = animated ? evaluated_masks_ : clip.masks;
+    if (rasterize_masks(masks, W, H, mask_img).ok() && mask_img.valid())
       apply_mask_inplace(frame, mask_img, MaskMode::Alpha);
   }
 
