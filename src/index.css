@@ -780,3 +780,11 @@
     min-height: var(--ms-phone-touch-target);
   }
 }
+
+@media (max-width: 640px) {
+  .ms-timeline-panel.ms-timeline-collapsed {
+    height: 42px !important;
+    min-height: 42px;
+    max-height: 42px;
+  }
+}
