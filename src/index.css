@@ -735,3 +735,48 @@
   .ms-editor-bottom-dock{max-height:38vh;overflow:hidden}
   .ms-timeline-panel{height:clamp(230px,34vh,320px)!important}
 }
+
+
+/* Phone-class layout contract: CSS viewport width is in Android dp-like CSS px. */
+:root {
+  --ms-phone-gutter: 14px;
+  --ms-phone-touch-target: 44px;
+  --ms-phone-timeline-height: 34dvh;
+  --ms-phone-track-label-width: 132px;
+}
+@media (max-width: 360px) {
+  :root {
+    --ms-phone-gutter: 12px;
+    --ms-phone-touch-target: 42px;
+    --ms-phone-timeline-height: 32dvh;
+    --ms-phone-track-label-width: 112px;
+  }
+}
+@media (min-width: 361px) and (max-width: 430px) {
+  :root {
+    --ms-phone-gutter: 14px;
+    --ms-phone-touch-target: 44px;
+    --ms-phone-timeline-height: 34dvh;
+    --ms-phone-track-label-width: 132px;
+  }
+}
+@media (min-width: 431px) and (max-width: 640px) {
+  :root {
+    --ms-phone-gutter: 18px;
+    --ms-phone-touch-target: 46px;
+    --ms-phone-timeline-height: 36dvh;
+    --ms-phone-track-label-width: 152px;
+  }
+}
+@media (max-width: 640px) {
+  .ms-home-main { padding-inline: var(--ms-phone-gutter) !important; }
+  .ms-timeline-panel {
+    height: clamp(218px, var(--ms-phone-timeline-height), 300px) !important;
+  }
+  .ms-workspace-tab,
+  .ms-pane-switch,
+  .ms-layer-actions button,
+  .ms-object-toolbar button {
+    min-height: var(--ms-phone-touch-target);
+  }
+}

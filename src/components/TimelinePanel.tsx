@@ -317,7 +317,13 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
   const pendingPointerRef = useRef<{ clientX: number; clientY: number } | null>(null);
 
   const selectedLayer = project.layers.find((l) => l.id === selectedLayerId) ?? project.layers[0] ?? null;
-  const labelWidth = viewportWidth > 0 && viewportWidth <= 640 ? 132 : LABEL_WIDTH;
+  const labelWidth = viewportWidth > 0 && viewportWidth <= 360
+    ? 112
+    : viewportWidth > 0 && viewportWidth <= 430
+      ? 132
+      : viewportWidth > 0 && viewportWidth <= 640
+        ? 152
+        : LABEL_WIDTH;
 
   const pxPerSecond =
     (Math.max(160, (viewportWidth || 720) - labelWidth) * zoom) / Math.max(0.1, viewDuration);
