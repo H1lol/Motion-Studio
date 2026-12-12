@@ -168,7 +168,7 @@ export const StarterHome: React.FC<StarterHomeProps> = ({
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+            <div className="ms-home-actions flex flex-wrap items-center gap-1.5 shrink-0">
               <button
                 type="button"
                 onClick={onNewProject}
