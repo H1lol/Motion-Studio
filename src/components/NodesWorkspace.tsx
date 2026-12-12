@@ -141,10 +141,10 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
     <div className="flex-1 min-h-0 min-w-0 flex flex-col md:flex-row" style={{ backgroundColor: 'var(--ms-viewer-bg)' }}>
       <div className="flex-1 min-h-0 min-w-0 flex flex-col">
         <div
-          className="flex items-center justify-between gap-3 px-4 h-10 border-b shrink-0 overflow-x-auto"
+          className="flex items-center justify-between gap-3 px-2.5 h-8 border-b shrink-0 overflow-x-auto"
           style={{ backgroundColor: 'var(--ms-panel)', borderColor: 'var(--ms-border)' }}
         >
-          <div className="flex items-center gap-2 text-xs font-semibold whitespace-nowrap">
+          <div className="flex items-center gap-2 text-[11px] font-semibold whitespace-nowrap">
             <span>Node Compositor</span>
             <span className="font-mono tabular-nums" style={{ color: 'var(--ms-text-muted)' }}>
               {project.nodes.length} nodes · {project.edges.length} links
@@ -165,7 +165,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
                 key={cat}
                 type="button"
                 onClick={() => addNode(cat)}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded border text-xs cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[2px] border text-[11px] cursor-pointer whitespace-nowrap"
                 style={{
                   backgroundColor: 'var(--ms-panel-alt)',
                   borderColor: 'var(--ms-border)',
@@ -179,7 +179,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
               type="button"
               onClick={() => onUpdateNodes(autoLayoutNodes(project.nodes, project.edges), project.edges)}
               aria-label="Auto-layout node graph"
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded border text-xs cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[2px] border text-[11px] cursor-pointer whitespace-nowrap"
               style={{
                 backgroundColor: 'var(--ms-panel-alt)',
                 borderColor: 'var(--ms-border)',
@@ -258,7 +258,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
                     borderColor: selected ? 'var(--ms-accent)' : 'var(--ms-border-strong)',
                     opacity: node.bypassed ? 0.55 : 1,
                   }}
-                  className="absolute rounded-lg border shadow-lg select-none cursor-grab active:cursor-grabbing"
+                  className="absolute rounded-[3px] border shadow-lg select-none cursor-grab active:cursor-grabbing"
                 >
                   <div
                     className="px-2.5 py-1.5 rounded-t-lg border-b flex items-center justify-between gap-1"
@@ -272,7 +272,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
                         className="w-2 h-2 rounded-full shrink-0"
                         style={{ backgroundColor: nodeColor(node.category) }}
                       />
-                      <span className="text-xs font-semibold truncate">{node.title}</span>
+                      <span className="text-[11px] font-semibold truncate">{node.title}</span>
                     </div>
                     <div className="flex items-center gap-0.5 shrink-0">
                       <button
@@ -282,7 +282,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
                           toggleBypass(node.id);
                         }}
                         aria-label={`Bypass ${node.title}`}
-                        className="p-0.5 rounded hover:bg-white/10 cursor-pointer"
+                        className="p-0.5 rounded-[2px] hover:bg-white/10 cursor-pointer"
                       >
                         {node.bypassed ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
                       </button>
@@ -294,7 +294,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
                             deleteNode(node.id);
                           }}
                           aria-label={`Delete ${node.title}`}
-                          className="p-0.5 rounded text-rose-400 hover:bg-white/10 cursor-pointer"
+                          className="p-0.5 rounded-[2px] text-rose-400 hover:bg-white/10 cursor-pointer"
                         >
                           <Trash2 className="w-3 h-3" />
                         </button>
@@ -391,7 +391,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
         style={{ backgroundColor: 'var(--ms-panel)', borderColor: 'var(--ms-border)' }}
       >
         <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--ms-text-muted)' }}>
+          <span className="ms-label" style={{ color: 'var(--ms-text-muted)' }}>
             Node Inspector
           </span>
           <button
@@ -402,7 +402,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
               );
             }}
             aria-label="Copy node graph JSON"
-            className="p-1 rounded border cursor-pointer"
+            className="p-1 rounded-[2px] border cursor-pointer"
             style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
           >
             <Copy className="w-3 h-3" />
@@ -410,7 +410,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
         </div>
 
         {selectedNode ? (
-          <div className="flex flex-col gap-2.5 text-xs">
+          <div className="flex flex-col gap-2.5 text-[11px]">
             <input
               aria-label="Selected node title"
               value={selectedNode.title}
@@ -422,7 +422,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
                   project.edges,
                 )
               }
-              className="w-full px-2.5 py-1.5 rounded border text-xs font-semibold"
+              className="w-full px-2.5 py-1.5 rounded-[2px] border text-[11px] font-semibold"
               style={{ backgroundColor: 'var(--ms-panel-alt)', borderColor: 'var(--ms-border)' }}
             />
 
@@ -530,7 +530,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
                 <select
                   value={String(selectedNode.params.blend ?? 'Screen')}
                   onChange={(e) => updateNodeParam(selectedNode.id, 'blend', e.target.value)}
-                  className="px-2 py-1 rounded border text-xs"
+                  className="px-2 py-1 rounded-[2px] border text-[11px]"
                   style={{ backgroundColor: 'var(--ms-panel-alt)', borderColor: 'var(--ms-border)' }}
                 >
                   <option value="Screen">Screen Over</option>
@@ -553,7 +553,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
                   return (
                     <div
                       key={e.id}
-                      className="flex items-center justify-between px-2 py-1 rounded border text-[11px]"
+                      className="flex items-center justify-between px-2 py-1 rounded-[2px] border text-[11px]"
                       style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
                     >
                       <span className="truncate">
@@ -573,7 +573,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
             </div>
           </div>
         ) : (
-          <div className="text-xs" style={{ color: 'var(--ms-text-dim)' }}>
+          <div className="text-[11px]" style={{ color: 'var(--ms-text-dim)' }}>
             Select a node to inspect parameters.
           </div>
         )}

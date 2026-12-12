@@ -73,7 +73,14 @@ export function getLayersAtPoint(
 ): StudioLayer[] {
   const matches: StudioLayer[] = [];
   for (const layer of layers) {
-    if (!isLayerActiveAtTime(layer, time) || layer.locked || layer.type === 'audio' || layer.type === 'camera' || layer.type === 'light') {
+    if (
+      !isLayerActiveAtTime(layer, time) ||
+      layer.locked ||
+      layer.type === 'audio' ||
+      layer.type === 'camera' ||
+      layer.type === 'light' ||
+      layer.type === 'null'
+    ) {
       continue;
     }
     const t = resolveLayerTransformWithHierarchy(layer, time, layers, project);

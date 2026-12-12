@@ -13,7 +13,8 @@ import {
   snapTime,
   wouldCreateEdgeCycle,
 } from './interpolator';
-import { createNewLayer, createStarterProjects } from './projectStore';
+import { createNewLayer } from './projectStore';
+import { createStarterProjects } from './projectFixtures';
 
 test('evaluateKeyframeTrack interpolates linearly and holds edges', () => {
   const track = [

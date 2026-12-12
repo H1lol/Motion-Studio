@@ -1,11 +1,71 @@
 import type { MotionProject } from './types';
+import { getActiveAudioTracks } from './audioTimeline';
+import { peakLevelFromTimeData } from './audioMeter';
+
+interface ActiveTrack {
+  mediaId: string;
+  el: HTMLAudioElement;
+  src: MediaElementAudioSourceNode;
+  gain: GainNode;
+  low: BiquadFilterNode;
+  mid: BiquadFilterNode;
+  high: BiquadFilterNode;
+  pan: StereoPannerNode;
+  analyser: AnalyserNode;
+  buffer: Uint8Array<ArrayBuffer>;
+}
 
 class StudioAudioEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private analyser: AnalyserNode | null = null;
-  private sourceNodes: AudioNode[] = [];
-  private audioElements: HTMLAudioElement[] = [];
+  private masterBuffer: Uint8Array<ArrayBuffer> | null = null;
+  private active = new Map<string, ActiveTrack>();
+  private exportDest: MediaStreamAudioDestinationNode | null = null;
+
+  /**
+   * Create and resume the audio context from a user gesture, so a later
+   * recording is allowed to play sound.
+   */
+  prime() {
+    const ctx = this.ensureContext();
+    if (ctx && ctx.state !== 'running') {
+      void ctx.resume().catch(() => {});
+    }
+  }
+
+  /**
+   * Audio-only stream of the master bus (with gain, EQ and pan applied) for
+   * MediaRecorder. Call stopExportCapture() when the recording ends.
+   */
+  startExportCapture(): MediaStream | null {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain) return null;
+    this.stopExportCapture();
+    try {
+      const dest = ctx.createMediaStreamDestination();
+      this.masterGain.connect(dest);
+      this.exportDest = dest;
+      return dest.stream;
+    } catch {
+      return null;
+    }
+  }
+
+  stopExportCapture() {
+    if (!this.exportDest) return;
+    try {
+      this.masterGain?.disconnect(this.exportDest);
+    } catch {
+      // Ignore
+    }
+    try {
+      this.exportDest.stream.getTracks().forEach((track) => track.stop());
+    } catch {
+      // Ignore
+    }
+    this.exportDest = null;
+  }
 
   private ensureContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
@@ -29,6 +89,10 @@ class StudioAudioEngine {
     return Math.pow(10, db / 20);
   }
 
+  /**
+   * Reconcile the playing audio with the transport. Safe to call every frame:
+   * tracks start, stop, seek and re-gain only when their state changed.
+   */
   syncPlayback(project: MotionProject, currentTime: number, isPlaying: boolean) {
     if (!isPlaying) {
       this.stopAll();
@@ -36,42 +100,129 @@ class StudioAudioEngine {
     }
     const ctx = this.ensureContext();
     if (!ctx || !this.masterGain) return;
+    // Let the master fader reach its +12 dB UI maximum (gain 4).
     this.masterGain.gain.setTargetAtTime(
-      Math.min(2, this.dbToGain(project.masterGainDb)),
+      Math.min(4, this.dbToGain(project.masterGainDb)),
       ctx.currentTime,
       0.03,
     );
 
-    // Start media audio tracks if not already active
-    if (this.audioElements.length === 0) {
-      const tracks = project.layers.filter(
-        (l) => (l.type === 'audio' || l.type === 'video') && l.visible && !l.muted,
+    const desired = getActiveAudioTracks(project, currentTime);
+
+    // Stop tracks that left their clip, got muted, or point at new media.
+    for (const [layerId, entry] of this.active) {
+      const want = desired.find((d) => d.layerId === layerId);
+      if (!want || want.mediaId !== entry.mediaId) {
+        this.stopTrack(layerId);
+      }
+    }
+
+    for (const track of desired) {
+      let entry = this.active.get(track.layerId);
+      if (!entry) {
+        entry = this.startTrack(track.layerId, track.mediaId, track.dataUrl, ctx);
+        if (!entry) continue;
+        this.active.set(track.layerId, entry);
+      }
+
+      entry.gain.gain.setTargetAtTime(
+        this.dbToGain(track.gainDb) * track.fade,
+        ctx.currentTime,
+        0.02,
       );
-      for (const track of tracks) {
-        if (track.mediaId) {
-          const asset = project.media.find((m) => m.id === track.mediaId);
-          if (asset?.dataUrl && typeof Audio !== 'undefined') {
-            try {
-              const el = new Audio(asset.dataUrl);
-              el.currentTime = Math.max(0, currentTime - track.startTime);
-              const src = ctx.createMediaElementSource(el);
-              const gain = ctx.createGain();
-              gain.gain.value = this.dbToGain(track.audioGainDb ?? 0);
-              const panner = ctx.createStereoPanner();
-              panner.pan.value = Math.max(-1, Math.min(1, (track.audioPan ?? 0) / 100));
-              src.connect(gain);
-              gain.connect(panner);
-              panner.connect(this.masterGain);
-              void el.play().catch(() => {});
-              this.audioElements.push(el);
-              this.sourceNodes.push(src, gain, panner);
-            } catch {
-              // Ignore unsupported browser media element errors
-            }
-          }
+      entry.pan.pan.setTargetAtTime(
+        Math.max(-1, Math.min(1, track.pan / 100)),
+        ctx.currentTime,
+        0.02,
+      );
+      entry.low.gain.setTargetAtTime(track.eq.lowDb, ctx.currentTime, 0.03);
+      entry.mid.gain.setTargetAtTime(track.eq.midDb, ctx.currentTime, 0.03);
+      entry.high.gain.setTargetAtTime(track.eq.highDb, ctx.currentTime, 0.03);
+
+      const el = entry.el;
+      if (el.readyState >= 1) {
+        // Correct drift after a seek, a loop, or a slow frame.
+        if (Math.abs(el.currentTime - track.offset) > 0.3) {
+          el.currentTime = track.offset;
+        }
+        if (el.paused) {
+          void el.play().catch(() => {});
         }
       }
     }
+  }
+
+  private startTrack(
+    layerId: string,
+    mediaId: string,
+    dataUrl: string,
+    ctx: AudioContext,
+  ): ActiveTrack | undefined {
+    if (!this.masterGain || typeof Audio === 'undefined') return undefined;
+    try {
+      const el = new Audio(dataUrl);
+      el.preload = 'auto';
+      const src = ctx.createMediaElementSource(el);
+      const gain = ctx.createGain();
+      const low = ctx.createBiquadFilter();
+      low.type = 'lowshelf';
+      low.frequency.value = 200;
+      const mid = ctx.createBiquadFilter();
+      mid.type = 'peaking';
+      mid.frequency.value = 1000;
+      mid.Q.value = 0.8;
+      const high = ctx.createBiquadFilter();
+      high.type = 'highshelf';
+      high.frequency.value = 4000;
+      const pan = ctx.createStereoPanner();
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 256;
+      src.connect(gain);
+      gain.connect(low);
+      low.connect(mid);
+      mid.connect(high);
+      high.connect(analyser);
+      analyser.connect(pan);
+      pan.connect(this.masterGain);
+      void el.play().catch(() => {});
+      return {
+        mediaId,
+        el,
+        src,
+        gain,
+        low,
+        mid,
+        high,
+        pan,
+        analyser,
+        buffer: new Uint8Array(analyser.fftSize),
+      };
+    } catch {
+      // Unsupported codec or a media element the browser cannot route.
+      return undefined;
+    }
+  }
+
+  private stopTrack(layerId: string) {
+    const entry = this.active.get(layerId);
+    if (!entry) return;
+    try {
+      entry.el.pause();
+    } catch {
+      // Ignore
+    }
+    try {
+      entry.src.disconnect();
+      entry.gain.disconnect();
+      entry.low.disconnect();
+      entry.mid.disconnect();
+      entry.high.disconnect();
+      entry.analyser.disconnect();
+      entry.pan.disconnect();
+    } catch {
+      // Ignore
+    }
+    this.active.delete(layerId);
   }
 
   playTestTone(project: MotionProject) {
@@ -110,23 +261,40 @@ class StudioAudioEngine {
     return res;
   }
 
+  /** Real peak level per playing track, keyed by layer id, 0..1. */
+  getTrackMeterLevels(): Record<string, number> {
+    const levels: Record<string, number> = {};
+    for (const [layerId, entry] of this.active) {
+      entry.analyser.getByteTimeDomainData(entry.buffer);
+      levels[layerId] = peakLevelFromTimeData(entry.buffer);
+    }
+    return levels;
+  }
+
+  /** Real peak level of the master bus, 0..1. */
+  getMasterMeterLevel(): number {
+    if (!this.analyser) return 0;
+    if (!this.masterBuffer || this.masterBuffer.length !== this.analyser.fftSize) {
+      this.masterBuffer = new Uint8Array(this.analyser.fftSize);
+    }
+    this.analyser.getByteTimeDomainData(this.masterBuffer);
+    return peakLevelFromTimeData(this.masterBuffer);
+  }
+
+  /** True while a master-bus capture stream is open for recording. */
+  isExportCaptureActive(): boolean {
+    return this.exportDest !== null;
+  }
+
+  /** True when at least one media track is currently sounding. */
+  hasActiveTracks(): boolean {
+    return this.active.size > 0;
+  }
+
   stopAll() {
-    for (const el of this.audioElements) {
-      try {
-        el.pause();
-      } catch {
-        // Ignore
-      }
+    for (const layerId of [...this.active.keys()]) {
+      this.stopTrack(layerId);
     }
-    this.audioElements = [];
-    for (const node of this.sourceNodes) {
-      try {
-        node.disconnect();
-      } catch {
-        // Ignore
-      }
-    }
-    this.sourceNodes = [];
   }
 }
 

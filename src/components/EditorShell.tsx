@@ -6,11 +6,13 @@ import {
   Download,
   History,
   ImagePlus,
+  Keyboard,
   Layers,
   MousePointer,
   Redo2,
   Save,
   Settings,
+  Settings2,
   Sliders,
   Sparkles,
   Square,
@@ -34,6 +36,8 @@ import type {
   WorkspaceId,
 } from '../engine/types';
 import { createNewLayer, upsertLayerKeyframe } from '../engine/projectStore';
+import { getPlaybackBounds, rippleDeleteLayer as rippleDeleteLayers } from '../engine/timelineOps';
+import { probeMediaDuration } from '../engine/mediaProbe';
 import { evaluateLayerTransform } from '../engine/interpolator';
 import {
   exportViaNativeEngine,
@@ -42,8 +46,18 @@ import {
   type NativeRenderResponse,
 } from '../engine/nativeClient';
 import { studioAudioEngine } from '../engine/audioEngine';
+import {
+  buildWebmFileName,
+  estimateAudioBitrate,
+  estimateVideoBitrate,
+  IDLE_WEBM_EXPORT,
+  patchWebmDuration,
+  pickWebmMimeType,
+  projectHasExportAudio,
+  type WebmExportState,
+} from '../engine/webmExport';
 import { CompositionViewer } from './CompositionViewer';
-import { TimelinePanel } from './TimelinePanel';
+import { TimelinePanel, type TimelineObjectKind } from './TimelinePanel';
 import { InspectorPanel } from './InspectorPanel';
 import { NodesWorkspace } from './NodesWorkspace';
 import { Stage3DWorkspace } from './Stage3DWorkspace';
@@ -53,6 +67,8 @@ import { ScriptWorkspace } from './ScriptWorkspace';
 import { ExportWorkspace } from './ExportWorkspace';
 import { CommandPalette, type PaletteCommand } from './CommandPalette';
 import { SnapshotsModal } from './SnapshotsModal';
+import { ShortcutsModal } from './ShortcutsModal';
+import { CompositionSettingsModal } from './CompositionSettingsModal';
 
 interface EditorShellProps {
   project: MotionProject;
@@ -77,8 +93,10 @@ const WORKSPACES: WorkspaceId[] = [
   'Color',
   'Audio',
   'Script',
-  'Export',
 ];
+
+// The Export panel is not a workspace tab. It opens from the Export button in
+// the header and closes back to the workspace the user came from.
 
 const SNAPSHOTS_KEY = 'motionstudio_snapshots_v1';
 
@@ -118,6 +136,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
   onOpenSettings,
 }) => {
   const [workspace, setWorkspace] = useState<WorkspaceId>('Edit');
+  const lastWorkspaceRef = useRef<WorkspaceId>('Edit');
   const [currentTime, setCurrentTime] = useState(1.2);
   const [isPlaying, setIsPlaying] = useState(false);
   const [playbackRate, setPlaybackRate] = useState(1);
@@ -128,6 +147,8 @@ export const EditorShell: React.FC<EditorShellProps> = ({
   const [snapEnabled, setSnapEnabled] = useState(settings.defaultSnap);
   const [showGrid, setShowGrid] = useState(false);
   const [showSafeAreas, setShowSafeAreas] = useState(settings.showSafeAreas);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [compositionSettingsOpen, setCompositionSettingsOpen] = useState(false);
   const [showGraphEditor, setShowGraphEditor] = useState(false);
   const [inspectorTab, setInspectorTab] = useState<'inspector' | 'effects' | 'media'>('inspector');
   const [mobilePane, setMobilePane] = useState<'viewer' | 'inspector'>('viewer');
@@ -137,18 +158,25 @@ export const EditorShell: React.FC<EditorShellProps> = ({
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [snapshotsOpen, setSnapshotsOpen] = useState(false);
   const [snapshots, setSnapshots] = useState<ProjectSnapshot[]>(() => loadSnapshots(project.id));
+  const [webmExport, setWebmExport] = useState<WebmExportState>(IDLE_WEBM_EXPORT);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const mediaInputRef = useRef<HTMLInputElement>(null);
   const msprojJsonRef = useRef<string>('');
   const canceledJobsRef = useRef<Set<string>>(new Set());
+  const layerClipboardRef = useRef<StudioLayer | null>(null);
   const exportTimersRef = useRef<Map<string, number>>(new Map());
+  const webmAbortRef = useRef(false);
+  // While a WebM recording runs, the mix must play even though the transport is
+  // not "playing" in the usual sense.
+  const webmRecordingAudioRef = useRef(false);
 
   useEffect(() => {
     setSnapshots(loadSnapshots(project.id));
   }, [project.id]);
 
   const switchWorkspace = (ws: WorkspaceId) => {
+    if (ws !== 'Export') lastWorkspaceRef.current = ws;
     setWorkspace(ws);
     if (ws === 'Animation') {
       setShowGraphEditor(true);
@@ -160,27 +188,50 @@ export const EditorShell: React.FC<EditorShellProps> = ({
     }
   };
 
-  // Sync audio playback with transport
+  // Esc closes the Export panel and returns to the editor workspace.
   useEffect(() => {
-    studioAudioEngine.syncPlayback(project, currentTime, isPlaying);
-  }, [isPlaying, project.id, project.masterGainDb]);
+    if (workspace !== 'Export') return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') switchWorkspace(lastWorkspaceRef.current);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [workspace]);
 
-  // Playback animation loop
+  // Sync audio playback with transport. This runs every frame so clips start
+  // and stop on their own boundaries and seeks re-align the media.
+  useEffect(() => {
+    studioAudioEngine.syncPlayback(
+      project,
+      currentTime,
+      isPlaying || webmRecordingAudioRef.current,
+    );
+  }, [isPlaying, currentTime, project]);
+
+  // Playback animation loop, limited to the work area when one is set.
   useEffect(() => {
     if (!isPlaying) return;
     let raf = 0;
     let last = performance.now();
+    const { start: rangeStart, end: rangeEnd } = getPlaybackBounds(project);
 
     const step = (now: number) => {
       const dt = Math.min(0.1, (now - last) / 1000) * playbackRate;
       last = now;
       setCurrentTime((prev) => {
+        if (dt >= 0 && (prev < rangeStart - 0.001 || prev >= rangeEnd - 0.001)) {
+          return rangeStart;
+        }
         const next = prev + dt;
-        if (next < 0) return loop ? project.duration : 0;
-        if (next >= project.duration) {
-          if (loop) return 0;
+        if (next >= rangeEnd) {
+          if (loop) return rangeStart;
           setIsPlaying(false);
-          return project.duration;
+          return rangeEnd;
+        }
+        if (next < rangeStart) {
+          if (loop) return rangeEnd - 0.001;
+          setIsPlaying(false);
+          return rangeStart;
         }
         return next;
       });
@@ -188,7 +239,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
     };
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
-  }, [isPlaying, loop, playbackRate, project.duration]);
+  }, [isPlaying, loop, playbackRate, project.duration, project.inPoint, project.outPoint]);
 
   // Clean up any in-flight export creep timers and audio on unmount
   useEffect(() => {
@@ -288,6 +339,17 @@ export const EditorShell: React.FC<EditorShellProps> = ({
       },
       recordHistory,
     );
+  };
+
+  const reorderLayer = (id: string, targetIndex: number) => {
+    const from = project.layers.findIndex((l) => l.id === id);
+    if (from < 0) return;
+    const next = [...project.layers];
+    const [moved] = next.splice(from, 1);
+    const insertAt = Math.max(0, Math.min(next.length, targetIndex));
+    if (insertAt === from) return;
+    next.splice(insertAt, 0, moved);
+    onChangeProject({ ...project, updatedAt: 'Just now', layers: next }, true);
   };
 
   const handleUpdateDuration = (nextDuration: number, extendBoundaryLayers = false) => {
@@ -450,6 +512,13 @@ export const EditorShell: React.FC<EditorShellProps> = ({
 
   const addLayer = (type: LayerType) => {
     const newLyr = createNewLayer(type, project.duration, project.layers.length + 1);
+    // New layers start at the playhead, like an edit inserted into the sequence.
+    const start = Math.min(
+      Math.max(0, Math.round(currentTime * 1000) / 1000),
+      Math.max(0, project.duration - 0.1),
+    );
+    newLyr.startTime = start;
+    newLyr.duration = Math.max(0.1, Math.round((project.duration - start) * 1000) / 1000);
     onChangeProject({
       ...project,
       updatedAt: 'Just now',
@@ -457,6 +526,82 @@ export const EditorShell: React.FC<EditorShellProps> = ({
     });
     setSelectedLayerId(newLyr.id);
     setActiveTool('select');
+  };
+
+  const addObject = (kind: TimelineObjectKind) => {
+    const mapping: Record<TimelineObjectKind, LayerType> = {
+      media: 'image',
+      text: 'text',
+      solid: 'shape',
+      adjustment: 'adjustment',
+      null: 'null',
+      shape: 'shape',
+      vector: 'shape',
+      camera: 'camera',
+    };
+    const layer = createNewLayer(mapping[kind], project.duration, project.layers.length + 1);
+    const start = Math.min(
+      Math.max(0, Math.round(currentTime * 1000) / 1000),
+      Math.max(0, project.duration - 0.1),
+    );
+    layer.startTime = start;
+    layer.duration = Math.max(0.1, Math.round((project.duration - start) * 1000) / 1000);
+    if (kind === 'solid') {
+      layer.name = `Solid ${project.layers.length + 1}`;
+      layer.shapeKind = 'rect';
+      layer.width = project.width;
+      layer.height = project.height;
+      layer.cornerRadius = 0;
+      layer.strokeWidth = 0;
+      layer.fillColor = '#e5e7eb';
+    } else if (kind === 'vector') {
+      layer.name = `Vector ${project.layers.length + 1}`;
+      layer.shapeKind = 'polygon';
+      layer.width = 360;
+      layer.height = 360;
+      layer.fillColor = '#22d3ee';
+      layer.strokeColor = '#a5f3fc';
+      layer.strokeWidth = 4;
+    } else if (kind === 'media') {
+      layer.name = `Media ${project.layers.length + 1}`;
+    }
+    onChangeProject({
+      ...project,
+      updatedAt: 'Just now',
+      layers: [layer, ...project.layers],
+    });
+    setSelectedLayerId(layer.id);
+    setActiveTool('select');
+  };
+
+  const copySelectedLayer = () => {
+    if (!selectedLayer) return;
+    layerClipboardRef.current = structuredClone(selectedLayer);
+  };
+
+  const pasteLayerAtPlayhead = () => {
+    const src = layerClipboardRef.current;
+    if (!src) return;
+    const start = Math.min(
+      Math.max(0, Math.round(currentTime * 1000) / 1000),
+      Math.max(0, project.duration - 0.1),
+    );
+    const copy: StudioLayer = {
+      ...structuredClone(src),
+      id: `lyr_paste_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+      name: `${src.name} Copy`,
+      startTime: start,
+      duration: Math.min(
+        src.duration,
+        Math.max(0.1, Math.round((project.duration - start) * 1000) / 1000),
+      ),
+    };
+    onChangeProject({
+      ...project,
+      updatedAt: 'Just now',
+      layers: [copy, ...project.layers],
+    });
+    setSelectedLayerId(copy.id);
   };
 
   const duplicateLayer = (id: string) => {
@@ -486,20 +631,33 @@ export const EditorShell: React.FC<EditorShellProps> = ({
     setSelectedLayerId(nextLayers[0]?.id ?? null);
   };
 
-  const splitSelectedAtPlayhead = () => {
-    if (!selectedLayer) return;
+  // Delete and close the gap: later clips slide left by the removed duration.
+  const rippleDeleteLayer = (id: string) => {
+    const nextLayers = rippleDeleteLayers(project.layers, id);
+    if (!nextLayers) return;
+    onChangeProject({
+      ...project,
+      updatedAt: 'Just now',
+      layers: nextLayers,
+    });
+    setSelectedLayerId(nextLayers[0]?.id ?? null);
+  };
+
+  const splitLayerAtPlayhead = (layerId?: string) => {
+    const target = layerId ? project.layers.find((l) => l.id === layerId) : selectedLayer;
+    if (!target) return;
     if (
-      currentTime <= selectedLayer.startTime + 0.1 ||
-      currentTime >= selectedLayer.startTime + selectedLayer.duration - 0.1
+      currentTime <= target.startTime + 0.1 ||
+      currentTime >= target.startTime + target.duration - 0.1
     ) {
       return;
     }
-    const leftDur = Math.round((currentTime - selectedLayer.startTime) * 100) / 100;
-    const rightDur = Math.round((selectedLayer.duration - leftDur) * 100) / 100;
+    const leftDur = Math.round((currentTime - target.startTime) * 100) / 100;
+    const rightDur = Math.round((target.duration - leftDur) * 100) / 100;
     const rightHalf: StudioLayer = {
-      ...structuredClone(selectedLayer),
+      ...structuredClone(target),
       id: `lyr_split_${Date.now().toString(36)}`,
-      name: `${selectedLayer.name} (2)`,
+      name: `${target.name} (2)`,
       startTime: currentTime,
       duration: rightDur,
     };
@@ -507,9 +665,41 @@ export const EditorShell: React.FC<EditorShellProps> = ({
       ...project,
       updatedAt: 'Just now',
       layers: project.layers.flatMap((l) =>
-        l.id === selectedLayer.id ? [{ ...l, duration: leftDur }, rightHalf] : [l],
+        l.id === target.id ? [{ ...l, duration: leftDur }, rightHalf] : [l],
       ),
     });
+  };
+
+  const splitSelectedAtPlayhead = () => splitLayerAtPlayhead();
+
+  const setInPoint = () => {
+    const time = Math.round(currentTime * 100) / 100;
+    onChangeProject({
+      ...project,
+      updatedAt: 'Just now',
+      inPoint: time,
+      outPoint:
+        project.outPoint !== undefined && project.outPoint <= time
+          ? Math.min(project.duration, Math.round((time + 0.1) * 100) / 100)
+          : project.outPoint,
+    });
+  };
+
+  const setOutPoint = () => {
+    const time = Math.round(currentTime * 100) / 100;
+    onChangeProject({
+      ...project,
+      updatedAt: 'Just now',
+      outPoint: time,
+      inPoint:
+        project.inPoint !== undefined && project.inPoint >= time
+          ? Math.max(0, Math.round((time - 0.1) * 100) / 100)
+          : project.inPoint,
+    });
+  };
+
+  const clearPlayRange = () => {
+    onChangeProject({ ...project, updatedAt: 'Just now', inPoint: undefined, outPoint: undefined });
   };
 
   const addMarkerAtPlayhead = () => {
@@ -535,6 +725,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
         setPaletteOpen((v) => !v);
         return;
       }
+      if (shortcutsOpen || paletteOpen) return;
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (e.code === 'Space') {
@@ -558,43 +749,108 @@ export const EditorShell: React.FC<EditorShellProps> = ({
         splitSelectedAtPlayhead();
       } else if (e.key.toLowerCase() === 'm' && !e.metaKey && !e.ctrlKey) {
         addMarkerAtPlayhead();
+      } else if (e.key.toLowerCase() === 'n' && !e.metaKey && !e.ctrlKey) {
+        setSnapEnabled((v) => !v);
+      } else if (e.key.toLowerCase() === 'i' && !e.metaKey && !e.ctrlKey) {
+        setInPoint();
+      } else if (e.key.toLowerCase() === 'o' && !e.metaKey && !e.ctrlKey) {
+        setOutPoint();
+      } else if (e.key.toLowerCase() === 'x' && !e.metaKey && !e.ctrlKey) {
+        clearPlayRange();
+      } else if (e.key === 'Delete' && selectedLayer) {
+        e.preventDefault();
+        deleteLayer(selectedLayer.id);
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        onSave();
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'd') {
+        e.preventDefault();
+        if (selectedLayerId) duplicateLayer(selectedLayerId);
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'c') {
+        e.preventDefault();
+        copySelectedLayer();
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'v') {
+        e.preventDefault();
+        pasteLayerAtPlayhead();
+      } else if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && selectedLayer) {
+        e.preventDefault();
+        const step = ((e.shiftKey ? 10 : 1) / Math.max(1, project.fps));
+        const nextStart = Math.min(
+          Math.max(0, project.duration - 0.1),
+          Math.max(0, selectedLayer.startTime + (e.key === 'ArrowLeft' ? -step : step)),
+        );
+        updateLayer(selectedLayer.id, { startTime: Math.round(nextStart * 1000) / 1000 });
+      } else if (e.key === '?' || (e.key === '/' && e.shiftKey)) {
+        e.preventDefault();
+        setShortcutsOpen(true);
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        setIsPlaying(false);
+        setCurrentTime(0);
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        setIsPlaying(false);
+        setCurrentTime(project.duration);
+      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        e.preventDefault();
+        const frameStep = (e.shiftKey ? 10 : 1) / Math.max(1, project.fps);
+        setIsPlaying(false);
+        setCurrentTime((t) => {
+          const next = t + (e.key === 'ArrowLeft' ? -frameStep : frameStep);
+          return Math.min(project.duration, Math.max(0, Math.round(next * 1000) / 1000));
+        });
+      } else if (/^[1-9]$/.test(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        const target = WORKSPACES[Number(e.key) - 1];
+        if (target) switchWorkspace(target);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onUndo, onRedo, selectedLayer, currentTime, project]);
 
-  const handleImportMedia = (files: FileList) => {
-    Array.from(files).forEach((file) => {
-      const reader = new FileReader();
-      reader.onload = () => {
-        const dataUrl = String(reader.result || '');
-        const kind: MediaAsset['kind'] = file.type.startsWith('video/')
-          ? 'video'
-          : file.type.startsWith('audio/')
-            ? 'audio'
-            : 'image';
-        const asset: MediaAsset = {
-          id: `med_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
-          name: file.name,
-          kind,
-          dataUrl,
-          sizeBytes: file.size,
-          addedAt: 'Just now',
-        };
-        const layerType: LayerType = kind === 'audio' ? 'audio' : kind === 'video' ? 'video' : 'image';
-        const layer = createNewLayer(layerType, project.duration, project.layers.length + 1, asset);
-        onChangeProject({
-          ...project,
-          updatedAt: 'Just now',
-          media: [asset, ...project.media],
-          layers: [layer, ...project.layers],
-        });
-        setSelectedLayerId(layer.id);
-        setInspectorTab('media');
+  const handleImportMedia = async (files: FileList) => {
+    // Import one file at a time and carry the updated project forward, so
+    // multi-file drops do not overwrite each other.
+    let working = project;
+    for (const file of Array.from(files)) {
+      const dataUrl = await new Promise<string>((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => resolve('');
+        reader.readAsDataURL(file);
+      });
+      if (!dataUrl) continue;
+      const kind: MediaAsset['kind'] = file.type.startsWith('video/')
+        ? 'video'
+        : file.type.startsWith('audio/')
+          ? 'audio'
+          : 'image';
+      const duration = kind === 'image' ? null : await probeMediaDuration(dataUrl, kind);
+      const asset: MediaAsset = {
+        id: `med_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+        name: file.name,
+        kind,
+        dataUrl,
+        sizeBytes: file.size,
+        addedAt: 'Just now',
+        duration: duration ?? undefined,
       };
-      reader.readAsDataURL(file);
-    });
+      const layerType: LayerType = kind === 'audio' ? 'audio' : kind === 'video' ? 'video' : 'image';
+      // Do not cut a long clip short: grow the composition to fit the media.
+      if (duration && duration > working.duration) {
+        working = { ...working, duration: Math.min(600, Math.ceil(duration)) };
+      }
+      const layer = createNewLayer(layerType, working.duration, working.layers.length + 1, asset);
+      working = {
+        ...working,
+        updatedAt: 'Just now',
+        media: [asset, ...working.media],
+        layers: [layer, ...working.layers],
+      };
+      onChangeProject(working);
+      setSelectedLayerId(layer.id);
+    }
+    setInspectorTab('media');
   };
 
   const handleNativeFrameData = (data: NativeRenderResponse) => {
@@ -636,6 +892,172 @@ export const EditorShell: React.FC<EditorShellProps> = ({
     a.href = url;
     a.download = `${slug}_frame.png`;
     a.click();
+  };
+
+  const exportWebM = async () => {
+    if (webmExport.status === 'recording') {
+      webmAbortRef.current = true;
+      return;
+    }
+    if (typeof MediaRecorder === 'undefined') {
+      setWebmExport({
+        status: 'failed',
+        progress: 0,
+        message: 'This browser cannot record video.',
+      });
+      return;
+    }
+
+    // The viewer canvas only exists in the editing layouts. When the user
+    // stands in the Export workspace, mount the editor for the recording and
+    // return to Export afterwards.
+    const prevWorkspace = workspace;
+    let switched = false;
+    if (!canvasRef.current) {
+      if (workspace !== 'Edit') {
+        setWorkspace('Edit');
+        switched = true;
+      }
+      for (let i = 0; i < 60 && !canvasRef.current; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+    }
+    const canvas = canvasRef.current;
+    if (!canvas) {
+      if (switched) setWorkspace(prevWorkspace);
+      setWebmExport({
+        status: 'failed',
+        progress: 0,
+        message: 'The viewer is not ready. Try again.',
+      });
+      return;
+    }
+    // A click is a user gesture: unlock audio now, before the async work, so
+    // the recording is allowed to carry sound.
+    const withAudio = projectHasExportAudio(project);
+    if (withAudio) studioAudioEngine.prime();
+
+    const mimeType = pickWebmMimeType(
+      (mime) => MediaRecorder.isTypeSupported(mime),
+      withAudio,
+    );
+    if (!mimeType) {
+      setWebmExport({
+        status: 'failed',
+        progress: 0,
+        message: 'This browser has no WebM recorder.',
+      });
+      return;
+    }
+
+    webmAbortRef.current = false;
+    setIsPlaying(false);
+    const prevSelected = selectedLayerId;
+    const prevSafe = showSafeAreas;
+    const prevGrid = showGrid;
+    setSelectedLayerId(null);
+    setShowSafeAreas(false);
+    setShowGrid(false);
+
+    const { start, end } = getPlaybackBounds(project);
+    const duration = Math.max(0.2, end - start);
+    const fps = Math.min(60, Math.max(12, Math.round(project.fps || 30)));
+    setCurrentTime(start);
+
+    const chunks: BlobPart[] = [];
+    let stream: MediaStream | null = null;
+    webmRecordingAudioRef.current = withAudio;
+    try {
+      const videoStream = canvas.captureStream(fps);
+      const audioStream = withAudio ? studioAudioEngine.startExportCapture() : null;
+      stream = new MediaStream([
+        ...videoStream.getTracks(),
+        ...(audioStream?.getAudioTracks() ?? []),
+      ]);
+      // Prime the mix on the first frame before the recorder starts, so the
+      // sound starts with the picture.
+      if (withAudio) studioAudioEngine.syncPlayback(project, start, true);
+      const recorder = new MediaRecorder(stream, {
+        mimeType,
+        videoBitsPerSecond: estimateVideoBitrate(canvas.width, canvas.height, fps),
+        ...(withAudio ? { audioBitsPerSecond: estimateAudioBitrate() } : {}),
+      });
+      const stopped = new Promise<void>((resolve) => {
+        recorder.onstop = () => resolve();
+      });
+      recorder.ondataavailable = (event) => {
+        if (event.data.size > 0) chunks.push(event.data);
+      };
+      recorder.start(120);
+      setWebmExport({ status: 'recording', progress: 0 });
+
+      const wallStart = performance.now();
+      await new Promise<void>((resolve) => {
+        const tick = () => {
+          if (webmAbortRef.current) {
+            resolve();
+            return;
+          }
+          const elapsed = (performance.now() - wallStart) / 1000;
+          setCurrentTime(Math.min(end, start + elapsed));
+          setWebmExport({
+            status: 'recording',
+            progress: Math.min(100, Math.round((elapsed / duration) * 100)),
+          });
+          if (elapsed >= duration) resolve();
+          else requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      });
+
+      // Stop the mix before the last settle, so the tail carries no blip.
+      webmRecordingAudioRef.current = false;
+      studioAudioEngine.stopAll();
+      setCurrentTime(start);
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      recorder.stop();
+      await stopped;
+
+      if (webmAbortRef.current || chunks.length === 0) {
+        setWebmExport({ status: 'canceled', progress: 0, message: 'Recording canceled.' });
+      } else {
+        // The recorder writes no clip length. Add it so players can show the
+        // total time instead of nothing.
+        const recordedMs = Math.round(performance.now() - wallStart);
+        const rawBytes = new Uint8Array(
+          await new Blob(chunks, { type: 'video/webm' }).arrayBuffer(),
+        );
+        const withDuration = patchWebmDuration(rawBytes, recordedMs);
+        const blob = new Blob([withDuration as unknown as BlobPart], { type: 'video/webm' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = buildWebmFileName(project.name);
+        a.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+        const megabytes = blob.size / (1024 * 1024);
+        const sizeLabel =
+          megabytes >= 0.1 ? `${megabytes.toFixed(1)} MB` : `${Math.max(1, Math.round(blob.size / 1024))} KB`;
+        setWebmExport({
+          status: 'done',
+          progress: 100,
+          message: withAudio
+            ? `Saved ${sizeLabel} WebM at viewer size with the mixed project audio.`
+            : `Saved ${sizeLabel} WebM at viewer size. This project has no audible clips, so the file is silent.`,
+        });
+      }
+    } catch {
+      setWebmExport({ status: 'failed', progress: 0, message: 'Recording failed in this browser.' });
+    } finally {
+      studioAudioEngine.stopExportCapture();
+      webmRecordingAudioRef.current = false;
+      studioAudioEngine.stopAll();
+      stream?.getTracks().forEach((track) => track.stop());
+      setSelectedLayerId(prevSelected);
+      setShowSafeAreas(prevSafe);
+      setShowGrid(prevGrid);
+      if (switched) setWorkspace(prevWorkspace);
+    }
   };
 
   const downloadProjectJson = async () => {
@@ -709,6 +1131,12 @@ export const EditorShell: React.FC<EditorShellProps> = ({
       run: () => switchWorkspace(ws),
     })),
     {
+      id: 'open_export',
+      label: 'Open Export Panel',
+      category: 'Workspace',
+      run: () => switchWorkspace('Export'),
+    },
+    {
       id: 'add_text',
       label: 'Add Text Layer',
       category: 'Layer',
@@ -748,6 +1176,34 @@ export const EditorShell: React.FC<EditorShellProps> = ({
       run: addMarkerAtPlayhead,
     },
     {
+      id: 'set_in',
+      label: 'Set Work Area In Point',
+      category: 'Timeline',
+      shortcut: 'I',
+      run: setInPoint,
+    },
+    {
+      id: 'set_out',
+      label: 'Set Work Area Out Point',
+      category: 'Timeline',
+      shortcut: 'O',
+      run: setOutPoint,
+    },
+    {
+      id: 'clear_range',
+      label: 'Clear Work Area',
+      category: 'Timeline',
+      shortcut: 'X',
+      run: clearPlayRange,
+    },
+    {
+      id: 'toggle_snap',
+      label: snapEnabled ? 'Disable Snapping' : 'Enable Snapping',
+      category: 'Timeline',
+      shortcut: 'N',
+      run: () => setSnapEnabled((v) => !v),
+    },
+    {
       id: 'toggle_safe',
       label: showSafeAreas ? 'Hide Safe Areas' : 'Show Safe Areas',
       category: 'Viewer',
@@ -766,6 +1222,71 @@ export const EditorShell: React.FC<EditorShellProps> = ({
       run: () => setSnapshotsOpen(true),
     },
     {
+      id: 'copy_layer',
+      label: 'Copy Selected Layer',
+      category: 'Layer',
+      shortcut: 'Ctrl+C',
+      run: copySelectedLayer,
+    },
+    {
+      id: 'paste_layer',
+      label: 'Paste Layer at Playhead',
+      category: 'Layer',
+      shortcut: 'Ctrl+V',
+      run: pasteLayerAtPlayhead,
+    },
+    {
+      id: 'duplicate_layer',
+      label: 'Duplicate Selected Layer',
+      category: 'Layer',
+      shortcut: 'Ctrl+D',
+      run: () => {
+        if (selectedLayerId) duplicateLayer(selectedLayerId);
+      },
+    },
+    {
+      id: 'delete_layer',
+      label: 'Delete Selected Layer',
+      category: 'Layer',
+      shortcut: 'Del',
+      run: () => {
+        if (selectedLayer) deleteLayer(selectedLayer.id);
+      },
+    },
+    {
+      id: 'jump_start',
+      label: 'Jump to Start',
+      category: 'Transport',
+      shortcut: 'Home',
+      run: () => {
+        setIsPlaying(false);
+        setCurrentTime(0);
+      },
+    },
+    {
+      id: 'jump_end',
+      label: 'Jump to End',
+      category: 'Transport',
+      shortcut: 'End',
+      run: () => {
+        setIsPlaying(false);
+        setCurrentTime(project.duration);
+      },
+    },
+    {
+      id: 'composition_settings',
+      label: 'Open Composition Settings',
+      category: 'Project',
+      run: () => setCompositionSettingsOpen(true),
+    },
+    {
+      id: 'open_shortcuts',
+      label: 'Show Keyboard Shortcuts',
+      category: 'Help',
+      shortcut: '?',
+      run: () => setShortcutsOpen(true),
+    },
+    {
       id: 'open_settings',
       label: 'Open Studio Settings',
       category: 'Studio',
@@ -780,7 +1301,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
     >
       {/* Top Toolbar */}
       <header
-        className="h-12 px-3 border-b flex items-center justify-between gap-2 shrink-0"
+        className="h-9 px-2 border-b flex items-center justify-between gap-1.5 shrink-0"
         style={{ backgroundColor: 'var(--ms-panel)', borderColor: 'var(--ms-border)' }}
       >
         <div className="flex items-center gap-2 min-w-0">
@@ -788,7 +1309,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
             type="button"
             onClick={onBackHome}
             aria-label="Back to projects"
-            className="p-1.5 rounded-md border cursor-pointer hover:opacity-90 shrink-0"
+            className="p-1.5 rounded-[2px] border cursor-pointer hover:opacity-90 shrink-0"
             style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
           >
             <ArrowLeft className="w-4 h-4" />
@@ -797,10 +1318,10 @@ export const EditorShell: React.FC<EditorShellProps> = ({
           <img
             src="/branding/ic_motion_studio_logo.png"
             alt="MotionStudio"
-            className="w-6 h-6 rounded shrink-0 hidden sm:block"
+            className="w-6 h-6 rounded-[2px] shrink-0 hidden sm:block"
           />
 
-          <span className="font-display text-sm font-semibold truncate max-w-[120px] sm:max-w-[180px]">
+          <span className="font-display text-[12px] font-semibold truncate max-w-[120px] sm:max-w-[180px]">
             {project.name}
           </span>
 
@@ -815,19 +1336,15 @@ export const EditorShell: React.FC<EditorShellProps> = ({
         {/* Workspace Switcher */}
         <nav
           aria-label="Workspaces"
-          className="hidden xl:flex items-center gap-0.5 p-1 rounded-lg border"
-          style={{ backgroundColor: 'var(--ms-panel-alt)', borderColor: 'var(--ms-border)' }}
+          className="hidden xl:flex items-stretch gap-0 h-full"
         >
           {WORKSPACES.map((ws) => (
             <button
               key={ws}
               type="button"
               onClick={() => switchWorkspace(ws)}
-              className="px-2.5 py-1 rounded text-xs font-medium cursor-pointer transition-colors whitespace-nowrap"
-              style={{
-                backgroundColor: workspace === ws ? 'var(--ms-surface)' : 'transparent',
-                color: workspace === ws ? 'var(--ms-accent)' : 'var(--ms-text-muted)',
-              }}
+              className={`ms-tab ${workspace === ws ? 'is-active' : ''}`}
+              style={{ fontSize: 11 }}
             >
               {ws}
             </button>
@@ -840,7 +1357,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
             type="button"
             onClick={() => setPaletteOpen(true)}
             aria-label="Command Palette (Ctrl+K)"
-            className="hidden sm:inline-flex items-center gap-1.5 px-2 py-1.5 rounded-md border text-xs cursor-pointer"
+            className="hidden sm:inline-flex items-center gap-1.5 px-2 py-1.5 rounded-[2px] border text-[11px] cursor-pointer"
             style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)', color: 'var(--ms-text-muted)' }}
           >
             <Command className="w-3.5 h-3.5" />
@@ -850,7 +1367,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
             type="button"
             onClick={() => setSnapshotsOpen(true)}
             aria-label="Version Snapshots"
-            className="p-1.5 rounded-md border cursor-pointer"
+            className="p-1.5 rounded-[2px] border cursor-pointer"
             style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
           >
             <History className="w-4 h-4" />
@@ -860,7 +1377,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
             onClick={onUndo}
             disabled={!canUndo}
             aria-label="Undo"
-            className="p-1.5 rounded-md border cursor-pointer disabled:opacity-35"
+            className="p-1.5 rounded-[2px] border cursor-pointer disabled:opacity-35"
             style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
           >
             <Undo2 className="w-4 h-4" />
@@ -870,7 +1387,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
             onClick={onRedo}
             disabled={!canRedo}
             aria-label="Redo"
-            className="p-1.5 rounded-md border cursor-pointer disabled:opacity-35"
+            className="p-1.5 rounded-[2px] border cursor-pointer disabled:opacity-35"
             style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
           >
             <Redo2 className="w-4 h-4" />
@@ -879,7 +1396,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
             type="button"
             onClick={onSave}
             aria-label="Save project"
-            className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-xs font-medium cursor-pointer"
+            className="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-[2px] border text-[11px] font-medium cursor-pointer hover:bg-white/5"
             style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
           >
             <Save className="w-3.5 h-3.5" />
@@ -887,22 +1404,51 @@ export const EditorShell: React.FC<EditorShellProps> = ({
           </button>
           <button
             type="button"
+            onClick={() => setCompositionSettingsOpen(true)}
+            aria-label="Composition settings"
+            title="Composition settings"
+            className="p-1.5 rounded-[2px] border cursor-pointer"
+            style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
+          >
+            <Settings2 className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setShortcutsOpen(true)}
+            aria-label="Keyboard shortcuts"
+            title="Keyboard shortcuts ( ? )"
+            className="hidden sm:inline-flex p-1.5 rounded-[2px] border cursor-pointer"
+            style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
+          >
+            <Keyboard className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
             onClick={onOpenSettings}
             aria-label="Open Settings"
-            className="p-1.5 rounded-md border cursor-pointer"
+            className="p-1.5 rounded-[2px] border cursor-pointer"
             style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
           >
             <Settings className="w-4 h-4" />
           </button>
           <button
             type="button"
-            onClick={() => switchWorkspace('Export')}
-            aria-label="Export composition"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold cursor-pointer whitespace-nowrap"
-            style={{ backgroundColor: 'var(--ms-accent)', color: 'var(--ms-accent-fg)' }}
+            onClick={() =>
+              switchWorkspace(workspace === 'Export' ? lastWorkspaceRef.current : 'Export')
+            }
+            aria-label={workspace === 'Export' ? 'Close export panel' : 'Export composition'}
+            aria-pressed={workspace === 'Export'}
+            title={workspace === 'Export' ? 'Close export panel (Esc)' : 'Open export panel'}
+            className="ms-btn ms-btn--accent"
           >
-            <Download className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Export</span>
+            {workspace === 'Export' ? (
+              <ArrowLeft className="w-3.5 h-3.5" />
+            ) : (
+              <Download className="w-3.5 h-3.5" />
+            )}
+            <span className="hidden sm:inline">
+              {workspace === 'Export' ? 'Close' : 'Export'}
+            </span>
           </button>
         </div>
       </header>
@@ -918,7 +1464,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
               key={`mob_${ws}`}
               type="button"
               onClick={() => switchWorkspace(ws)}
-              className="px-2.5 py-1 rounded text-xs font-medium cursor-pointer whitespace-nowrap shrink-0"
+              className="px-2.5 py-1 rounded-[2px] text-[11px] font-medium cursor-pointer whitespace-nowrap shrink-0"
               style={{
                 backgroundColor: workspace === ws ? 'var(--ms-surface)' : 'transparent',
                 color: workspace === ws ? 'var(--ms-accent)' : 'var(--ms-text-muted)',
@@ -930,13 +1476,13 @@ export const EditorShell: React.FC<EditorShellProps> = ({
         </div>
         {workspace !== 'Export' && workspace !== 'Script' && workspace !== 'Nodes' && (
           <div
-            className="flex lg:hidden items-center p-0.5 rounded border shrink-0"
+            className="flex lg:hidden items-center p-0.5 rounded-[2px] border shrink-0"
             style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel)' }}
           >
             <button
               type="button"
               onClick={() => setMobilePane('viewer')}
-              className="px-2 py-0.5 rounded text-[11px] font-medium cursor-pointer"
+              className="px-2 py-0.5 rounded-[2px] text-[11px] font-medium cursor-pointer"
               style={{
                 backgroundColor: mobilePane === 'viewer' ? 'var(--ms-surface)' : 'transparent',
                 color: mobilePane === 'viewer' ? 'var(--ms-accent)' : 'var(--ms-text-muted)',
@@ -947,7 +1493,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
             <button
               type="button"
               onClick={() => setMobilePane('inspector')}
-              className="px-2 py-0.5 rounded text-[11px] font-medium cursor-pointer"
+              className="px-2 py-0.5 rounded-[2px] text-[11px] font-medium cursor-pointer"
               style={{
                 backgroundColor: mobilePane === 'inspector' ? 'var(--ms-surface)' : 'transparent',
                 color: mobilePane === 'inspector' ? 'var(--ms-accent)' : 'var(--ms-text-muted)',
@@ -971,6 +1517,8 @@ export const EditorShell: React.FC<EditorShellProps> = ({
           }}
           onJobAction={handleJobAction}
           onExportFramePng={exportFramePng}
+          onExportWebM={exportWebM}
+          webmExport={webmExport}
           onDownloadProjectJson={downloadProjectJson}
         />
       ) : (
@@ -985,7 +1533,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
                 type="button"
                 onClick={() => setActiveTool('select')}
                 aria-label="Selection tool"
-                className="p-2 rounded-lg cursor-pointer"
+                className="p-2 rounded-[3px] cursor-pointer"
                 style={{
                   backgroundColor: activeTool === 'select' ? 'var(--ms-surface)' : 'transparent',
                   color: activeTool === 'select' ? 'var(--ms-accent)' : 'var(--ms-text-muted)',
@@ -997,7 +1545,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
                 type="button"
                 onClick={() => addLayer('text')}
                 aria-label="Add Text Layer"
-                className="p-2 rounded-lg cursor-pointer hover:bg-white/5"
+                className="p-2 rounded-[3px] cursor-pointer hover:bg-white/5"
                 style={{ color: 'var(--ms-text-muted)' }}
               >
                 <Type className="w-4 h-4" />
@@ -1006,7 +1554,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
                 type="button"
                 onClick={() => addLayer('shape')}
                 aria-label="Add Shape Layer"
-                className="p-2 rounded-lg cursor-pointer hover:bg-white/5"
+                className="p-2 rounded-[3px] cursor-pointer hover:bg-white/5"
                 style={{ color: 'var(--ms-text-muted)' }}
               >
                 <Square className="w-4 h-4" />
@@ -1015,7 +1563,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
                 type="button"
                 onClick={() => addLayer('3d')}
                 aria-label="Add 3D Layer"
-                className="p-2 rounded-lg cursor-pointer hover:bg-white/5"
+                className="p-2 rounded-[3px] cursor-pointer hover:bg-white/5"
                 style={{ color: 'var(--ms-text-muted)' }}
               >
                 <Box className="w-4 h-4" />
@@ -1024,7 +1572,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
                 type="button"
                 onClick={() => setInspectorTab('effects')}
                 aria-label="Effects Browser"
-                className="p-2 rounded-lg cursor-pointer hover:bg-white/5"
+                className="p-2 rounded-[3px] cursor-pointer hover:bg-white/5"
                 style={{
                   color: inspectorTab === 'effects' ? 'var(--ms-accent)' : 'var(--ms-text-muted)',
                 }}
@@ -1035,7 +1583,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
                 type="button"
                 onClick={() => mediaInputRef.current?.click()}
                 aria-label="Import Media"
-                className="p-2 rounded-lg cursor-pointer hover:bg-white/5"
+                className="p-2 rounded-[3px] cursor-pointer hover:bg-white/5"
                 style={{ color: 'var(--ms-text-muted)' }}
               >
                 <ImagePlus className="w-4 h-4" />
@@ -1044,7 +1592,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
                 type="button"
                 onClick={() => setInspectorTab('inspector')}
                 aria-label="Layer Properties"
-                className="p-2 rounded-lg cursor-pointer hover:bg-white/5"
+                className="p-2 rounded-[3px] cursor-pointer hover:bg-white/5"
                 style={{
                   color: inspectorTab === 'inspector' ? 'var(--ms-accent)' : 'var(--ms-text-muted)',
                 }}
@@ -1055,7 +1603,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
                 type="button"
                 onClick={() => setShowGraphEditor((v) => !v)}
                 aria-label="Toggle Graph Editor"
-                className="p-2 rounded-lg cursor-pointer hover:bg-white/5"
+                className="p-2 rounded-[3px] cursor-pointer hover:bg-white/5"
                 style={{
                   color: showGraphEditor ? 'var(--ms-accent)' : 'var(--ms-text-muted)',
                 }}
@@ -1281,6 +1829,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
               selectedLayerId={selectedLayerId}
               snapEnabled={snapEnabled}
               showGraphEditor={showGraphEditor}
+              isPlaying={isPlaying}
               onToggleGraphEditor={setShowGraphEditor}
               onSeek={(t) => {
                 setIsPlaying(false);
@@ -1289,11 +1838,23 @@ export const EditorShell: React.FC<EditorShellProps> = ({
               onSelectLayer={(id) => setSelectedLayerId(id)}
               onToggleSnap={() => setSnapEnabled((s) => !s)}
               onAddLayer={addLayer}
+              onAddObject={addObject}
               onSplitAtPlayhead={splitSelectedAtPlayhead}
               onAddMarker={addMarkerAtPlayhead}
+              onSetInPoint={setInPoint}
+              onSetOutPoint={setOutPoint}
+              onClearPlayRange={clearPlayRange}
               onUpdateLayer={updateLayer}
               onUpdateDuration={handleUpdateDuration}
               onUpdateLayerAndDuration={handleUpdateLayerAndDuration}
+              onReorderLayer={reorderLayer}
+              onDuplicateLayer={duplicateLayer}
+              onDeleteLayer={deleteLayer}
+              onRippleDeleteLayer={rippleDeleteLayer}
+              onSplitLayerAtPlayhead={splitLayerAtPlayhead}
+              onUpdateMarkers={(markers) =>
+                onChangeProject({ ...project, updatedAt: 'Just now', markers })
+              }
               onToggleKeyframeAtPlayhead={toggleKeyframeAtPlayhead}
               onUpdateKeyframeInterpolation={updateKeyframeInterpolation}
               onUpdateCaptions={(captions: CaptionCue[]) =>
@@ -1304,10 +1865,49 @@ export const EditorShell: React.FC<EditorShellProps> = ({
         </div>
       )}
 
+      {webmExport.status === 'recording' && (
+        <div
+          className="fixed bottom-4 right-4 z-[60] flex items-center gap-3 px-3.5 py-2 rounded-[3px] border shadow-xl text-[11px]"
+          style={{
+            backgroundColor: 'var(--ms-panel)',
+            borderColor: '#f43f5e',
+            color: 'var(--ms-text)',
+          }}
+          role="status"
+        >
+          <span
+            className="inline-block w-2 h-2 rounded-full"
+            style={{ backgroundColor: '#f43f5e' }}
+          />
+          <span>Recording preview · {webmExport.progress}%</span>
+          <button
+            type="button"
+            onClick={() => {
+              webmAbortRef.current = true;
+            }}
+            className="px-2 py-0.5 rounded-[2px] border cursor-pointer text-[11px]"
+            style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
+          >
+            Stop
+          </button>
+        </div>
+      )}
+
       <CommandPalette
         open={paletteOpen}
         commands={paletteCommands}
         onClose={() => setPaletteOpen(false)}
+      />
+
+      <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+
+      <CompositionSettingsModal
+        open={compositionSettingsOpen}
+        project={project}
+        onClose={() => setCompositionSettingsOpen(false)}
+        onSave={(patch) =>
+          onChangeProject({ ...project, ...patch, updatedAt: 'Just now' }, true)
+        }
       />
 
       <SnapshotsModal

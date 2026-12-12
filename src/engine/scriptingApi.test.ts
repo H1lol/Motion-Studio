@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runStudioScript } from './scriptingApi';
-import { createStarterProjects } from './projectStore';
+import { createStarterProjects } from './projectFixtures';
 
 test('runStudioScript creates layers, expressions, effects, and captions transactionally', () => {
   const base = createStarterProjects()[0];

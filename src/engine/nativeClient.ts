@@ -25,6 +25,7 @@ export interface NativeHealthResponse {
   ok: boolean;
   engine?: string;
   decoderBackend?: string;
+  ffmpeg?: boolean;
   fonts?: string[];
   error?: string;
 }

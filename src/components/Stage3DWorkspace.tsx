@@ -273,7 +273,12 @@ export const Stage3DWorkspace: React.FC<Stage3DWorkspaceProps> = ({
     }
 
     const activeLayers = project.layers.filter(
-      (l) => l.type !== 'audio' && l.type !== 'camera' && l.type !== 'light' && isLayerActiveAtTime(l, currentTime),
+      (l) =>
+        l.type !== 'audio' &&
+        l.type !== 'camera' &&
+        l.type !== 'light' &&
+        l.type !== 'null' &&
+        isLayerActiveAtTime(l, currentTime),
     );
 
     activeLayers.forEach((layer, idx) => {
@@ -393,7 +398,7 @@ export const Stage3DWorkspace: React.FC<Stage3DWorkspaceProps> = ({
     <div className="flex-1 min-h-0 min-w-0 flex flex-col md:flex-row" style={{ backgroundColor: 'var(--ms-viewer-bg)' }}>
       <div className="flex-1 min-h-0 min-w-0 flex flex-col">
         <div
-          className="flex items-center justify-between gap-2 px-4 h-10 border-b shrink-0 text-xs overflow-x-auto"
+          className="flex items-center justify-between gap-2 px-2.5 h-8 border-b shrink-0 text-[11px] overflow-x-auto"
           style={{ backgroundColor: 'var(--ms-panel)', borderColor: 'var(--ms-border)' }}
         >
           <div className="flex items-center gap-2 font-semibold whitespace-nowrap shrink-0">
@@ -401,13 +406,13 @@ export const Stage3DWorkspace: React.FC<Stage3DWorkspaceProps> = ({
             <span>3D Stage Viewport</span>
           </div>
           <div className="flex items-center gap-2 shrink-0">
-            <div className="flex items-center p-0.5 rounded border" style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}>
+            <div className="flex items-center p-0.5 rounded-[2px] border" style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}>
               {(['wireframe', 'solid', 'material', 'rendered'] as ViewportShadingMode[]).map((mode) => (
                 <button
                   key={mode}
                   type="button"
                   onClick={() => setShadingMode(mode)}
-                  className="px-2 py-0.5 rounded text-[11px] capitalize cursor-pointer"
+                  className="px-2 py-0.5 rounded-[2px] text-[11px] capitalize cursor-pointer"
                   style={{
                     backgroundColor: shadingMode === mode ? 'var(--ms-surface)' : 'transparent',
                     color: shadingMode === mode ? 'var(--ms-accent)' : 'var(--ms-text-muted)',
@@ -436,7 +441,7 @@ export const Stage3DWorkspace: React.FC<Stage3DWorkspaceProps> = ({
                 setOrbitPitch(18);
               }}
               aria-label="Reset 3D camera"
-              className="p-1.5 rounded border cursor-pointer"
+              className="p-1.5 rounded-[2px] border cursor-pointer"
               style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
             >
               <RotateCcw className="w-3.5 h-3.5" />
@@ -446,7 +451,7 @@ export const Stage3DWorkspace: React.FC<Stage3DWorkspaceProps> = ({
 
         <div className="flex-1 min-h-0 relative" data-testid="stage-3d-viewport">
           {webglUnavailable ? (
-            <div className="w-full h-full flex items-center justify-center text-xs" style={{ color: 'var(--ms-text-muted)' }}>
+            <div className="w-full h-full flex items-center justify-center text-[11px]" style={{ color: 'var(--ms-text-muted)' }}>
               3D WebGL preview unavailable in this browser context. Edit XYZ coordinates on the right.
             </div>
           ) : (
@@ -459,14 +464,14 @@ export const Stage3DWorkspace: React.FC<Stage3DWorkspaceProps> = ({
         className="w-full md:w-64 border-t md:border-t-0 md:border-l p-4 flex flex-col gap-3 overflow-y-auto shrink-0"
         style={{ backgroundColor: 'var(--ms-panel)', borderColor: 'var(--ms-border)' }}
       >
-        <div className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--ms-text-muted)' }}>
+        <div className="ms-label" style={{ color: 'var(--ms-text-muted)' }}>
           3D Stage & Material
         </div>
         <select
           aria-label="3D target layer"
           value={selectedLayer?.id ?? ''}
           onChange={(e) => onSelectLayer(e.target.value)}
-          className="w-full px-2.5 py-1.5 rounded border text-xs"
+          className="w-full px-2.5 py-1.5 rounded-[2px] border text-[11px]"
           style={{ backgroundColor: 'var(--ms-panel-alt)', borderColor: 'var(--ms-border)' }}
         >
           {project.layers.filter((l) => l.type !== 'audio').map((l) => (
@@ -478,7 +483,7 @@ export const Stage3DWorkspace: React.FC<Stage3DWorkspaceProps> = ({
 
         {selectedLayer && (
           <>
-            <label className="flex flex-col gap-1 text-xs">
+            <label className="flex flex-col gap-1 text-[11px]">
               <span style={{ color: 'var(--ms-text-muted)' }}>3D Geometry Mesh</span>
               <select
                 aria-label="3D geometry mesh"
@@ -489,7 +494,7 @@ export const Stage3DWorkspace: React.FC<Stage3DWorkspaceProps> = ({
                     geometryKind: e.target.value as Layer3DProps['geometryKind'],
                   })
                 }
-                className="px-2 py-1.5 rounded border text-xs"
+                className="px-2 py-1.5 rounded-[2px] border text-[11px]"
                 style={{ backgroundColor: 'var(--ms-panel-alt)', borderColor: 'var(--ms-border)' }}
               >
                 <option value="plane">Plane Card</option>
@@ -508,7 +513,7 @@ export const Stage3DWorkspace: React.FC<Stage3DWorkspaceProps> = ({
               ] as const
             ).map(([prop, label, min, max, unit]) => (
               <div key={prop} className="flex flex-col gap-1">
-                <div className="flex items-center justify-between text-xs">
+                <div className="flex items-center justify-between text-[11px]">
                   <span>{label}</span>
                   <span className="font-mono tabular-nums" style={{ color: 'var(--ms-accent)' }}>
                     {selectedLayer.transform[prop]}{unit}
@@ -528,7 +533,7 @@ export const Stage3DWorkspace: React.FC<Stage3DWorkspaceProps> = ({
               </div>
             ))}
 
-            <div className="flex flex-col gap-1 pt-2 border-t text-xs" style={{ borderColor: 'var(--ms-border)' }}>
+            <div className="flex flex-col gap-1 pt-2 border-t text-[11px]" style={{ borderColor: 'var(--ms-border)' }}>
               <div className="flex justify-between">
                 <span style={{ color: 'var(--ms-text-muted)' }}>Roughness</span>
                 <span className="font-mono tabular-nums">{activeThreeD.roughness.toFixed(2)}</span>
@@ -598,7 +603,7 @@ export const Stage3DWorkspace: React.FC<Stage3DWorkspaceProps> = ({
             a.click();
             URL.revokeObjectURL(url);
           }}
-          className="mt-auto inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-md border text-xs font-medium cursor-pointer"
+          className="mt-auto inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-[2px] border text-[11px] font-medium cursor-pointer"
           style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
         >
           <Download className="w-3.5 h-3.5" />

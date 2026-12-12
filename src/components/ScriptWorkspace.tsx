@@ -37,10 +37,10 @@ export const ScriptWorkspace: React.FC<ScriptWorkspaceProps> = ({
       style={{ backgroundColor: 'var(--ms-viewer-bg)' }}
     >
       <div
-        className="flex items-center justify-between gap-3 px-4 h-10 border-b shrink-0 overflow-x-auto"
+        className="flex items-center justify-between gap-3 px-2.5 h-8 border-b shrink-0 overflow-x-auto"
         style={{ backgroundColor: 'var(--ms-panel)', borderColor: 'var(--ms-border)' }}
       >
-        <div className="flex items-center gap-2 text-xs font-semibold whitespace-nowrap">
+        <div className="flex items-center gap-2 text-[11px] font-semibold whitespace-nowrap">
           <Code2 className="w-4 h-4" style={{ color: 'var(--ms-accent)' }} />
           <span>Procedural Scripting Console</span>
         </div>
@@ -54,7 +54,7 @@ export const ScriptWorkspace: React.FC<ScriptWorkspaceProps> = ({
               setSelectedPresetId(e.target.value);
               if (preset) setCode(preset.code);
             }}
-            className="px-2.5 py-1 rounded border text-xs"
+            className="px-2.5 py-1 rounded-[2px] border text-[11px]"
             style={{ backgroundColor: 'var(--ms-panel-alt)', borderColor: 'var(--ms-border)' }}
           >
             {SAMPLE_SCRIPTS.map((s) => (
@@ -72,7 +72,7 @@ export const ScriptWorkspace: React.FC<ScriptWorkspaceProps> = ({
               setLastError(null);
             }}
             aria-label="Reset script template"
-            className="p-1.5 rounded border cursor-pointer"
+            className="p-1.5 rounded-[2px] border cursor-pointer"
             style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
           >
             <RotateCcw className="w-3.5 h-3.5" />
@@ -81,7 +81,7 @@ export const ScriptWorkspace: React.FC<ScriptWorkspaceProps> = ({
           <button
             type="button"
             onClick={handleRun}
-            className="inline-flex items-center gap-1.5 px-3 py-1 rounded text-xs font-semibold cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-[2px] text-[11px] font-semibold cursor-pointer whitespace-nowrap"
             style={{ backgroundColor: 'var(--ms-accent)', color: 'var(--ms-accent-fg)' }}
           >
             <Play className="w-3.5 h-3.5" />
@@ -97,7 +97,7 @@ export const ScriptWorkspace: React.FC<ScriptWorkspaceProps> = ({
             value={code}
             onChange={(e) => setCode(e.target.value)}
             spellCheck={false}
-            className="flex-1 w-full p-4 resize-none font-mono text-xs leading-relaxed outline-none"
+            className="flex-1 w-full p-4 resize-none font-mono text-[11px] leading-relaxed outline-none"
             style={{ backgroundColor: 'var(--ms-bg)', color: 'var(--ms-text)' }}
           />
         </div>
@@ -106,14 +106,14 @@ export const ScriptWorkspace: React.FC<ScriptWorkspaceProps> = ({
           className="flex flex-col min-h-0 p-3 gap-2.5 overflow-y-auto"
           style={{ backgroundColor: 'var(--ms-panel)' }}
         >
-          <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--ms-text-muted)' }}>
+          <div className="flex items-center gap-1.5 ms-label" style={{ color: 'var(--ms-text-muted)' }}>
             <Terminal className="w-3.5 h-3.5" />
             <span>Console Output</span>
           </div>
 
           {lastError && (
             <div
-              className="p-2.5 rounded border text-xs font-mono"
+              className="p-2.5 rounded-[2px] border text-[11px] font-mono"
               style={{
                 borderColor: '#f43f5e',
                 backgroundColor: 'rgba(244, 63, 94, 0.1)',
@@ -125,7 +125,7 @@ export const ScriptWorkspace: React.FC<ScriptWorkspaceProps> = ({
           )}
 
           <div
-            className="flex-1 rounded border p-2.5 font-mono text-[11px] leading-relaxed overflow-y-auto flex flex-col gap-1"
+            className="flex-1 rounded-[2px] border p-2.5 font-mono text-[11px] leading-relaxed overflow-y-auto flex flex-col gap-1"
             style={{
               backgroundColor: 'var(--ms-bg)',
               borderColor: 'var(--ms-border)',

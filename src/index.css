@@ -4,75 +4,88 @@
 @layer base {
   :root,
   [data-theme="motion-dark"] {
-    --ms-bg: #0e0e11;
-    --ms-panel: #141419;
-    --ms-panel-alt: #191920;
-    --ms-surface: #202029;
-    --ms-border: #282834;
-    --ms-border-strong: #373748;
-    --ms-text: #f1f1f5;
-    --ms-text-muted: #9898aa;
-    --ms-text-dim: #6c6c7d;
-    --ms-accent: #a78bfa;
-    --ms-accent-strong: #8b5cf6;
+    /* Neutral graphite chrome — reads like an NLE, not a web dashboard. */
+    --ms-bg: #0f0f11;
+    --ms-panel: #16161a;
+    --ms-panel-alt: #1b1b20;
+    --ms-surface: #25252b;
+    --ms-border: #2a2a31;
+    --ms-border-strong: #3b3b45;
+    --ms-text: #e7e7ea;
+    --ms-text-muted: #9a9aa4;
+    --ms-text-dim: #6d6d78;
+    --ms-accent: #8b7cf6;
+    --ms-accent-strong: #6d5ce7;
     --ms-accent-fg: #0b0914;
-    --ms-viewer-bg: #09090b;
-    --ms-checker-a: #16161b;
-    --ms-checker-b: #1e1e25;
+    --ms-scrim: rgba(0, 0, 0, 0.62);
+    --ms-selection: #4d7cff;
+    --ms-viewer-bg: #08080a;
+    --ms-checker-a: #141418;
+    --ms-checker-b: #1b1b21;
+    /* Density scale: 22px controls, 24px rows, 2px radii. */
+    --ms-ctl-h: 22px;
+    --ms-row-h: 24px;
+    --ms-radius: 2px;
   }
 
   [data-theme="dark"] {
-    --ms-bg: #111214;
-    --ms-panel: #17181c;
-    --ms-panel-alt: #1d1e24;
-    --ms-surface: #25272f;
-    --ms-border: #2e313b;
-    --ms-border-strong: #3e4250;
-    --ms-text: #f3f4f6;
-    --ms-text-muted: #9ca3af;
-    --ms-text-dim: #6b7280;
-    --ms-accent: #a78bfa;
-    --ms-accent-strong: #7c3aed;
-    --ms-accent-fg: #ffffff;
-    --ms-viewer-bg: #0b0c0e;
-    --ms-checker-a: #17191d;
-    --ms-checker-b: #202329;
+    --ms-bg: #101013;
+    --ms-panel: #17171b;
+    --ms-panel-alt: #1c1c21;
+    --ms-surface: #26262c;
+    --ms-border: #2b2b32;
+    --ms-border-strong: #3d3d47;
+    --ms-text: #e9e9ec;
+    --ms-text-muted: #9ea0a8;
+    --ms-text-dim: #70707b;
+    --ms-accent: #8b7cf6;
+    --ms-accent-strong: #6d5ce7;
+    --ms-accent-fg: #0b0914;
+    --ms-scrim: rgba(0, 0, 0, 0.62);
+    --ms-selection: #4d7cff;
+    --ms-viewer-bg: #08080a;
+    --ms-checker-a: #151519;
+    --ms-checker-b: #1d1d23;
   }
 
   [data-theme="light"] {
-    --ms-bg: #f3f4f7;
-    --ms-panel: #ffffff;
-    --ms-panel-alt: #f8f9fb;
-    --ms-surface: #ebedf2;
-    --ms-border: #dde0e8;
-    --ms-border-strong: #c4c9d6;
-    --ms-text: #14151a;
-    --ms-text-muted: #525666;
-    --ms-text-dim: #7a7f91;
-    --ms-accent: #6d28d9;
-    --ms-accent-strong: #5b21b6;
+    --ms-bg: #eceef1;
+    --ms-panel: #fbfbfc;
+    --ms-panel-alt: #f2f3f6;
+    --ms-surface: #e3e5eb;
+    --ms-border: #d3d6de;
+    --ms-border-strong: #b9bec9;
+    --ms-text: #131418;
+    --ms-text-muted: #4e525d;
+    --ms-text-dim: #767b87;
+    --ms-accent: #5b46d6;
+    --ms-accent-strong: #4a37bd;
     --ms-accent-fg: #ffffff;
-    --ms-viewer-bg: #e5e7ee;
-    --ms-checker-a: #dcdde4;
-    --ms-checker-b: #ebecf2;
+    --ms-scrim: rgba(18, 20, 26, 0.32);
+    --ms-selection: #2563eb;
+    --ms-viewer-bg: #dfe2e8;
+    --ms-checker-a: #d8dae1;
+    --ms-checker-b: #e7e9ee;
   }
 
   [data-theme="high-contrast"] {
     --ms-bg: #000000;
-    --ms-panel: #0a0a0d;
-    --ms-panel-alt: #111116;
-    --ms-surface: #1b1b22;
-    --ms-border: #525266;
-    --ms-border-strong: #8585a3;
+    --ms-panel: #0b0b0e;
+    --ms-panel-alt: #141418;
+    --ms-surface: #22222a;
+    --ms-border: #5b5b6d;
+    --ms-border-strong: #8f8fa8;
     --ms-text: #ffffff;
-    --ms-text-muted: #d4d4e0;
-    --ms-text-dim: #a1a1b5;
-    --ms-accent: #c4b5fd;
+    --ms-text-muted: #d6d6e0;
+    --ms-text-dim: #a6a6b8;
+    --ms-accent: #b9a9ff;
     --ms-accent-strong: #a78bfa;
     --ms-accent-fg: #000000;
+    --ms-scrim: rgba(0, 0, 0, 0.82);
+    --ms-selection: #7aa2ff;
     --ms-viewer-bg: #000000;
-    --ms-checker-a: #121216;
-    --ms-checker-b: #222229;
+    --ms-checker-a: #101014;
+    --ms-checker-b: #1e1e25;
   }
 
   html,
@@ -82,20 +95,170 @@
     margin: 0;
     background-color: var(--ms-bg);
     color: var(--ms-text);
-    font-family: "DM Sans", system-ui, -apple-system, sans-serif;
+    font-family: "Inter", "DM Sans", system-ui, -apple-system, sans-serif;
+    font-size: 12px;
+    line-height: 1.35;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
   }
 
   h1,
   h2,
   h3,
   .font-display {
-    font-family: "Plus Jakarta Sans", "DM Sans", system-ui, sans-serif;
+    font-family: "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
+    letter-spacing: -0.01em;
   }
 
   .font-mono,
   .tabular-nums {
     font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
     font-variant-numeric: tabular-nums;
+  }
+
+  button {
+    font-family: inherit;
+  }
+
+  :focus-visible {
+    outline: 1px solid var(--ms-selection);
+    outline-offset: 1px;
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--ms-selection) 35%, transparent);
+  }
+}
+
+@layer components {
+  /* Compact panel section header: uppercase 10px, 24px tall, hairline rule. */
+  .ms-label {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ms-text-dim);
+  }
+
+
+  .ms-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    height: var(--ms-ctl-h);
+    padding: 0 7px;
+    border: 1px solid var(--ms-border);
+    border-radius: var(--ms-radius);
+    background: var(--ms-panel-alt);
+    color: var(--ms-text-muted);
+    font-size: 11px;
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 90ms linear, color 90ms linear, border-color 90ms linear;
+  }
+  .ms-btn:hover {
+    background: var(--ms-surface);
+    color: var(--ms-text);
+  }
+  .ms-btn[aria-pressed="true"],
+  .ms-btn.is-active {
+    background: var(--ms-surface);
+    border-color: var(--ms-border-strong);
+    color: var(--ms-text);
+  }
+  .ms-btn:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+  .ms-btn--accent {
+    background: var(--ms-accent);
+    border-color: var(--ms-accent);
+    color: var(--ms-accent-fg);
+    font-weight: 600;
+  }
+  .ms-btn--accent:hover {
+    background: var(--ms-accent-strong);
+    border-color: var(--ms-accent-strong);
+    color: var(--ms-accent-fg);
+  }
+  .ms-btn--ghost {
+    background: transparent;
+    border-color: transparent;
+  }
+  .ms-btn--ghost:hover {
+    background: var(--ms-surface);
+  }
+
+
+  .ms-tab {
+    height: 24px;
+    padding: 0 9px;
+    border-radius: 0;
+    border-bottom: 1px solid transparent;
+    background: transparent;
+    color: var(--ms-text-muted);
+    font-size: 11px;
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .ms-tab:hover {
+    color: var(--ms-text);
+  }
+  .ms-tab.is-active {
+    color: var(--ms-text);
+    border-bottom-color: var(--ms-accent);
+  }
+
+
+
+  /* Theme-aware modal scrim: 62% black on dark, a light neutral veil on light. */
+  .ms-scrim {
+    background-color: var(--ms-scrim);
+  }
+
+
+  /* Flat, neutral range inputs — no glossy violet track. */
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 12px;
+    background: transparent;
+    cursor: pointer;
+  }
+  input[type="range"]::-webkit-slider-runnable-track {
+    height: 2px;
+    background: var(--ms-border-strong);
+    border-radius: 1px;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 9px;
+    height: 9px;
+    margin-top: -3.5px;
+    border-radius: 50%;
+    background: var(--ms-text-muted);
+    border: none;
+  }
+  input[type="range"]:hover::-webkit-slider-thumb {
+    background: var(--ms-text);
+  }
+  input[type="range"]::-moz-range-track {
+    height: 2px;
+    background: var(--ms-border-strong);
+  }
+  input[type="range"]::-moz-range-thumb {
+    width: 9px;
+    height: 9px;
+    border: none;
+    border-radius: 50%;
+    background: var(--ms-text-muted);
+  }
+  input[type="range"].accent-violet-500 {
+    accent-color: var(--ms-accent);
   }
 }
 
@@ -113,4 +276,22 @@
 * {
   scrollbar-width: thin;
   scrollbar-color: var(--ms-border-strong) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--ms-border-strong);
+  border: 3px solid transparent;
+  background-clip: content-box;
+  border-radius: 8px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #4a4a56;
+  background-clip: content-box;
 }

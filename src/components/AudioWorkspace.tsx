@@ -1,7 +1,8 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Volume2, VolumeX, Waves } from 'lucide-react';
 import type { MotionProject, StudioLayer } from '../engine/types';
 import { studioAudioEngine } from '../engine/audioEngine';
+import { meterPercentFromLevel, updatePeakHold } from '../engine/audioMeter';
 
 interface AudioWorkspaceProps {
   project: MotionProject;
@@ -20,13 +21,45 @@ export const AudioWorkspace: React.FC<AudioWorkspaceProps> = ({
 }) => {
   const waveCanvasRef = useRef<HTMLCanvasElement>(null);
   const audioTracks = project.layers.filter((l) => l.type === 'audio' || l.type === 'video');
+  const [masterLevel, setMasterLevel] = useState(0);
+  const [trackLevels, setTrackLevels] = useState<Record<string, number>>({});
+  const trackPeaks = useRef<Record<string, number>>({});
+  const [masterPeak, setMasterPeak] = useState(0);
+  const [clipped, setClipped] = useState(false);
 
-  const meterLevel = (gainDb: number, muted: boolean, seed: number) => {
-    if (muted) return 4;
-    const base = Math.max(10, Math.min(95, 65 + gainDb * 2));
-    if (!isPlaying) return Math.round(base * 0.45);
-    const pulse = Math.abs(Math.sin(currentTime * 6 + seed)) * 22;
-    return Math.min(98, Math.round(base * 0.72 + pulse));
+  // Poll the real analyser nodes. The engine only keeps nodes for tracks that
+  // are sounding, so the mixer shows the true signal, not a fake pulse.
+  useEffect(() => {
+    if (!isPlaying) {
+      setMasterLevel(0);
+      setMasterPeak(0);
+      setTrackLevels({});
+      trackPeaks.current = {};
+      return;
+    }
+    const id = window.setInterval(() => {
+      const bus = studioAudioEngine.getMasterMeterLevel();
+      setMasterLevel(bus);
+      if (bus >= 0.999) setClipped(true);
+      setMasterPeak((prev) => updatePeakHold(prev, bus, 0.015));
+      const levels = studioAudioEngine.getTrackMeterLevels();
+      const peaks: Record<string, number> = {};
+      for (const [layerId, level] of Object.entries(levels)) {
+        peaks[layerId] = updatePeakHold(trackPeaks.current[layerId] ?? 0, level, 0.015);
+      }
+      trackPeaks.current = peaks;
+      setTrackLevels(levels);
+    }, 60);
+    return () => window.clearInterval(id);
+  }, [isPlaying, project.id]);
+
+  const meterWidth = (level: number) => `${meterPercentFromLevel(level).toFixed(1)}%`;
+  const meterColor = (level: number, muted = false) => {
+    if (muted) return '#6c6c7d';
+    const pct = meterPercentFromLevel(level);
+    if (pct >= 95) return '#f43f5e';
+    if (pct >= 80) return '#f59e0b';
+    return '#10b981';
   };
 
   useEffect(() => {
@@ -57,7 +90,8 @@ export const AudioWorkspace: React.FC<AudioWorkspaceProps> = ({
     }
   }, [currentTime, isPlaying, project.masterGainDb]);
 
-  const approxLufs = (-14 + project.masterGainDb * 0.75).toFixed(1);
+  const masterPeakDb =
+    masterPeak > 0 ? Math.round(20 * Math.log10(masterPeak)) : -60;
 
   return (
     <div
@@ -66,18 +100,18 @@ export const AudioWorkspace: React.FC<AudioWorkspaceProps> = ({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-3">
-          <span className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--ms-text-muted)' }}>
+          <span className="ms-label" style={{ color: 'var(--ms-text-muted)' }}>
             Audio Mixer ({project.audioSampleRate / 1000} kHz · {project.audioChannels})
           </span>
-          <span className="text-xs font-mono tabular-nums" style={{ color: 'var(--ms-accent)' }}>
-            {approxLufs} LUFS
+          <span className="text-[11px] font-mono tabular-nums" style={{ color: 'var(--ms-accent)' }}>
+            PEAK {masterPeakDb} dBFS
           </span>
         </div>
 
         <button
           type="button"
           onClick={() => studioAudioEngine.playTestTone(project)}
-          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border text-xs cursor-pointer whitespace-nowrap"
+          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[2px] border text-[11px] cursor-pointer whitespace-nowrap"
           style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
         >
           <Waves className="w-3.5 h-3.5" style={{ color: 'var(--ms-accent)' }} />
@@ -88,11 +122,28 @@ export const AudioWorkspace: React.FC<AudioWorkspaceProps> = ({
       <div className="flex gap-3 overflow-x-auto pb-1">
         {/* Master Bus */}
         <div
-          className="w-52 rounded-lg border p-3 flex flex-col gap-2 shrink-0"
+          className="w-52 rounded-[3px] border p-3 flex flex-col gap-2 shrink-0"
           style={{ borderColor: 'var(--ms-accent)', backgroundColor: 'var(--ms-panel-alt)' }}
         >
-          <div className="flex items-center justify-between text-xs font-semibold">
-            <span>Master Bus</span>
+          <div className="flex items-center justify-between text-[11px] font-semibold">
+            <span className="flex items-center gap-1.5">
+              Master Bus
+              <button
+                type="button"
+                onClick={() => setClipped(false)}
+                aria-label="Reset master clip indicator"
+                aria-pressed={clipped}
+                title={clipped ? 'Master clipped. Click to reset.' : 'Master clip indicator'}
+                className="px-1 py-0.5 rounded-[2px] border text-[9px] font-mono cursor-pointer"
+                style={{
+                  borderColor: clipped ? '#f43f5e' : 'var(--ms-border)',
+                  backgroundColor: clipped ? 'rgba(244, 63, 94, 0.18)' : 'transparent',
+                  color: clipped ? '#fb7185' : 'var(--ms-text-dim)',
+                }}
+              >
+                CLIP
+              </button>
+            </span>
             <span className="font-mono tabular-nums" style={{ color: 'var(--ms-accent)' }}>
               {project.masterGainDb.toFixed(1)} dB
             </span>
@@ -101,17 +152,28 @@ export const AudioWorkspace: React.FC<AudioWorkspaceProps> = ({
             ref={waveCanvasRef}
             width={180}
             height={36}
-            className="w-full h-9 rounded border"
+            className="w-full h-9 rounded-[2px] border"
             style={{ borderColor: 'var(--ms-border)' }}
           />
-          <div className="h-2.5 rounded overflow-hidden" style={{ backgroundColor: 'var(--ms-bg)' }}>
+          <div
+            className="relative h-2.5 rounded-[2px] overflow-hidden"
+            style={{ backgroundColor: 'var(--ms-bg)' }}
+            role="meter"
+            aria-label="Master level meter"
+            aria-valuemin={-60}
+            aria-valuemax={0}
+            aria-valuenow={Math.round(20 * Math.log10(Math.max(0.001, masterLevel)))}
+          >
             <div
-              className="h-full transition-all duration-100"
-              style={{
-                width: `${meterLevel(project.masterGainDb, false, 1)}%`,
-                backgroundColor: '#10b981',
-              }}
+              className="h-full transition-[width] duration-75"
+              style={{ width: meterWidth(masterLevel), backgroundColor: meterColor(masterLevel) }}
             />
+            {masterPeak > 0.001 && (
+              <span
+                className="absolute top-0 bottom-0 w-px"
+                style={{ left: meterWidth(masterPeak), backgroundColor: 'var(--ms-text)' }}
+              />
+            )}
           </div>
           <input
             type="range"
@@ -127,7 +189,7 @@ export const AudioWorkspace: React.FC<AudioWorkspaceProps> = ({
 
         {/* Individual Tracks */}
         {audioTracks.length === 0 ? (
-          <div className="flex-1 rounded-lg border p-4 text-xs flex items-center" style={{ borderColor: 'var(--ms-border)', color: 'var(--ms-text-muted)' }}>
+          <div className="flex-1 rounded-[3px] border p-4 text-[11px] flex items-center" style={{ borderColor: 'var(--ms-border)', color: 'var(--ms-text-muted)' }}>
             Add an Audio Track in the Timeline to mix stem gain, pan, 3-band EQ, mute, and solo.
           </div>
         ) : (
@@ -138,36 +200,71 @@ export const AudioWorkspace: React.FC<AudioWorkspaceProps> = ({
             return (
               <div
                 key={track.id}
-                className="w-56 rounded-lg border p-3 flex flex-col gap-2 shrink-0"
+                className="w-56 rounded-[3px] border p-3 flex flex-col gap-2 shrink-0"
                 style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-medium truncate">{track.name}</span>
-                  <button
-                    type="button"
-                    onClick={() => onUpdateLayer(track.id, { muted: !track.muted })}
-                    aria-label={`Mute ${track.name}`}
-                    className="p-1 rounded border cursor-pointer"
-                    style={{
-                      borderColor: 'var(--ms-border)',
-                      color: track.muted ? '#f43f5e' : 'var(--ms-text-muted)',
-                    }}
-                  >
-                    {track.muted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
-                  </button>
+                  <span className="text-[11px] font-medium truncate">{track.name}</span>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => onUpdateLayer(track.id, { solo: !track.solo })}
+                      aria-label={`Solo ${track.name}`}
+                      aria-pressed={track.solo}
+                      className="px-1.5 py-0.5 rounded-[2px] border text-[10px] font-bold cursor-pointer"
+                      style={{
+                        borderColor: track.solo ? 'var(--ms-accent)' : 'var(--ms-border)',
+                        color: track.solo ? 'var(--ms-accent)' : 'var(--ms-text-muted)',
+                      }}
+                    >
+                      S
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onUpdateLayer(track.id, { muted: !track.muted })}
+                      aria-label={`Mute ${track.name}`}
+                      aria-pressed={track.muted}
+                      className="p-1 rounded-[2px] border cursor-pointer"
+                      style={{
+                        borderColor: 'var(--ms-border)',
+                        color: track.muted ? '#f43f5e' : 'var(--ms-text-muted)',
+                      }}
+                    >
+                      {track.muted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+                    </button>
+                  </div>
                 </div>
 
-                <div className="h-2 rounded overflow-hidden" style={{ backgroundColor: 'var(--ms-bg)' }}>
+                <div
+                  className="relative h-2 rounded-[2px] overflow-hidden"
+                  style={{ backgroundColor: 'var(--ms-bg)' }}
+                  role="meter"
+                  aria-label={`${track.name} level meter`}
+                  aria-valuemin={-60}
+                  aria-valuemax={0}
+                  aria-valuenow={Math.round(
+                    20 * Math.log10(Math.max(0.001, trackLevels[track.id] ?? 0)),
+                  )}
+                >
                   <div
-                    className="h-full transition-all duration-100"
+                    className="h-full transition-[width] duration-75"
                     style={{
-                      width: `${meterLevel(gain, track.muted, idx + 2)}%`,
-                      backgroundColor: track.muted ? '#6c6c7d' : '#38bdf8',
+                      width: meterWidth(trackLevels[track.id] ?? 0),
+                      backgroundColor: meterColor(trackLevels[track.id] ?? 0, track.muted),
                     }}
                   />
+                  {(trackPeaks.current[track.id] ?? 0) > 0.001 && (
+                    <span
+                      className="absolute top-0 bottom-0 w-px"
+                      style={{
+                        left: meterWidth(trackPeaks.current[track.id] ?? 0),
+                        backgroundColor: 'var(--ms-text)',
+                      }}
+                    />
+                  )}
                 </div>
 
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-1.5">
                   <div>
                     <div className="flex items-center justify-between text-[10px] font-mono tabular-nums">
                       <span style={{ color: 'var(--ms-text-muted)' }}>Gain</span>
@@ -200,6 +297,36 @@ export const AudioWorkspace: React.FC<AudioWorkspaceProps> = ({
                       className="w-full accent-violet-500 cursor-pointer"
                     />
                   </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-1.5">
+                  {(
+                    [
+                      ['audioFadeIn', 'Fade In'],
+                      ['audioFadeOut', 'Fade Out'],
+                    ] as const
+                  ).map(([key, label]) => {
+                    const value = track[key] ?? 0;
+                    const max = Math.max(0.5, Math.min(3, Math.round(track.duration * 50) / 100));
+                    return (
+                      <div key={key}>
+                        <div className="flex items-center justify-between text-[10px] font-mono tabular-nums">
+                          <span style={{ color: 'var(--ms-text-muted)' }}>{label}</span>
+                          <span>{value.toFixed(1)}s</span>
+                        </div>
+                        <input
+                          type="range"
+                          aria-label={`${track.name} ${label.toLowerCase()}`}
+                          min={0}
+                          max={max}
+                          step={0.1}
+                          value={value}
+                          onChange={(e) => onUpdateLayer(track.id, { [key]: Number(e.target.value) })}
+                          className="w-full accent-violet-500 cursor-pointer"
+                        />
+                      </div>
+                    );
+                  })}
                 </div>
 
                 <div className="grid grid-cols-3 gap-1.5 pt-1 border-t" style={{ borderColor: 'var(--ms-border)' }}>

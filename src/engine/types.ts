@@ -26,6 +26,7 @@ export type LayerType =
   | 'audio'
   | 'camera'
   | 'light'
+  | 'null'
   | '3d';
 
 export type InterpolationType = 'linear' | 'easeIn' | 'easeOut' | 'bezier' | 'hold';
@@ -174,6 +175,8 @@ export interface StudioLayer {
   mediaId?: string;
   audioGainDb?: number;
   audioPan?: number; // -100..100
+  audioFadeIn?: number; // seconds, 0 = no fade
+  audioFadeOut?: number;
   audioEq?: AudioEqSettings;
   threeD?: Layer3DProps;
 }
@@ -286,6 +289,9 @@ export interface MotionProject {
   edges: GraphEdge[];
   colorGrade: ColorGradeSettings;
   masterGainDb: number;
+  /** Optional work area: playback loops between these two times. */
+  inPoint?: number;
+  outPoint?: number;
   captions?: CaptionCue[];
   cameraFov?: number;
 }

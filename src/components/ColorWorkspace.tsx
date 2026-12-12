@@ -133,11 +133,11 @@ export const ColorWorkspace: React.FC<ColorWorkspaceProps> = ({
       style={{ backgroundColor: 'var(--ms-panel)', borderColor: 'var(--ms-border)' }}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--ms-text-muted)' }}>
+        <span className="ms-label" style={{ color: 'var(--ms-text-muted)' }}>
           Color Grading, Scopes & Look LUTs
         </span>
         <div className="flex items-center gap-2">
-          <div className="flex items-center p-0.5 rounded border text-[11px]" style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}>
+          <div className="flex items-center p-0.5 rounded-[2px] border text-[11px]" style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}>
             {(
               [
                 ['histogram', 'Hist'],
@@ -150,7 +150,7 @@ export const ColorWorkspace: React.FC<ColorWorkspaceProps> = ({
                 key={m}
                 type="button"
                 onClick={() => setScopeMode(m)}
-                className="px-2 py-0.5 rounded cursor-pointer"
+                className="px-2 py-0.5 rounded-[2px] cursor-pointer"
                 style={{
                   backgroundColor: scopeMode === m ? 'var(--ms-surface)' : 'transparent',
                   color: scopeMode === m ? 'var(--ms-accent)' : 'var(--ms-text-muted)',
@@ -163,7 +163,7 @@ export const ColorWorkspace: React.FC<ColorWorkspaceProps> = ({
           <button
             type="button"
             onClick={() => onUpdateGrade({ ...DEFAULT_COLOR_GRADE })}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border text-xs cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[2px] border text-[11px] cursor-pointer"
             style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
           >
             <RotateCcw className="w-3.5 h-3.5" />
@@ -173,12 +173,12 @@ export const ColorWorkspace: React.FC<ColorWorkspaceProps> = ({
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-3 items-start">
-        <div className="rounded-lg border p-2.5 flex flex-col gap-2" style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}>
+        <div className="rounded-[3px] border p-2.5 flex flex-col gap-2" style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}>
           <canvas
             ref={scopeCanvasRef}
             width={320}
             height={118}
-            className="w-full h-28 rounded border"
+            className="w-full h-28 rounded-[2px] border"
             style={{ borderColor: 'var(--ms-border)' }}
           />
           <div className="flex items-center gap-2 text-[11px]">
@@ -192,7 +192,7 @@ export const ColorWorkspace: React.FC<ColorWorkspaceProps> = ({
                   lutIntensity: grade.lutIntensity ?? 100,
                 })
               }
-              className="flex-1 px-2 py-1 rounded border text-[11px]"
+              className="flex-1 px-2 py-1 rounded-[2px] border text-[11px]"
               style={{ backgroundColor: 'var(--ms-panel)', borderColor: 'var(--ms-border)' }}
             >
               {LOOK_LUTS.map((lut) => (
@@ -229,7 +229,7 @@ export const ColorWorkspace: React.FC<ColorWorkspaceProps> = ({
           ).map(([key, label, min, max, step, unit]) => (
             <div
               key={key}
-              className="p-2 rounded-lg border flex flex-col gap-1"
+              className="p-2 rounded-[3px] border flex flex-col gap-1"
               style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
             >
               <div className="flex items-center justify-between text-[11px]">
@@ -253,7 +253,7 @@ export const ColorWorkspace: React.FC<ColorWorkspaceProps> = ({
 
           {/* 3-Way Wheels (Lift / Gamma / Gain) */}
           <div
-            className="p-2 rounded-lg border flex flex-col gap-1"
+            className="p-2 rounded-[3px] border flex flex-col gap-1"
             style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
           >
             <div className="flex items-center justify-between text-[11px]">
@@ -278,7 +278,7 @@ export const ColorWorkspace: React.FC<ColorWorkspaceProps> = ({
           </div>
 
           <div
-            className="p-2 rounded-lg border flex flex-col gap-1"
+            className="p-2 rounded-[3px] border flex flex-col gap-1"
             style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
           >
             <div className="flex items-center justify-between text-[11px]">

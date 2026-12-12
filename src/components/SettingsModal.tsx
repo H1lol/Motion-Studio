@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Check, Download, X } from 'lucide-react';
 import type { StudioSettings, StudioTheme } from '../engine/types';
 import { EFFECTS_CATALOG } from '../engine/effectsCatalog';
@@ -32,6 +32,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 }) => {
   const [tab, setTab] = useState<'appearance' | 'editor' | 'plugins' | 'about'>('appearance');
 
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   const togglePack = (id: string) => {
@@ -47,10 +56,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="settings-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center ms-scrim p-4"
     >
       <div
-        className="w-full max-w-2xl rounded-xl border shadow-2xl overflow-hidden flex flex-col max-h-[85vh]"
+        className="w-full max-w-2xl rounded-[3px] border shadow-2xl overflow-hidden flex flex-col max-h-[85vh]"
         style={{
           backgroundColor: 'var(--ms-panel)',
           borderColor: 'var(--ms-border-strong)',
@@ -61,14 +70,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           className="flex items-center justify-between px-5 py-4 border-b"
           style={{ borderColor: 'var(--ms-border)' }}
         >
-          <h2 id="settings-title" className="font-display text-base font-semibold">
+          <h2 id="settings-title" className="font-display text-[13px] font-semibold">
             Studio Settings
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close settings"
-            className="p-1.5 rounded-md hover:bg-white/5 cursor-pointer"
+            className="p-1.5 rounded-[2px] hover:bg-white/5 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -91,7 +100,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 key={id}
                 type="button"
                 onClick={() => setTab(id)}
-                className="px-3 py-2 rounded-lg text-left text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                className="px-3 py-2 rounded-[3px] text-left text-[11px] font-medium whitespace-nowrap shrink-0 cursor-pointer transition-colors"
                 style={{
                   backgroundColor: tab === id ? 'var(--ms-surface)' : 'transparent',
                   color: tab === id ? 'var(--ms-accent)' : 'var(--ms-text-muted)',
@@ -102,11 +111,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             ))}
           </nav>
 
-          <div className="flex-1 p-5 overflow-y-auto flex flex-col gap-5">
+          <div className="flex-1 p-3.5 overflow-y-auto flex flex-col gap-5">
             {tab === 'appearance' && (
               <>
                 <div>
-                  <h3 className="text-xs font-semibold uppercase tracking-wider mb-3" style={{ color: 'var(--ms-text-muted)' }}>
+                  <h3 className="ms-label mb-3" style={{ color: 'var(--ms-text-muted)' }}>
                     Theme Preset
                   </h3>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -117,14 +126,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           key={t.id}
                           type="button"
                           onClick={() => onUpdate({ ...settings, theme: t.id })}
-                          className="p-3 rounded-lg border text-left cursor-pointer transition-colors"
+                          className="p-3 rounded-[3px] border text-left cursor-pointer transition-colors"
                           style={{
                             backgroundColor: active ? 'var(--ms-surface)' : 'var(--ms-panel-alt)',
                             borderColor: active ? 'var(--ms-accent)' : 'var(--ms-border)',
                           }}
                         >
-                          <div className="text-sm font-medium">{t.label}</div>
-                          <div className="text-xs mt-0.5" style={{ color: 'var(--ms-text-muted)' }}>
+                          <div className="text-[12px] font-medium">{t.label}</div>
+                          <div className="text-[11px] mt-0.5" style={{ color: 'var(--ms-text-muted)' }}>
                             {t.desc}
                           </div>
                         </button>
@@ -134,7 +143,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
 
                 <div>
-                  <h3 className="text-xs font-semibold uppercase tracking-wider mb-3" style={{ color: 'var(--ms-text-muted)' }}>
+                  <h3 className="ms-label mb-3" style={{ color: 'var(--ms-text-muted)' }}>
                     Accent Color
                   </h3>
                   <div className="flex flex-wrap gap-2.5">
@@ -145,7 +154,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           key={a.value}
                           type="button"
                           onClick={() => onUpdate({ ...settings, accentColor: a.value })}
-                          className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer"
+                          className="inline-flex items-center gap-2 px-3 py-1.5 rounded-[3px] border text-[11px] font-medium cursor-pointer"
                           style={{
                             borderColor: active ? a.value : 'var(--ms-border)',
                             backgroundColor: 'var(--ms-panel-alt)',
@@ -166,10 +175,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
             {tab === 'editor' && (
               <div className="flex flex-col gap-3">
-                <label className="flex items-center justify-between p-3 rounded-lg border cursor-pointer" style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}>
+                <label className="flex items-center justify-between p-3 rounded-[3px] border cursor-pointer" style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}>
                   <div>
-                    <div className="text-sm font-medium">Default Timeline Snapping</div>
-                    <div className="text-xs" style={{ color: 'var(--ms-text-muted)' }}>
+                    <div className="text-[12px] font-medium">Default Timeline Snapping</div>
+                    <div className="text-[11px]" style={{ color: 'var(--ms-text-muted)' }}>
                       Snap playhead and clips to markers and frame boundaries
                     </div>
                   </div>
@@ -181,10 +190,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   />
                 </label>
 
-                <label className="flex items-center justify-between p-3 rounded-lg border cursor-pointer" style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}>
+                <label className="flex items-center justify-between p-3 rounded-[3px] border cursor-pointer" style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}>
                   <div>
-                    <div className="text-sm font-medium">Show Broadcast Safe Areas</div>
-                    <div className="text-xs" style={{ color: 'var(--ms-text-muted)' }}>
+                    <div className="text-[12px] font-medium">Show Broadcast Safe Areas</div>
+                    <div className="text-[11px]" style={{ color: 'var(--ms-text-muted)' }}>
                       Overlay 90% action and 80% title safe guides in viewer
                     </div>
                   </div>
@@ -196,10 +205,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   />
                 </label>
 
-                <label className="flex items-center justify-between p-3 rounded-lg border cursor-pointer" style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}>
+                <label className="flex items-center justify-between p-3 rounded-[3px] border cursor-pointer" style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}>
                   <div>
-                    <div className="text-sm font-medium">Local Browser Autosave</div>
-                    <div className="text-xs" style={{ color: 'var(--ms-text-muted)' }}>
+                    <div className="text-[12px] font-medium">Local Browser Autosave</div>
+                    <div className="text-[11px]" style={{ color: 'var(--ms-text-muted)' }}>
                       Persist project edits and layer keyframes automatically
                     </div>
                   </div>
@@ -211,11 +220,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   />
                 </label>
 
-                <div className="p-3 rounded-lg border flex flex-col gap-2" style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}>
+                <div className="p-3 rounded-[3px] border flex flex-col gap-2" style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}>
                   <div className="flex items-center justify-between gap-2">
                     <div>
-                      <div className="text-sm font-medium">Hotkey Keymap Preset</div>
-                      <div className="text-xs" style={{ color: 'var(--ms-text-muted)' }}>
+                      <div className="text-[12px] font-medium">Hotkey Keymap Preset</div>
+                      <div className="text-[11px]" style={{ color: 'var(--ms-text-muted)' }}>
                         Switch between Studio, After Effects, Nuke, or Blender navigation
                       </div>
                     </div>
@@ -228,7 +237,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           hotkeyPreset: e.target.value as StudioSettings['hotkeyPreset'],
                         })
                       }
-                      className="px-2.5 py-1.5 rounded border text-xs"
+                      className="px-2.5 py-1.5 rounded-[2px] border text-[11px]"
                       style={{ backgroundColor: 'var(--ms-panel)', borderColor: 'var(--ms-border)' }}
                     >
                       <option value="default">MotionStudio Default</option>
@@ -238,7 +247,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     </select>
                   </div>
                   <div className="text-[11px] font-mono pt-1" style={{ color: 'var(--ms-text-dim)' }}>
-                    Space Play/Pause · Ctrl/Cmd+K Command Palette · S Split Clip · M Marker · Ctrl/Cmd+Z Undo
+                    Space Play/Pause · Ctrl/Cmd+K Command Palette · S Split Clip · M Marker · Ctrl/Cmd+Z Undo · ? All Shortcuts
                   </div>
                 </div>
               </div>
@@ -246,7 +255,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
             {tab === 'plugins' && (
               <div className="flex flex-col gap-2.5">
-                <p className="text-xs" style={{ color: 'var(--ms-text-muted)' }}>
+                <p className="text-[11px]" style={{ color: 'var(--ms-text-muted)' }}>
                   Built-in offline effects and community packs from H1lol/ms-effects catalog.
                 </p>
                 {EFFECTS_CATALOG.filter((fx) => !fx.builtin).map((fx) => {
@@ -254,19 +263,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   return (
                     <div
                       key={fx.id}
-                      className="flex items-center justify-between p-3 rounded-lg border"
+                      className="flex items-center justify-between p-3 rounded-[3px] border"
                       style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
                     >
                       <div>
-                        <div className="text-sm font-medium">{fx.name}</div>
-                        <div className="text-xs" style={{ color: 'var(--ms-text-muted)' }}>
+                        <div className="text-[12px] font-medium">{fx.name}</div>
+                        <div className="text-[11px]" style={{ color: 'var(--ms-text-muted)' }}>
                           {fx.category} · {fx.packName}
                         </div>
                       </div>
                       <button
                         type="button"
                         onClick={() => togglePack(fx.id)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium border cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[2px] text-[11px] font-medium border cursor-pointer"
                         style={{
                           borderColor: installed ? 'var(--ms-accent)' : 'var(--ms-border)',
                           color: installed ? 'var(--ms-accent)' : 'var(--ms-text)',
@@ -286,14 +295,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <img
                   src="/branding/ic_motion_studio_logo.png"
                   alt="MotionStudio mark"
-                  className="w-14 h-14 rounded-xl shrink-0"
+                  className="w-14 h-14 rounded-[3px] shrink-0"
                 />
-                <div className="text-sm leading-relaxed">
-                  <div className="font-display font-bold text-base">MotionStudio 2026.0.0-alpha</div>
+                <div className="text-[12px] leading-relaxed">
+                  <div className="font-display font-bold text-[13px]">MotionStudio 2026.0.0-alpha</div>
                   <p className="mt-1" style={{ color: 'var(--ms-text-muted)' }}>
                     Open-source non-linear video editing, keyframe motion graphics, node compositing, and 3D stage workspace.
                   </p>
-                  <p className="mt-2 text-xs font-mono" style={{ color: 'var(--ms-text-dim)' }}>
+                  <p className="mt-2 text-[11px] font-mono" style={{ color: 'var(--ms-text-dim)' }}>
                     License: GPL-3.0 · Web Studio Runtime
                   </p>
                 </div>

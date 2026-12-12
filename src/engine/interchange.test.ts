@@ -8,7 +8,7 @@ import {
   exportProjectToObj,
   parseSubtitles,
 } from './interchange';
-import { createStarterProjects } from './projectStore';
+import { createStarterProjects } from './projectFixtures';
 
 test('parseSubtitles and SRT/VTT roundtrip preserve timing and text', () => {
   const cues = [

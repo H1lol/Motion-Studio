@@ -1,6 +1,6 @@
 import express from 'express';
 import { createServer as createViteServer } from 'vite';
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import fs from 'node:fs';
@@ -13,13 +13,25 @@ import {
   isLayerActiveAtTime,
 } from './src/engine/interpolator';
 import type { ColorGradeSettings, MotionProject } from './src/engine/types';
+import { applyEffectChain, hasRenderableEffect } from './src/engine/effectPipeline';
 
 const ROOT_DIR = process.cwd();
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
 const NATIVE_DIR = path.resolve(ROOT_DIR, 'build', 'native');
 const DAEMON_PATH = path.resolve(NATIVE_DIR, 'ms_web_daemon');
 const MEDIA_DIR = path.resolve(NATIVE_DIR, 'session_media');
 const EXPORT_DIR = path.resolve(NATIVE_DIR, 'exports');
+
+function detectFfmpeg(): boolean {
+  try {
+    const probe = spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' });
+    return probe.status === 0;
+  } catch {
+    return false;
+  }
+}
+
+const FFMPEG_AVAILABLE = detectFfmpeg();
 
 fs.mkdirSync(MEDIA_DIR, { recursive: true });
 fs.mkdirSync(EXPORT_DIR, { recursive: true });
@@ -292,9 +304,10 @@ function renderSoftwareFrameRgba(
   const anySolo = layers.some((l) => l.solo && l.type !== 'audio');
   const visualLayers = [...layers]
     .reverse()
-    .filter((l) => l.type !== 'audio' && l.type !== 'camera' && l.type !== 'light');
+    .filter((l) => l.type !== 'audio' && l.type !== 'camera' && l.type !== 'light' && l.type !== 'null');
 
   const blendPixel = (
+    target: Uint8ClampedArray | Buffer,
     px: number,
     py: number,
     sr: number,
@@ -305,17 +318,40 @@ function renderSoftwareFrameRgba(
   ) => {
     if (px < 0 || px >= width || py < 0 || py >= height || alpha <= 0) return;
     const idx = (py * width + px) * 4;
+    const da = target[idx + 3] / 255;
+    const outA = alpha + da * (1 - alpha);
+    if (outA <= 0.0001) return;
     if (additive) {
-      rgba[idx] = Math.min(255, Math.round(rgba[idx] + sr * alpha));
-      rgba[idx + 1] = Math.min(255, Math.round(rgba[idx + 1] + sg * alpha));
-      rgba[idx + 2] = Math.min(255, Math.round(rgba[idx + 2] + sb * alpha));
+      target[idx] = Math.min(255, Math.round(target[idx] + sr * alpha));
+      target[idx + 1] = Math.min(255, Math.round(target[idx + 1] + sg * alpha));
+      target[idx + 2] = Math.min(255, Math.round(target[idx + 2] + sb * alpha));
     } else {
-      const inv = 1 - alpha;
-      rgba[idx] = Math.round(rgba[idx] * inv + sr * alpha);
-      rgba[idx + 1] = Math.round(rgba[idx + 1] * inv + sg * alpha);
-      rgba[idx + 2] = Math.round(rgba[idx + 2] * inv + sb * alpha);
+      const inv = da * (1 - alpha);
+      target[idx] = Math.round((sr * alpha + target[idx] * inv) / outA);
+      target[idx + 1] = Math.round((sg * alpha + target[idx + 1] * inv) / outA);
+      target[idx + 2] = Math.round((sb * alpha + target[idx + 2] * inv) / outA);
     }
-    rgba[idx + 3] = 255;
+    target[idx + 3] = Math.round(outA * 255);
+  };
+
+  const compositeLayer = (buffer: Uint8ClampedArray, opacity: number, additive: boolean) => {
+    const a0 = Math.min(1, Math.max(0, opacity));
+    if (a0 <= 0) return;
+    for (let i = 0; i < buffer.length; i += 4) {
+      const sa = (buffer[i + 3] / 255) * a0;
+      if (sa <= 0.002) continue;
+      if (additive) {
+        rgba[i] = Math.min(255, Math.round(rgba[i] + buffer[i] * sa));
+        rgba[i + 1] = Math.min(255, Math.round(rgba[i + 1] + buffer[i + 1] * sa));
+        rgba[i + 2] = Math.min(255, Math.round(rgba[i + 2] + buffer[i + 2] * sa));
+      } else {
+        const inv = 1 - sa;
+        rgba[i] = Math.round(buffer[i] * sa + rgba[i] * inv);
+        rgba[i + 1] = Math.round(buffer[i + 1] * sa + rgba[i + 1] * inv);
+        rgba[i + 2] = Math.round(buffer[i + 2] * sa + rgba[i + 2] * inv);
+      }
+      rgba[i + 3] = 255;
+    }
   };
 
   for (const layer of visualLayers) {
@@ -329,6 +365,15 @@ function renderSoftwareFrameRgba(
     const s = Math.max(0.05, t.scale / 100);
     const cx = width / 2 + t.x * scaleX;
     const cy = height / 2 + t.y * scaleY;
+
+    // Layers with effects render into their own buffer so the effect stack is
+    // applied to this layer only, matching the interactive canvas viewer.
+    const fxList = (Array.isArray(layer.effects) ? layer.effects : []).filter(
+      (fx) => fx.enabled && hasRenderableEffect(fx.definitionId),
+    );
+    const layerBuffer =
+      fxList.length > 0 ? new Uint8ClampedArray(width * height * 4) : null;
+    const target: Uint8ClampedArray | Buffer = layerBuffer ?? rgba;
 
     const baseW =
       layer.type === 'text'
@@ -359,8 +404,16 @@ function renderSoftwareFrameRgba(
     if (layer.type === 'adjustment') {
       for (let py = 0; py < height; py++) {
         for (let px = 0; px < width; px++) {
-          blendPixel(px, py, 167, 139, 250, 0.08 * alpha, false);
+          blendPixel(target, px, py, 167, 139, 250, 0.08 * alpha, false);
         }
+      }
+      if (layerBuffer) {
+        applyEffectChain(layerBuffer, width, height, fxList, {
+          pixelScale: scaleX,
+          time: timeSec,
+          seed: 1,
+        });
+        compositeLayer(layerBuffer, alpha, additive);
       }
       continue;
     }
@@ -383,9 +436,9 @@ function renderSoftwareFrameRgba(
           if (dist > 1) continue;
           const rimThresh = Math.max(0.02, strokeW / Math.max(1, Math.min(hw, hh)));
           if (strokeW > 0 && dist >= 1 - rimThresh) {
-            blendPixel(px, py, sr, sg, sb, alpha, additive);
+            blendPixel(target, px, py, sr, sg, sb, alpha, additive);
           } else if (!isRing && hasFill) {
-            blendPixel(px, py, fr, fg, fb, alpha, additive);
+            blendPixel(target, px, py, fr, fg, fb, alpha, additive);
           }
         } else {
           const ax = Math.abs(lx);
@@ -403,19 +456,28 @@ function renderSoftwareFrameRgba(
             const u = (lx + hw) / (2 * hw);
             const cell = (u * charCount) % 1;
             if (barBand && cell > 0.14 && cell < 0.86) {
-              blendPixel(px, py, fr, fg, fb, alpha * 0.92, additive);
+              blendPixel(target, px, py, fr, fg, fb, alpha * 0.92, additive);
             }
           } else {
             const onStroke =
               strokeW > 0 && (hw - ax <= strokeW || hh - ay <= strokeW);
             if (onStroke) {
-              blendPixel(px, py, sr, sg, sb, alpha, additive);
+              blendPixel(target, px, py, sr, sg, sb, alpha, additive);
             } else if (hasFill) {
-              blendPixel(px, py, fr, fg, fb, alpha, additive);
+              blendPixel(target, px, py, fr, fg, fb, alpha, additive);
             }
           }
         }
       }
+    }
+
+    if (layerBuffer) {
+      applyEffectChain(layerBuffer, width, height, fxList, {
+        pixelScale: scaleX,
+        time: timeSec,
+        seed: 1,
+      });
+      compositeLayer(layerBuffer, alpha, additive);
     }
   }
 
@@ -456,13 +518,14 @@ async function startServer() {
         ok: true,
         engine: 'MotionStudio Web Engine (Node.js)',
         decoderBackend: 'js-software',
+        ffmpeg: FFMPEG_AVAILABLE,
         fonts: ['Archivo', 'Bebas', 'Inter', 'Oswald', 'Playfair'],
       });
       return;
     }
     try {
       const health = await nativeEngine.request({ op: 'health' });
-      res.json(health);
+      res.json({ ...health, ffmpeg: FFMPEG_AVAILABLE });
     } catch (err) {
       res.status(503).json({
         ok: false,
@@ -591,8 +654,18 @@ async function startServer() {
       const height = Math.round(clampNumber(body.height, 64, 1920, 720));
       const fps = clampNumber(body.fps, 1, 60, 30);
       const bitrateMbps = clampNumber(body.bitrateMbps, 1, 120, 16);
-      const duration = clampNumber(projRec.duration, 0.2, 20, 8);
+      const duration = clampNumber(projRec.duration, 0.2, 600, 8);
       const codec = typeof body.codec === 'string' ? body.codec : 'H.264';
+
+      if (codec !== 'PNG Sequence' && !FFMPEG_AVAILABLE) {
+        res.status(503).json({
+          ok: false,
+          error:
+            'FFmpeg is not installed on this host, so video codecs cannot be encoded. ' +
+            'Install FFmpeg (verify with `ffmpeg -version`) and retry, or export a PNG frame instead.',
+        });
+        return;
+      }
       const exportDuration = codec === 'PNG Sequence' ? 1 / fps : duration;
       const expectedFrames = Math.max(1, Math.ceil(exportDuration * fps));
 

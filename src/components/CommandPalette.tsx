@@ -51,13 +51,13 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="Command Palette"
-      className="fixed inset-0 z-50 flex items-start justify-center pt-20 px-4 bg-black/70"
+      className="fixed inset-0 z-50 flex items-start justify-center pt-20 px-4 ms-scrim"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <div
-        className="w-full max-w-lg rounded-xl border shadow-2xl overflow-hidden flex flex-col"
+        className="w-full max-w-lg rounded-[3px] border shadow-2xl overflow-hidden flex flex-col"
         style={{
           backgroundColor: 'var(--ms-panel)',
           borderColor: 'var(--ms-border-strong)',
@@ -93,13 +93,13 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                 execute(filtered[safeIdx]);
               }
             }}
-            className="flex-1 bg-transparent text-sm outline-none"
+            className="flex-1 bg-transparent text-[12px] outline-none"
           />
           <button
             type="button"
             onClick={onClose}
             aria-label="Close command palette"
-            className="p-1 rounded hover:bg-white/5 cursor-pointer"
+            className="p-1 rounded-[2px] hover:bg-white/5 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -107,7 +107,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
         <div className="max-h-80 overflow-y-auto p-1.5 flex flex-col gap-0.5">
           {filtered.length === 0 ? (
-            <div className="py-8 text-center text-xs" style={{ color: 'var(--ms-text-dim)' }}>
+            <div className="py-8 text-center text-[11px]" style={{ color: 'var(--ms-text-dim)' }}>
               No matching commands found.
             </div>
           ) : (
@@ -119,7 +119,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                   type="button"
                   onMouseEnter={() => setActiveIdx(idx)}
                   onClick={() => execute(cmd)}
-                  className="w-full px-3 py-2 rounded-lg text-left flex items-center justify-between gap-3 text-xs cursor-pointer transition-colors"
+                  className="w-full px-3 py-2 rounded-[3px] text-left flex items-center justify-between gap-3 text-[11px] cursor-pointer transition-colors"
                   style={{
                     backgroundColor: active ? 'var(--ms-surface)' : 'transparent',
                     color: active ? 'var(--ms-text)' : 'var(--ms-text-muted)',
@@ -137,7 +137,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                     </span>
                     {cmd.shortcut && (
                       <kbd
-                        className="px-1.5 py-0.5 rounded border text-[10px] font-mono tabular-nums"
+                        className="px-1.5 py-0.5 rounded-[2px] border text-[10px] font-mono tabular-nums"
                         style={{
                           borderColor: 'var(--ms-border)',
                           backgroundColor: 'var(--ms-panel-alt)',

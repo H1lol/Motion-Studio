@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 import {
   createEmptyProject,
   createNewLayer,
-  createStarterProjects,
+  repairProjectMediaLinks,
   upsertLayerKeyframe,
 } from './projectStore';
+import { createStarterProjects } from './projectFixtures';
 import { EFFECTS_CATALOG, instantiateEffect } from './effectsCatalog';
 
-test('starter projects ship with valid layers, nodes, and markers', () => {
+test('sample project fixtures ship with valid layers, nodes, and markers', () => {
   const starters = createStarterProjects();
   assert.ok(starters.length >= 2);
   const first = starters[0];
@@ -46,6 +47,46 @@ test('upsertLayerKeyframe adds, updates nearby keyframes, and keeps sorted order
   assert.equal(layer.keyframes.x?.length, 2);
   assert.equal(layer.keyframes.x?.[1].value, 240);
   assert.equal(layer.keyframes.x?.[1].interpolation, 'bezier');
+});
+
+test('repairProjectMediaLinks reconnects audio and video layers to their media', () => {
+  const project = createEmptyProject({
+    name: 'Legacy',
+    width: 1920,
+    height: 1080,
+    fps: 30,
+    duration: 8,
+  });
+  const asset = {
+    id: 'med_voice',
+    name: 'voice.wav',
+    kind: 'audio' as const,
+    dataUrl: 'data:audio/wav;base64,AAAA',
+    sizeBytes: 4,
+    addedAt: 'Just now',
+  };
+  const layer = createNewLayer('audio', 8, 1);
+  layer.name = 'voice.wav';
+  project.media = [asset];
+  project.layers = [layer];
+
+  const repaired = repairProjectMediaLinks(project);
+  assert.equal(repaired.layers[0].mediaId, 'med_voice');
+  // Already-linked projects come back untouched.
+  assert.equal(repairProjectMediaLinks(repaired), repaired);
+
+  const other = { ...asset, id: 'med_other', name: 'other.wav' };
+  const ambiguous = repairProjectMediaLinks({ ...project, media: [asset, other] });
+  assert.equal(ambiguous.layers[0].mediaId, 'med_voice');
+
+  const unmatched = createNewLayer('audio', 8, 1);
+  unmatched.name = 'missing.wav';
+  const noMatch = repairProjectMediaLinks({
+    ...project,
+    media: [asset, other],
+    layers: [unmatched],
+  });
+  assert.equal(noMatch.layers[0].mediaId, undefined);
 });
 
 test('instantiateEffect initializes default parameters from catalog', () => {

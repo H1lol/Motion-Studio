@@ -48,6 +48,11 @@ import {
   type TransformHandleKind,
 } from '../engine/canvasInteraction';
 import { renderFrameViaNativeEngine, type NativeRenderResponse } from '../engine/nativeClient';
+import {
+  applyEffectChain,
+  getEffectPaddingPx,
+  hasRenderableEffect,
+} from '../engine/effectPipeline';
 
 interface CompositionViewerProps {
   project: MotionProject;
@@ -211,6 +216,8 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
   const canvasW = aspect >= 1 ? 720 : Math.round(480 * aspect);
   const canvasH = aspect >= 1 ? Math.round(720 / aspect) : 480;
 
+  const fxScratchRef = useRef<HTMLCanvasElement | null>(null);
+
   const renderCompScene = (
     ctx: CanvasRenderingContext2D,
     cw: number,
@@ -227,14 +234,40 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
       ? evaluateNodeGraphEffects(curProject.nodes, curProject.edges)
       : null;
 
+    const composeFilters: string[] = [];
+    if (gradeFilter !== 'none') composeFilters.push(gradeFilter);
+    if (nodeSummary) {
+      if (Math.abs(nodeSummary.contrastMul - 1) > 0.01) {
+        composeFilters.push(`contrast(${nodeSummary.contrastMul.toFixed(3)})`);
+      }
+      if (Math.abs(nodeSummary.saturateMul - 1) > 0.01) {
+        composeFilters.push(`saturate(${nodeSummary.saturateMul.toFixed(3)})`);
+      }
+      if (Math.abs(nodeSummary.brightnessMul - 1) > 0.01) {
+        composeFilters.push(`brightness(${nodeSummary.brightnessMul.toFixed(3)})`);
+      }
+      if (nodeSummary.inlineBlurPx > 0.2) {
+        composeFilters.push(`blur(${(nodeSummary.inlineBlurPx * scaleX).toFixed(1)}px)`);
+      }
+    }
+    const composeFilter = composeFilters.join(' ');
+    const nodeRot = nodeSummary?.rotationDeg ?? 0;
+    const nodeScale = nodeSummary?.scaleMul ?? 1;
+
+    let fxCanvas = fxScratchRef.current;
+    if (!fxCanvas) {
+      fxCanvas = document.createElement('canvas');
+      fxScratchRef.current = fxCanvas;
+    }
+    if (fxCanvas.width !== cw || fxCanvas.height !== ch) {
+      fxCanvas.width = cw;
+      fxCanvas.height = ch;
+    }
+    const fxScratch = fxCanvas.getContext('2d', { willReadFrequently: true });
+
     const visualLayers = [...curProject.layers]
       .reverse()
-      .filter((l) => l.type !== 'audio' && l.type !== 'camera' && l.type !== 'light');
-
-    let vignetteStrength = 0;
-    let chromaAmount = 0;
-    let vhsAmount = 0;
-    let halftoneCell = 0;
+      .filter((l) => l.type !== 'audio' && l.type !== 'camera' && l.type !== 'light' && l.type !== 'null');
 
     for (const layer of visualLayers) {
       if (anySolo && !layer.solo) continue;
@@ -259,144 +292,101 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
         layer.transitionIn === 'fade' ? t.opacity * transProgress : t.opacity;
       if (effectiveOpacity <= 0.1) continue;
 
-      ctx.save();
-      ctx.globalAlpha = effectiveOpacity / 100;
+      let blend: GlobalCompositeOperation = 'source-over';
+      if (layer.blendMode === 'screen') blend = 'screen';
+      else if (layer.blendMode === 'multiply') blend = 'multiply';
+      else if (layer.blendMode === 'overlay') blend = 'overlay';
+      else if (layer.blendMode === 'add') blend = 'lighter';
 
-      if (layer.blendMode === 'screen') ctx.globalCompositeOperation = 'screen';
-      else if (layer.blendMode === 'multiply') ctx.globalCompositeOperation = 'multiply';
-      else if (layer.blendMode === 'overlay') ctx.globalCompositeOperation = 'overlay';
-      else if (layer.blendMode === 'add') ctx.globalCompositeOperation = 'lighter';
+      // Effects with a pixel implementation render into a scratch buffer so
+      // keying, distortion and stylize passes only touch this layer.
+      const fxList = applyGradeAndFx
+        ? layer.effects.filter((fx) => fx.enabled && hasRenderableEffect(fx.definitionId))
+        : [];
+      const isolated = fxList.length > 0 && fxScratch !== null;
+      const target: CanvasRenderingContext2D = isolated && fxScratch ? fxScratch : ctx;
 
-      const filterParts: string[] = [];
-      if (gradeFilter !== 'none') filterParts.push(gradeFilter);
-      if (nodeSummary) {
-        if (Math.abs(nodeSummary.contrastMul - 1) > 0.01) {
-          filterParts.push(`contrast(${nodeSummary.contrastMul.toFixed(3)})`);
-        }
-        if (Math.abs(nodeSummary.saturateMul - 1) > 0.01) {
-          filterParts.push(`saturate(${nodeSummary.saturateMul.toFixed(3)})`);
-        }
-        if (Math.abs(nodeSummary.brightnessMul - 1) > 0.01) {
-          filterParts.push(`brightness(${nodeSummary.brightnessMul.toFixed(3)})`);
-        }
-        if (nodeSummary.inlineBlurPx > 0.2) {
-          filterParts.push(`blur(${(nodeSummary.inlineBlurPx * scaleX).toFixed(1)}px)`);
-        }
+      if (isolated && fxScratch) {
+        fxScratch.setTransform(1, 0, 0, 1, 0, 0);
+        fxScratch.clearRect(0, 0, cw, ch);
+        fxScratch.globalAlpha = 1;
+        fxScratch.globalCompositeOperation = 'source-over';
+        fxScratch.filter = 'none';
+      } else {
+        ctx.globalAlpha = effectiveOpacity / 100;
+        ctx.globalCompositeOperation = blend;
+        if ('filter' in ctx) ctx.filter = composeFilter || 'none';
       }
 
-      let flipX = 1;
-      let glowPx = (nodeSummary?.glowPx ?? 0) * scaleX * 1.1;
-      let kaleidoSegments = 0;
-      if (applyGradeAndFx) {
-        for (const fx of layer.effects) {
-          if (!fx.enabled) continue;
-          if (fx.definitionId === 'org.motionstudio.gaussian_blur') {
-            filterParts.push(`blur(${(fx.params.radius ?? 6) * scaleX}px)`);
-          } else if (fx.definitionId === 'org.motionstudio.grayscale') {
-            filterParts.push(`grayscale(${fx.params.amount ?? 100}%)`);
-          } else if (fx.definitionId === 'org.motionstudio.sepia') {
-            filterParts.push(`sepia(${fx.params.amount ?? 75}%)`);
-          } else if (fx.definitionId === 'org.motionstudio.invert') {
-            filterParts.push(`invert(${fx.params.amount ?? 100}%)`);
-          } else if (fx.definitionId === 'org.motionstudio.brightness_contrast') {
-            filterParts.push(
-              `brightness(${fx.params.brightness ?? 100}%) contrast(${fx.params.contrast ?? 100}%)`,
-            );
-          } else if (fx.definitionId === 'org.motionstudio.glow') {
-            glowPx += (fx.params.intensity ?? 10) * scaleX * 1.4;
-          } else if (fx.definitionId === 'org.motionstudio.mirror') {
-            if ((fx.params.horizontal ?? 1) >= 1) flipX = -1;
-          } else if (fx.definitionId === 'org.motionstudio.vignette') {
-            vignetteStrength = Math.max(vignetteStrength, (fx.params.strength ?? 45) / 100);
-          } else if (fx.definitionId === 'community.pack.film_look') {
-            filterParts.push(
-              `sepia(${(fx.params.warmth ?? 35) * 0.4}%) contrast(${fx.params.contrast ?? 118}%)`,
-            );
-          } else if (fx.definitionId === 'chromatic_aberration') {
-            chromaAmount = Math.max(chromaAmount, fx.params.amount ?? 0.8);
-          } else if (fx.definitionId === 'vhs') {
-            vhsAmount = Math.max(vhsAmount, fx.params.amount ?? 0.65);
-          } else if (fx.definitionId === 'halftone') {
-            halftoneCell = Math.max(halftoneCell, fx.params.cell ?? 6);
-          } else if (fx.definitionId === 'kaleidoscope') {
-            kaleidoSegments = Math.max(kaleidoSegments, Math.round(fx.params.segments ?? 6));
-          } else if (fx.definitionId === 'org.motionstudio.chromakey') {
-            filterParts.push(`hue-rotate(8deg) saturate(1.1)`);
-          }
-        }
-      }
+      target.save();
 
-      if ('filter' in ctx && filterParts.length > 0) {
-        ctx.filter = filterParts.join(' ');
-      }
-
-      if ((layer.shadowBlur ?? 0) > 0 && applyGradeAndFx) {
-        ctx.shadowColor = layer.shadowColor || 'rgba(0,0,0,0.85)';
-        ctx.shadowBlur = (layer.shadowBlur ?? 0) * scaleX;
-        ctx.shadowOffsetY = (layer.shadowOffsetY ?? 4) * scaleY;
-      } else if (glowPx > 0) {
-        ctx.shadowColor =
+      const shadowPx = (layer.shadowBlur ?? 0) * scaleX;
+      const nodeGlowPx = (nodeSummary?.glowPx ?? 0) * scaleX * 1.1;
+      if (shadowPx > 0 && applyGradeAndFx) {
+        target.shadowColor = layer.shadowColor || 'rgba(0,0,0,0.85)';
+        target.shadowBlur = shadowPx;
+        target.shadowOffsetY = (layer.shadowOffsetY ?? 4) * scaleY;
+      } else if (nodeGlowPx > 0) {
+        target.shadowColor =
           layer.fillColor && layer.fillColor !== 'transparent' ? layer.fillColor : '#a78bfa';
-        ctx.shadowBlur = Math.min(28, glowPx);
+        target.shadowBlur = Math.min(28, nodeGlowPx);
       }
 
       const slideOffsetX =
         layer.transitionIn === 'slide' ? (1 - transProgress) * -cw * 0.35 : 0;
 
       if (layer.transitionIn === 'wipe' && transProgress < 1) {
-        ctx.beginPath();
-        ctx.rect(0, 0, cw * transProgress, ch);
-        ctx.clip();
+        target.beginPath();
+        target.rect(0, 0, cw * transProgress, ch);
+        target.clip();
       }
 
       const cx = cw / 2 + t.x * scaleX + slideOffsetX;
       const cy = ch / 2 + t.y * scaleY;
-      ctx.translate(cx, cy);
-      const nodeRot = nodeSummary?.rotationDeg ?? 0;
-      const nodeScale = nodeSummary?.scaleMul ?? 1;
-      ctx.rotate(((t.rotation + nodeRot) * Math.PI) / 180);
+      target.translate(cx, cy);
+      target.rotate(((t.rotation + nodeRot) * Math.PI) / 180);
       const s = (t.scale / 100) * nodeScale;
       const perspX = layer.is3D ? Math.cos((t.rotationY * Math.PI) / 180) : 1;
       const perspY = layer.is3D ? Math.cos((t.rotationX * Math.PI) / 180) : 1;
-      ctx.scale(s * flipX * perspX, s * perspY);
+      target.scale(s * perspX, s * perspY);
 
       const activeMask = layer.masks.find((m) => m.enabled);
       if (activeMask) {
-        ctx.beginPath();
+        target.beginPath();
         if (activeMask.shape === 'bezier' && activeMask.points && activeMask.points.length >= 3) {
           activeMask.points.forEach((pt, idx) => {
             const mx = pt.x * ((layer.width ?? 420) * scaleX * 0.5);
             const my = pt.y * ((layer.height ?? 240) * scaleY * 0.5);
-            if (idx === 0) ctx.moveTo(mx, my);
-            else ctx.lineTo(mx, my);
+            if (idx === 0) target.moveTo(mx, my);
+            else target.lineTo(mx, my);
           });
-          ctx.closePath();
+          target.closePath();
         } else {
           const mw = (layer.width ?? 420) * scaleX * (activeMask.widthPct / 100);
           const mh = (layer.height ?? 240) * scaleY * (activeMask.heightPct / 100);
           if (activeMask.shape === 'ellipse') {
-            ctx.ellipse(0, 0, Math.max(4, mw / 2), Math.max(4, mh / 2), 0, 0, Math.PI * 2);
+            target.ellipse(0, 0, Math.max(4, mw / 2), Math.max(4, mh / 2), 0, 0, Math.PI * 2);
           } else {
-            ctx.rect(-mw / 2, -mh / 2, mw, mh);
+            target.rect(-mw / 2, -mh / 2, mw, mh);
           }
         }
-        ctx.clip();
+        target.clip();
       }
 
       const drawLayerPrimitive = () => {
         if (layer.type === 'text') {
           const fontSize = Math.max(10, (layer.fontSize ?? 64) * scaleX);
-          ctx.font = `${layer.fontWeight ?? 700} ${fontSize}px "Plus Jakarta Sans", sans-serif`;
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
+          target.font = `${layer.fontWeight ?? 700} ${fontSize}px "Plus Jakarta Sans", sans-serif`;
+          target.textAlign = 'center';
+          target.textBaseline = 'middle';
           if ((layer.strokeWidth ?? 0) > 0 && layer.strokeColor) {
-            ctx.lineWidth = (layer.strokeWidth ?? 0) * scaleX * 2;
-            ctx.strokeStyle = layer.strokeColor;
-            ctx.lineJoin = 'round';
-            ctx.strokeText(layer.text || 'Text Layer', 0, 0);
+            target.lineWidth = (layer.strokeWidth ?? 0) * scaleX * 2;
+            target.strokeStyle = layer.strokeColor;
+            target.lineJoin = 'round';
+            target.strokeText(layer.text || 'Text Layer', 0, 0);
           }
-          ctx.fillStyle = layer.fillColor || '#ffffff';
-          ctx.fillText(layer.text || 'Text Layer', 0, 0);
+          target.fillStyle = layer.fillColor || '#ffffff';
+          target.fillText(layer.text || 'Text Layer', 0, 0);
         } else if (layer.type === 'shape' || layer.type === '3d') {
           const w = (layer.width ?? 320) * scaleX;
           const h = (layer.height ?? 180) * scaleY;
@@ -404,12 +394,12 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
           const trimStart = clamp(layer.trimStartPct ?? 0, 0, 100) / 100;
           const trimEnd = clamp(layer.trimEndPct ?? 100, 0, 100) / 100;
 
-          ctx.beginPath();
+          target.beginPath();
           if (layer.shapeKind === 'circle' || layer.shapeKind === 'ring') {
             const startAng = trimStart * Math.PI * 2 - Math.PI / 2;
             const endAng = trimEnd * Math.PI * 2 - Math.PI / 2;
             if (endAng > startAng) {
-              ctx.ellipse(0, 0, w / 2, h / 2, 0, startAng, endAng);
+              target.ellipse(0, 0, w / 2, h / 2, 0, startAng, endAng);
             }
           } else if (layer.shapeKind === 'polygon') {
             const sides = 6;
@@ -417,106 +407,85 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
               const a = (i / sides) * Math.PI * 2 - Math.PI / 2;
               const px = Math.cos(a) * (w / 2);
               const py = Math.sin(a) * (h / 2);
-              if (i === 0) ctx.moveTo(px, py);
-              else ctx.lineTo(px, py);
+              if (i === 0) target.moveTo(px, py);
+              else target.lineTo(px, py);
             }
-            ctx.closePath();
+            target.closePath();
           } else if (layer.shapeKind === 'rounded') {
-            ctx.roundRect(-w / 2, -h / 2, w, h, r);
+            target.roundRect(-w / 2, -h / 2, w, h, r);
           } else {
-            ctx.rect(-w / 2, -h / 2, w, h);
+            target.rect(-w / 2, -h / 2, w, h);
           }
 
           if (layer.fillColor && layer.fillColor !== 'transparent') {
-            ctx.fillStyle = layer.fillColor;
-            ctx.fill();
+            target.fillStyle = layer.fillColor;
+            target.fill();
           }
           if (layer.strokeWidth && layer.strokeWidth > 0 && layer.strokeColor) {
-            ctx.lineWidth = layer.strokeWidth * scaleX;
-            ctx.strokeStyle = layer.strokeColor;
+            target.lineWidth = layer.strokeWidth * scaleX;
+            target.strokeStyle = layer.strokeColor;
             if (trimEnd - trimStart < 0.99 && layer.shapeKind !== 'circle' && layer.shapeKind !== 'ring') {
               const perim = 2 * (w + h);
-              ctx.setLineDash([perim * Math.max(0.01, trimEnd - trimStart), perim]);
-              ctx.lineDashOffset = -perim * trimStart;
+              target.setLineDash([perim * Math.max(0.01, trimEnd - trimStart), perim]);
+              target.lineDashOffset = -perim * trimStart;
             }
-            ctx.stroke();
-            ctx.setLineDash([]);
+            target.stroke();
+            target.setLineDash([]);
           }
         } else if (layer.type === 'image' && layer.mediaId) {
           const img = imageCacheRef.current.get(layer.mediaId);
           const w = (layer.width ?? 480) * scaleX;
           const h = (layer.height ?? 270) * scaleY;
           if (img && img.complete) {
-            ctx.drawImage(img, -w / 2, -h / 2, w, h);
+            target.drawImage(img, -w / 2, -h / 2, w, h);
           } else {
-            ctx.fillStyle = '#27273a';
-            ctx.fillRect(-w / 2, -h / 2, w, h);
+            target.fillStyle = '#27273a';
+            target.fillRect(-w / 2, -h / 2, w, h);
           }
         } else if (layer.type === 'adjustment') {
-          ctx.fillStyle = 'rgba(167, 139, 250, 0.08)';
-          ctx.fillRect(-cw / 2, -ch / 2, cw, ch);
+          target.fillStyle = 'rgba(167, 139, 250, 0.08)';
+          target.fillRect(-cw / 2, -ch / 2, cw, ch);
         }
       };
 
-      if (kaleidoSegments >= 3) {
-        for (let seg = 0; seg < kaleidoSegments; seg++) {
-          ctx.save();
-          ctx.rotate((seg / kaleidoSegments) * Math.PI * 2);
-          ctx.scale(seg % 2 === 0 ? 0.65 : -0.65, 0.65);
-          drawLayerPrimitive();
-          ctx.restore();
-        }
-      } else {
-        drawLayerPrimitive();
-      }
+      drawLayerPrimitive();
+      target.restore();
 
-      ctx.restore();
-    }
-
-    if (applyGradeAndFx) {
-      if (chromaAmount > 0.05) {
-        ctx.save();
-        ctx.globalCompositeOperation = 'screen';
-        ctx.globalAlpha = Math.min(0.32, chromaAmount * 0.16);
-        ctx.fillStyle = 'rgba(255, 60, 120, 0.28)';
-        ctx.fillRect(chromaAmount * 3, 0, cw, ch);
-        ctx.fillStyle = 'rgba(40, 210, 255, 0.25)';
-        ctx.fillRect(-chromaAmount * 3, 0, cw, ch);
-        ctx.restore();
-      }
-
-      if (vhsAmount > 0.05) {
-        ctx.save();
-        ctx.fillStyle = `rgba(255,255,255,${Math.min(0.14, vhsAmount * 0.09)})`;
-        for (let sy = 0; sy < ch; sy += 4) {
-          ctx.fillRect(0, sy, cw, 1);
-        }
-        const barY = ((curTime * 90) % ch);
-        ctx.fillStyle = `rgba(180,220,255,${Math.min(0.22, vhsAmount * 0.18)})`;
-        ctx.fillRect(0, barY, cw, 5);
-        ctx.restore();
-      }
-
-      if (halftoneCell > 0) {
-        ctx.save();
-        ctx.fillStyle = 'rgba(0,0,0,0.22)';
-        const step = Math.max(4, halftoneCell * 1.4);
-        for (let hx = 0; hx < cw; hx += step) {
-          for (let hy = 0; hy < ch; hy += step) {
-            ctx.beginPath();
-            ctx.arc(hx, hy, 1.1, 0, Math.PI * 2);
-            ctx.fill();
+      if (isolated && fxScratch) {
+        const base = getLayerBaseBounds(layer);
+        const pad = getEffectPaddingPx(fxList, scaleX) + 6;
+        const reach = Math.ceil(
+          Math.hypot(
+            (base.width * scaleX * Math.abs(s * perspX)) / 2,
+            (base.height * scaleY * Math.abs(s * perspY)) / 2,
+          ) + pad,
+        );
+        const rx = Math.max(0, Math.floor(cx - reach));
+        const ry = Math.max(0, Math.floor(cy - reach));
+        const rw = Math.min(cw, Math.ceil(cx + reach)) - rx;
+        const rh = Math.min(ch, Math.ceil(cy + reach)) - ry;
+        if (rw > 0 && rh > 0) {
+          try {
+            const region = fxScratch.getImageData(rx, ry, rw, rh);
+            const layerSeed =
+              layer.id.split('').reduce((acc, ch) => (acc * 31 + ch.charCodeAt(0)) % 100000, 7) + 1;
+            applyEffectChain(region.data, rw, rh, fxList, {
+              pixelScale: scaleX,
+              time: curTime,
+              seed: layerSeed,
+            });
+            fxScratch.putImageData(region, rx, ry);
+          } catch {
+            // Tainted canvas or out-of-memory: keep the unprocessed layer.
           }
         }
-        ctx.restore();
-      }
 
-      if (vignetteStrength > 0) {
-        const grad = ctx.createRadialGradient(cw / 2, ch / 2, cw * 0.2, cw / 2, ch / 2, cw * 0.65);
-        grad.addColorStop(0, 'rgba(0,0,0,0)');
-        grad.addColorStop(1, `rgba(0,0,0,${Math.min(0.85, vignetteStrength)})`);
-        ctx.fillStyle = grad;
-        ctx.fillRect(0, 0, cw, ch);
+        ctx.save();
+        ctx.globalAlpha = effectiveOpacity / 100;
+        ctx.globalCompositeOperation = blend;
+        if ('filter' in ctx) ctx.filter = composeFilter || 'none';
+        ctx.drawImage(fxCanvas, 0, 0);
+        ctx.restore();
       }
     }
   };
@@ -558,9 +527,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
         (l.shadowBlur ?? 0) > 0 ||
         (l.type === 'text' && (l.strokeWidth ?? 0) > 0) ||
         l.masks.some((m) => m.shape === 'bezier') ||
-        l.effects.some((fx) =>
-          ['chromatic_aberration', 'vhs', 'halftone', 'kaleidoscope'].includes(fx.definitionId),
-        ),
+        l.effects.some((fx) => fx.enabled && hasRenderableEffect(fx.definitionId)),
     );
 
     const nativeFrame = nativeFrameRef.current;
@@ -1136,7 +1103,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
     <div className="flex-1 min-h-0 flex flex-col" style={{ backgroundColor: 'var(--ms-viewer-bg)' }}>
       {/* Viewer Header */}
       <div
-        className="flex items-center justify-between gap-2 px-3 h-10 border-b shrink-0 text-xs overflow-x-auto"
+        className="flex items-center justify-between gap-2 px-2 h-8 border-b shrink-0 text-[11px] overflow-x-auto"
         style={{
           backgroundColor: 'var(--ms-panel)',
           borderColor: 'var(--ms-border)',
@@ -1159,7 +1126,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
             aria-label="Viewer color channel"
             value={channel}
             onChange={(e) => setChannel(e.target.value as ViewerChannel)}
-            className="px-2 py-1 rounded border text-[11px] font-mono uppercase"
+            className="px-2 py-1 rounded-[2px] border text-[11px] font-mono uppercase"
             style={{
               backgroundColor: 'var(--ms-panel-alt)',
               borderColor: channel !== 'rgba' ? 'var(--ms-accent)' : 'var(--ms-border)',
@@ -1179,7 +1146,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
             onClick={() => setAbWipeEnabled((v) => !v)}
             aria-pressed={abWipeEnabled}
             aria-label="Toggle A/B Split Wipe"
-            className="inline-flex items-center gap-1 px-2 py-1 rounded border text-[11px] cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-[2px] border text-[11px] cursor-pointer whitespace-nowrap"
             style={{
               borderColor: abWipeEnabled ? 'var(--ms-accent)' : 'var(--ms-border)',
               color: abWipeEnabled ? 'var(--ms-accent)' : 'var(--ms-text-muted)',
@@ -1207,7 +1174,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
             onClick={() => setRotoEdit((v) => !v)}
             aria-pressed={rotoEdit}
             aria-label="Toggle Roto Bezier Pen"
-            className="inline-flex items-center gap-1 px-2 py-1 rounded border text-[11px] cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-[2px] border text-[11px] cursor-pointer whitespace-nowrap"
             style={{
               borderColor: rotoEdit ? '#f59e0b' : 'var(--ms-border)',
               color: rotoEdit ? '#f59e0b' : 'var(--ms-text-muted)',
@@ -1236,7 +1203,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
             type="button"
             onClick={() => setCheckerVisible(!checkerVisible)}
             aria-pressed={checkerVisible}
-            className="px-2 py-1 rounded border text-[11px] cursor-pointer whitespace-nowrap"
+            className="px-2 py-1 rounded-[2px] border text-[11px] cursor-pointer whitespace-nowrap"
             style={{
               borderColor: checkerVisible ? 'var(--ms-accent)' : 'var(--ms-border)',
               color: checkerVisible ? 'var(--ms-accent)' : 'var(--ms-text-muted)',
@@ -1250,7 +1217,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
             onClick={onToggleGrid}
             aria-label="Toggle Viewer Grid"
             aria-pressed={showGrid}
-            className="p-1.5 rounded border cursor-pointer"
+            className="p-1.5 rounded-[2px] border cursor-pointer"
             style={{
               borderColor: showGrid ? 'var(--ms-accent)' : 'var(--ms-border)',
               color: showGrid ? 'var(--ms-accent)' : 'var(--ms-text-muted)',
@@ -1263,7 +1230,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
             type="button"
             onClick={onToggleSafeAreas}
             aria-pressed={showSafeAreas}
-            className="px-2 py-1 rounded border text-[11px] cursor-pointer whitespace-nowrap"
+            className="px-2 py-1 rounded-[2px] border text-[11px] cursor-pointer whitespace-nowrap"
             style={{
               borderColor: showSafeAreas ? 'var(--ms-accent)' : 'var(--ms-border)',
               color: showSafeAreas ? 'var(--ms-accent)' : 'var(--ms-text-muted)',
@@ -1279,7 +1246,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
               const v = e.target.value;
               setZoomMode(v === 'fit' ? 'fit' : (Number(v) as 0.5 | 1));
             }}
-            className="px-2 py-1 rounded border text-[11px] font-mono"
+            className="px-2 py-1 rounded-[2px] border text-[11px] font-mono"
             style={{
               backgroundColor: 'var(--ms-panel-alt)',
               borderColor: 'var(--ms-border)',
@@ -1296,7 +1263,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
       {/* Canvas Viewport Stage */}
       <div className="relative flex-1 min-h-0 flex items-center justify-center p-4 overflow-auto">
         <div
-          className={`relative rounded border shadow-xl overflow-hidden flex items-center justify-center ${
+          className={`relative rounded-[2px] border shadow-xl overflow-hidden flex items-center justify-center ${
             checkerVisible ? 'ms-checkerboard' : ''
           }`}
           style={{
@@ -1319,7 +1286,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
           />
 
           {inlineTextLayer && (
-            <div className="absolute top-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border shadow-xl" style={{ backgroundColor: 'var(--ms-panel)', borderColor: 'var(--ms-accent)' }}>
+            <div className="absolute top-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 px-2.5 py-1.5 rounded-[3px] border shadow-xl" style={{ backgroundColor: 'var(--ms-panel)', borderColor: 'var(--ms-accent)' }}>
               <Type className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--ms-accent)' }} />
               <input
                 autoFocus
@@ -1331,13 +1298,13 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
                     setInlineTextEditId(null);
                   }
                 }}
-                className="w-48 px-2 py-0.5 rounded border text-xs outline-none"
+                className="w-48 px-2 py-0.5 rounded-[2px] border text-[11px] outline-none"
                 style={{ backgroundColor: 'var(--ms-panel-alt)', borderColor: 'var(--ms-border)' }}
               />
               <button
                 type="button"
                 onClick={() => setInlineTextEditId(null)}
-                className="px-2 py-0.5 rounded text-[11px] font-semibold cursor-pointer"
+                className="px-2 py-0.5 rounded-[2px] text-[11px] font-semibold cursor-pointer"
                 style={{ backgroundColor: 'var(--ms-accent)', color: 'var(--ms-accent-fg)' }}
               >
                 Done
@@ -1347,15 +1314,15 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
 
           {project.layers.length === 0 && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/45 p-4 text-center">
-              <p className="text-sm font-medium text-white">Empty Composition</p>
-              <p className="text-xs text-slate-300 max-w-xs">
+              <p className="text-[12px] font-medium text-white">Empty Composition</p>
+              <p className="text-[11px] text-slate-300 max-w-xs">
                 Add a layer or import media to begin compositing.
               </p>
               <div className="flex flex-wrap items-center justify-center gap-2 mt-1">
                 <button
                   type="button"
                   onClick={() => onAddQuickLayer('text')}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[2px] text-[11px] font-semibold cursor-pointer"
                   style={{ backgroundColor: 'var(--ms-accent)', color: 'var(--ms-accent-fg)' }}
                 >
                   <Type className="w-3.5 h-3.5" />
@@ -1364,7 +1331,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
                 <button
                   type="button"
                   onClick={() => onAddQuickLayer('shape')}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium border bg-black/50 text-white cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[2px] text-[11px] font-medium border bg-black/50 text-white cursor-pointer"
                   style={{ borderColor: 'var(--ms-border-strong)' }}
                 >
                   <Square className="w-3.5 h-3.5" />
@@ -1373,7 +1340,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
                 <button
                   type="button"
                   onClick={() => mediaInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium border bg-black/50 text-white cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[2px] text-[11px] font-medium border bg-black/50 text-white cursor-pointer"
                   style={{ borderColor: 'var(--ms-border-strong)' }}
                 >
                   <ImagePlus className="w-3.5 h-3.5" />
@@ -1405,14 +1372,14 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
           className="border-t px-3 py-1.5 flex flex-col gap-1.5 shrink-0"
           style={{ backgroundColor: 'var(--ms-panel-alt)', borderColor: 'var(--ms-border)' }}
         >
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
             <div className="flex items-center gap-1.5 min-w-0">
               <Layers className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--ms-accent)' }} />
               <select
                 aria-label="Quick select layer"
                 value={selectedLayer.id}
                 onChange={(e) => onSelectLayer(e.target.value || null)}
-                className="px-2 py-0.5 rounded border text-xs font-medium max-w-[160px] truncate"
+                className="px-2 py-0.5 rounded-[2px] border text-[11px] font-medium max-w-[160px] truncate"
                 style={{ backgroundColor: 'var(--ms-panel)', borderColor: 'var(--ms-border)' }}
               >
                 {project.layers.map((l) => (
@@ -1427,7 +1394,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
                     type="button"
                     onClick={() => onReorderLayer(selectedLayer.id, 'up')}
                     aria-label="Move layer forward"
-                    className="p-1 rounded border cursor-pointer hover:bg-white/5"
+                    className="p-1 rounded-[2px] border cursor-pointer hover:bg-white/5"
                     style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel)' }}
                   >
                     <ArrowUp className="w-3 h-3" />
@@ -1436,7 +1403,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
                     type="button"
                     onClick={() => onReorderLayer(selectedLayer.id, 'down')}
                     aria-label="Move layer backward"
-                    className="p-1 rounded border cursor-pointer hover:bg-white/5"
+                    className="p-1 rounded-[2px] border cursor-pointer hover:bg-white/5"
                     style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel)' }}
                   >
                     <ArrowDown className="w-3 h-3" />
@@ -1449,7 +1416,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
               <button
                 type="button"
                 onClick={() => setQuickPanel(quickPanel === 'move' ? 'none' : 'move')}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[11px] cursor-pointer"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] border text-[11px] cursor-pointer"
                 style={{
                   borderColor: quickPanel === 'move' ? 'var(--ms-accent)' : 'var(--ms-border)',
                   color: quickPanel === 'move' ? 'var(--ms-accent)' : 'var(--ms-text)',
@@ -1462,7 +1429,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
               <button
                 type="button"
                 onClick={() => setQuickPanel(quickPanel === 'style' ? 'none' : 'style')}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[11px] cursor-pointer"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] border text-[11px] cursor-pointer"
                 style={{
                   borderColor: quickPanel === 'style' ? 'var(--ms-accent)' : 'var(--ms-border)',
                   color: quickPanel === 'style' ? 'var(--ms-accent)' : 'var(--ms-text)',
@@ -1475,7 +1442,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
               <button
                 type="button"
                 onClick={() => setQuickPanel(quickPanel === 'border' ? 'none' : 'border')}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[11px] cursor-pointer"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] border text-[11px] cursor-pointer"
                 style={{
                   borderColor: quickPanel === 'border' ? 'var(--ms-accent)' : 'var(--ms-border)',
                   color: quickPanel === 'border' ? 'var(--ms-accent)' : 'var(--ms-text)',
@@ -1490,7 +1457,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
                   type="button"
                   onClick={() => onToggleKeyframe(selectedLayer.id, 'scale')}
                   aria-label="Add scale keyframe at playhead"
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[11px] cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] border text-[11px] cursor-pointer"
                   style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel)', color: '#f59e0b' }}
                 >
                   <Diamond className="w-3 h-3" />
@@ -1501,7 +1468,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
                 <button
                   type="button"
                   onClick={onOpenEffectsTab}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[11px] cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] border text-[11px] cursor-pointer"
                   style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel)' }}
                 >
                   <Sparkles className="w-3 h-3" />
@@ -1513,7 +1480,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
                   type="button"
                   onClick={() => onDuplicateLayer(selectedLayer.id)}
                   aria-label="Quick duplicate layer"
-                  className="p-1 rounded border cursor-pointer"
+                  className="p-1 rounded-[2px] border cursor-pointer"
                   style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel)' }}
                 >
                   <Copy className="w-3 h-3" />
@@ -1524,7 +1491,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
                   type="button"
                   onClick={() => onDeleteLayer(selectedLayer.id)}
                   aria-label="Quick delete layer"
-                  className="p-1 rounded border text-rose-400 cursor-pointer"
+                  className="p-1 rounded-[2px] border text-rose-400 cursor-pointer"
                   style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel)' }}
                 >
                   <Trash2 className="w-3 h-3" />
@@ -1538,7 +1505,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
               <button
                 type="button"
                 onClick={() => onUpdateLayerTransform(selectedLayer.id, { x: 0, y: 0 })}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded border cursor-pointer"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] border cursor-pointer"
                 style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel)' }}
               >
                 <Crosshair className="w-3 h-3" />
@@ -1551,7 +1518,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
                     rotation: Math.round((selectedLayer.transform.rotation + 45) * 10) / 10,
                   })
                 }
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded border cursor-pointer"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] border cursor-pointer"
                 style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel)' }}
               >
                 <RotateCw className="w-3 h-3" />
@@ -1568,7 +1535,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
                     opacity: 100,
                   })
                 }
-                className="px-2 py-0.5 rounded border cursor-pointer"
+                className="px-2 py-0.5 rounded-[2px] border cursor-pointer"
                 style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel)' }}
               >
                 Reset Transform
@@ -1587,7 +1554,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
                     aria-label="Quick edit text"
                     value={selectedLayer.text ?? ''}
                     onChange={(e) => onUpdateLayer(selectedLayer.id, { text: e.target.value })}
-                    className="px-2 py-0.5 rounded border text-xs w-44"
+                    className="px-2 py-0.5 rounded-[2px] border text-[11px] w-44"
                     style={{ backgroundColor: 'var(--ms-panel)', borderColor: 'var(--ms-border)' }}
                   />
                   <label className="flex items-center gap-1">
@@ -1598,7 +1565,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
                       max={240}
                       value={selectedLayer.fontSize ?? 64}
                       onChange={(e) => onUpdateLayer(selectedLayer.id, { fontSize: Number(e.target.value) })}
-                      className="w-14 px-1.5 py-0.5 rounded border font-mono"
+                      className="w-14 px-1.5 py-0.5 rounded-[2px] border font-mono"
                       style={{ backgroundColor: 'var(--ms-panel)', borderColor: 'var(--ms-border)' }}
                     />
                   </label>
@@ -1611,7 +1578,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
                   onChange={(e) =>
                     onUpdateLayer(selectedLayer.id, { shapeKind: e.target.value as StudioLayer['shapeKind'] })
                   }
-                  className="px-2 py-0.5 rounded border text-xs"
+                  className="px-2 py-0.5 rounded-[2px] border text-[11px]"
                   style={{ backgroundColor: 'var(--ms-panel)', borderColor: 'var(--ms-border)' }}
                 >
                   <option value="rounded">Rounded Rect</option>
@@ -1632,7 +1599,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
                       : '#a78bfa'
                   }
                   onChange={(e) => onUpdateLayer(selectedLayer.id, { fillColor: e.target.value })}
-                  className="w-7 h-5 rounded border cursor-pointer bg-transparent"
+                  className="w-7 h-5 rounded-[2px] border cursor-pointer bg-transparent"
                   style={{ borderColor: 'var(--ms-border)' }}
                 />
               </label>
@@ -1671,7 +1638,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
                   aria-label="Quick stroke color"
                   value={selectedLayer.strokeColor ?? '#a78bfa'}
                   onChange={(e) => onUpdateLayer(selectedLayer.id, { strokeColor: e.target.value })}
-                  className="w-7 h-5 rounded border cursor-pointer bg-transparent"
+                  className="w-7 h-5 rounded-[2px] border cursor-pointer bg-transparent"
                   style={{ borderColor: 'var(--ms-border)' }}
                 />
               </label>
@@ -1705,7 +1672,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
           borderColor: 'var(--ms-border)',
         }}
       >
-        <div className="flex items-center gap-2 font-mono text-xs tabular-nums">
+        <div className="flex items-center gap-2 font-mono text-[11px] tabular-nums">
           <span style={{ color: 'var(--ms-accent)' }} data-testid="playhead-timecode">
             {formatTimecode(currentTime, project.fps)}
           </span>
@@ -1720,7 +1687,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
             type="button"
             onClick={() => onStepFrame(-1)}
             aria-label="Previous frame"
-            className="p-2 rounded-md border cursor-pointer hover:opacity-90"
+            className="p-2 rounded-[2px] border cursor-pointer hover:opacity-90"
             style={{
               backgroundColor: 'var(--ms-panel-alt)',
               borderColor: 'var(--ms-border)',
@@ -1733,7 +1700,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
             type="button"
             onClick={onTogglePlay}
             aria-label={isPlaying ? 'Pause playback' : 'Play composition'}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md text-xs font-semibold cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-[2px] text-[11px] font-semibold cursor-pointer"
             style={{
               backgroundColor: 'var(--ms-accent)',
               color: 'var(--ms-accent-fg)',
@@ -1747,7 +1714,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
             type="button"
             onClick={() => onStepFrame(1)}
             aria-label="Next frame"
-            className="p-2 rounded-md border cursor-pointer hover:opacity-90"
+            className="p-2 rounded-[2px] border cursor-pointer hover:opacity-90"
             style={{
               backgroundColor: 'var(--ms-panel-alt)',
               borderColor: 'var(--ms-border)',
@@ -1761,7 +1728,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
             onClick={onToggleLoop}
             aria-label="Toggle loop playback"
             aria-pressed={loop}
-            className="p-2 rounded-md border cursor-pointer"
+            className="p-2 rounded-[2px] border cursor-pointer"
             style={{
               backgroundColor: 'var(--ms-panel-alt)',
               borderColor: loop ? 'var(--ms-accent)' : 'var(--ms-border)',
@@ -1772,7 +1739,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
           </button>
         </div>
 
-        <div className="hidden sm:flex items-center gap-2 text-xs font-mono tabular-nums" style={{ color: 'var(--ms-text-muted)' }}>
+        <div className="hidden sm:flex items-center gap-2 text-[11px] font-mono tabular-nums" style={{ color: 'var(--ms-text-muted)' }}>
           {rotoEdit ? (
             <span style={{ color: '#f59e0b' }}>Roto Mode: Click canvas to add points</span>
           ) : (

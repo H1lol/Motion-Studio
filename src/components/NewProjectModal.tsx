@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ChevronDown, ChevronRight, X } from 'lucide-react';
 import type { MotionProject } from '../engine/types';
 
@@ -48,6 +48,15 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
   const [audioChannels, setAudioChannels] = useState<MotionProject['audioChannels']>('Stereo');
   const [error, setError] = useState('');
 
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   const isCustom = presetIdx === PRESETS.length;
@@ -85,10 +94,10 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="new-project-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center ms-scrim p-4"
     >
       <div
-        className="w-full max-w-lg rounded-xl border shadow-2xl overflow-hidden"
+        className="w-full max-w-lg rounded-[3px] border shadow-2xl overflow-hidden"
         style={{
           backgroundColor: 'var(--ms-panel)',
           borderColor: 'var(--ms-border-strong)',
@@ -99,22 +108,22 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
           className="flex items-center justify-between px-5 py-4 border-b"
           style={{ borderColor: 'var(--ms-border)' }}
         >
-          <h2 id="new-project-title" className="font-display text-base font-semibold">
+          <h2 id="new-project-title" className="font-display text-[13px] font-semibold">
             New Project
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close new project dialog"
-            className="p-1.5 rounded-md hover:bg-white/5 cursor-pointer"
+            className="p-1.5 rounded-[2px] hover:bg-white/5 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-5 flex flex-col gap-4 max-h-[80vh] overflow-y-auto">
+        <form onSubmit={handleSubmit} className="p-3.5 flex flex-col gap-4 max-h-[80vh] overflow-y-auto">
           <div>
-            <label htmlFor="proj-name-input" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--ms-text-muted)' }}>
+            <label htmlFor="proj-name-input" className="block text-[11px] font-medium mb-1.5" style={{ color: 'var(--ms-text-muted)' }}>
               Project Name
             </label>
             <input
@@ -126,25 +135,25 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
                 setName(e.target.value);
                 if (error) setError('');
               }}
-              className="w-full px-3 py-2 text-sm rounded-lg border outline-none"
+              className="w-full px-3 py-2 text-[12px] rounded-[3px] border outline-none"
               style={{
                 backgroundColor: 'var(--ms-panel-alt)',
                 borderColor: error ? '#f43f5e' : 'var(--ms-border)',
                 color: 'var(--ms-text)',
               }}
             />
-            {error && <p className="mt-1 text-xs text-rose-400">{error}</p>}
+            {error && <p className="mt-1 text-[11px] text-rose-400">{error}</p>}
           </div>
 
           <div>
-            <label htmlFor="proj-preset-select" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--ms-text-muted)' }}>
+            <label htmlFor="proj-preset-select" className="block text-[11px] font-medium mb-1.5" style={{ color: 'var(--ms-text-muted)' }}>
               Resolution Preset
             </label>
             <select
               id="proj-preset-select"
               value={presetIdx}
               onChange={(e) => setPresetIdx(Number(e.target.value))}
-              className="w-full px-3 py-2 text-sm rounded-lg border outline-none"
+              className="w-full px-3 py-2 text-[12px] rounded-[3px] border outline-none"
               style={{
                 backgroundColor: 'var(--ms-panel-alt)',
                 borderColor: 'var(--ms-border)',
@@ -163,7 +172,7 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
           {isCustom && (
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label htmlFor="proj-width" className="block text-xs mb-1" style={{ color: 'var(--ms-text-muted)' }}>
+                <label htmlFor="proj-width" className="block text-[11px] mb-1" style={{ color: 'var(--ms-text-muted)' }}>
                   Width (px)
                 </label>
                 <input
@@ -173,7 +182,7 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
                   max={7680}
                   value={customWidth}
                   onChange={(e) => setCustomWidth(Number(e.target.value))}
-                  className="w-full px-3 py-2 text-sm font-mono rounded-lg border"
+                  className="w-full px-3 py-2 text-[12px] font-mono rounded-[3px] border"
                   style={{
                     backgroundColor: 'var(--ms-panel-alt)',
                     borderColor: 'var(--ms-border)',
@@ -181,7 +190,7 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
                 />
               </div>
               <div>
-                <label htmlFor="proj-height" className="block text-xs mb-1" style={{ color: 'var(--ms-text-muted)' }}>
+                <label htmlFor="proj-height" className="block text-[11px] mb-1" style={{ color: 'var(--ms-text-muted)' }}>
                   Height (px)
                 </label>
                 <input
@@ -191,7 +200,7 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
                   max={7680}
                   value={customHeight}
                   onChange={(e) => setCustomHeight(Number(e.target.value))}
-                  className="w-full px-3 py-2 text-sm font-mono rounded-lg border"
+                  className="w-full px-3 py-2 text-[12px] font-mono rounded-[3px] border"
                   style={{
                     backgroundColor: 'var(--ms-panel-alt)',
                     borderColor: 'var(--ms-border)',
@@ -203,14 +212,14 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
 
           <div className="grid grid-cols-3 gap-3">
             <div>
-              <label htmlFor="proj-fps" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--ms-text-muted)' }}>
+              <label htmlFor="proj-fps" className="block text-[11px] font-medium mb-1.5" style={{ color: 'var(--ms-text-muted)' }}>
                 Frame Rate
               </label>
               <select
                 id="proj-fps"
                 value={fps}
                 onChange={(e) => setFps(Number(e.target.value))}
-                className="w-full px-3 py-2 text-sm font-mono rounded-lg border"
+                className="w-full px-3 py-2 text-[12px] font-mono rounded-[3px] border"
                 style={{
                   backgroundColor: 'var(--ms-panel-alt)',
                   borderColor: 'var(--ms-border)',
@@ -225,7 +234,7 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
             </div>
 
             <div>
-              <label htmlFor="proj-duration" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--ms-text-muted)' }}>
+              <label htmlFor="proj-duration" className="block text-[11px] font-medium mb-1.5" style={{ color: 'var(--ms-text-muted)' }}>
                 Duration (s)
               </label>
               <input
@@ -235,7 +244,7 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
                 max={600}
                 value={duration}
                 onChange={(e) => setDuration(Number(e.target.value))}
-                className="w-full px-3 py-2 text-sm font-mono rounded-lg border"
+                className="w-full px-3 py-2 text-[12px] font-mono rounded-[3px] border"
                 style={{
                   backgroundColor: 'var(--ms-panel-alt)',
                   borderColor: 'var(--ms-border)',
@@ -244,7 +253,7 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
             </div>
 
             <div>
-              <label htmlFor="proj-bg" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--ms-text-muted)' }}>
+              <label htmlFor="proj-bg" className="block text-[11px] font-medium mb-1.5" style={{ color: 'var(--ms-text-muted)' }}>
                 Background
               </label>
               <div className="flex items-center gap-2">
@@ -253,10 +262,10 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
                   type="color"
                   value={backgroundColor}
                   onChange={(e) => setBackgroundColor(e.target.value)}
-                  className="w-9 h-9 rounded border cursor-pointer bg-transparent"
+                  className="w-9 h-9 rounded-[2px] border cursor-pointer bg-transparent"
                   style={{ borderColor: 'var(--ms-border)' }}
                 />
-                <span className="text-xs font-mono" style={{ color: 'var(--ms-text-muted)' }}>
+                <span className="text-[11px] font-mono" style={{ color: 'var(--ms-text-muted)' }}>
                   {backgroundColor}
                 </span>
               </div>
@@ -267,7 +276,7 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
             <button
               type="button"
               onClick={() => setAdvancedOpen(!advancedOpen)}
-              className="flex items-center gap-1.5 text-xs font-medium cursor-pointer"
+              className="flex items-center gap-1.5 text-[11px] font-medium cursor-pointer"
               style={{ color: 'var(--ms-text-muted)' }}
             >
               {advancedOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
@@ -277,14 +286,14 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
             {advancedOpen && (
               <div className="mt-3 grid grid-cols-2 gap-3">
                 <div>
-                  <label htmlFor="proj-colorspace" className="block text-xs mb-1" style={{ color: 'var(--ms-text-muted)' }}>
+                  <label htmlFor="proj-colorspace" className="block text-[11px] mb-1" style={{ color: 'var(--ms-text-muted)' }}>
                     Color Space
                   </label>
                   <select
                     id="proj-colorspace"
                     value={colorSpace}
                     onChange={(e) => setColorSpace(e.target.value as MotionProject['colorSpace'])}
-                    className="w-full px-2.5 py-1.5 text-xs rounded border"
+                    className="w-full px-2.5 py-1.5 text-[11px] rounded-[2px] border"
                     style={{ backgroundColor: 'var(--ms-panel-alt)', borderColor: 'var(--ms-border)' }}
                   >
                     <option value="Rec.709">Rec.709</option>
@@ -294,14 +303,14 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
                   </select>
                 </div>
                 <div>
-                  <label htmlFor="proj-bitdepth" className="block text-xs mb-1" style={{ color: 'var(--ms-text-muted)' }}>
+                  <label htmlFor="proj-bitdepth" className="block text-[11px] mb-1" style={{ color: 'var(--ms-text-muted)' }}>
                     Bit Depth
                   </label>
                   <select
                     id="proj-bitdepth"
                     value={bitDepth}
                     onChange={(e) => setBitDepth(e.target.value as MotionProject['bitDepth'])}
-                    className="w-full px-2.5 py-1.5 text-xs rounded border"
+                    className="w-full px-2.5 py-1.5 text-[11px] rounded-[2px] border"
                     style={{ backgroundColor: 'var(--ms-panel-alt)', borderColor: 'var(--ms-border)' }}
                   >
                     <option value="8-bit">8-bit</option>
@@ -310,14 +319,14 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
                   </select>
                 </div>
                 <div>
-                  <label htmlFor="proj-samplerate" className="block text-xs mb-1" style={{ color: 'var(--ms-text-muted)' }}>
+                  <label htmlFor="proj-samplerate" className="block text-[11px] mb-1" style={{ color: 'var(--ms-text-muted)' }}>
                     Audio Sample Rate
                   </label>
                   <select
                     id="proj-samplerate"
                     value={audioSampleRate}
                     onChange={(e) => setAudioSampleRate(Number(e.target.value) as MotionProject['audioSampleRate'])}
-                    className="w-full px-2.5 py-1.5 text-xs rounded border"
+                    className="w-full px-2.5 py-1.5 text-[11px] rounded-[2px] border"
                     style={{ backgroundColor: 'var(--ms-panel-alt)', borderColor: 'var(--ms-border)' }}
                   >
                     <option value={44100}>44.1 kHz</option>
@@ -326,14 +335,14 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
                   </select>
                 </div>
                 <div>
-                  <label htmlFor="proj-channels" className="block text-xs mb-1" style={{ color: 'var(--ms-text-muted)' }}>
+                  <label htmlFor="proj-channels" className="block text-[11px] mb-1" style={{ color: 'var(--ms-text-muted)' }}>
                     Audio Channels
                   </label>
                   <select
                     id="proj-channels"
                     value={audioChannels}
                     onChange={(e) => setAudioChannels(e.target.value as MotionProject['audioChannels'])}
-                    className="w-full px-2.5 py-1.5 text-xs rounded border"
+                    className="w-full px-2.5 py-1.5 text-[11px] rounded-[2px] border"
                     style={{ backgroundColor: 'var(--ms-panel-alt)', borderColor: 'var(--ms-border)' }}
                   >
                     <option value="Stereo">Stereo</option>
@@ -349,14 +358,14 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-lg text-sm border cursor-pointer"
+              className="px-4 py-2 rounded-[3px] text-[12px] border cursor-pointer"
               style={{ borderColor: 'var(--ms-border)', color: 'var(--ms-text-muted)' }}
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="px-4 py-2 rounded-lg text-sm font-semibold cursor-pointer"
+              className="px-4 py-2 rounded-[3px] text-[12px] font-semibold cursor-pointer"
               style={{ backgroundColor: 'var(--ms-accent)', color: 'var(--ms-accent-fg)' }}
             >
               Create Project

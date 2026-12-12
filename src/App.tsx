@@ -3,28 +3,47 @@ import type { MediaAsset, MotionProject, StudioSettings } from './engine/types';
 import {
   createEmptyProject,
   createNewLayer,
-  createStarterProjects,
   DEFAULT_SETTINGS,
+  repairProjectMediaLinks,
 } from './engine/projectStore';
 import { StarterHome } from './components/StarterHome';
+import { createTemplateProject } from './engine/projectTemplates';
+import { probeMediaDuration } from './engine/mediaProbe';
 import { NewProjectModal } from './components/NewProjectModal';
 import { SettingsModal } from './components/SettingsModal';
 import { EditorShell } from './components/EditorShell';
 
 const PROJECTS_KEY = 'motionstudio_projects_v1';
 const SETTINGS_KEY = 'motionstudio_settings_v1';
+const LAST_PROJECT_KEY = 'motionstudio_last_project_v1';
+
+// Sample projects that older builds shipped on first run. Drop them on load so
+// they do not come back for people who already have them in storage.
+const LEGACY_SAMPLE_IDS = new Set(['proj_kinetic_reel', 'proj_vertical_social']);
 
 function loadStoredProjects(): MotionProject[] {
   try {
     const raw = localStorage.getItem(PROJECTS_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as MotionProject[];
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      if (Array.isArray(parsed)) {
+        return parsed
+          .filter(
+            (p): p is MotionProject =>
+              !!p &&
+              typeof p === 'object' &&
+              typeof (p as MotionProject).id === 'string' &&
+              typeof (p as MotionProject).name === 'string' &&
+              Array.isArray((p as MotionProject).layers) &&
+              !LEGACY_SAMPLE_IDS.has((p as MotionProject).id),
+          )
+          .map(repairProjectMediaLinks);
+      }
     }
   } catch {
-    // Fallback to deterministic starter projects
+    // Ignore unreadable storage and start empty
   }
-  return createStarterProjects();
+  return [];
 }
 
 function loadStoredSettings(): StudioSettings {
@@ -43,10 +62,17 @@ export function App() {
   const [projects, setProjects] = useState<MotionProject[]>(loadStoredProjects);
   const [settings, setSettings] = useState<StudioSettings>(loadStoredSettings);
   const [activeProjectId, setActiveProjectId] = useState<string | null>(() => {
+    const list = loadStoredProjects();
     const params = new URLSearchParams(window.location.search);
-    if (params.get('autostart') === '1') {
-      const list = loadStoredProjects();
-      return list[0]?.id ?? null;
+    // Explicit links win, then the last project this browser had open.
+    const requested = params.get('project');
+    if (requested && list.some((p) => p.id === requested)) return requested;
+    if (params.get('autostart') === '1') return list[0]?.id ?? null;
+    try {
+      const last = localStorage.getItem(LAST_PROJECT_KEY);
+      if (last && list.some((p) => p.id === last)) return last;
+    } catch {
+      // Ignore unreadable storage
     }
     return null;
   });
@@ -61,7 +87,14 @@ export function App() {
   useEffect(() => {
     const root = document.documentElement;
     root.setAttribute('data-theme', settings.theme);
-    root.style.setProperty('--ms-accent', settings.accentColor);
+    // On light surfaces a pastel accent fails contrast for 11px text, so the
+    // chosen accent is deepened for that theme only (swatches keep the true hue).
+    root.style.setProperty(
+      '--ms-accent',
+      settings.theme === 'light'
+        ? `color-mix(in srgb, ${settings.accentColor} 62%, #241a4d)`
+        : settings.accentColor,
+    );
     if (settings.theme === 'light') {
       root.classList.remove('dark');
     } else {
@@ -77,6 +110,16 @@ export function App() {
       // Ignore quota errors
     }
   }, [settings]);
+
+  // Remember the open project so a reload resumes where the user left off.
+  useEffect(() => {
+    try {
+      if (activeProjectId) localStorage.setItem(LAST_PROJECT_KEY, activeProjectId);
+      else localStorage.removeItem(LAST_PROJECT_KEY);
+    } catch {
+      // Ignore quota errors
+    }
+  }, [activeProjectId]);
 
   // Persist projects when autosave enabled
   useEffect(() => {
@@ -141,6 +184,13 @@ export function App() {
     openProject(created.id);
   };
 
+  const handleCreateTemplate = (templateId: string) => {
+    const created = createTemplateProject(templateId);
+    if (!created) return;
+    setProjects((list) => [created, ...list]);
+    openProject(created.id);
+  };
+
   const handleImportProjectFile = (file: File) => {
     const reader = new FileReader();
     reader.onload = () => {
@@ -148,7 +198,7 @@ export function App() {
         const parsed = JSON.parse(String(reader.result || '')) as MotionProject;
         if (parsed && parsed.name && Array.isArray(parsed.layers)) {
           const imported: MotionProject = {
-            ...parsed,
+            ...repairProjectMediaLinks(parsed),
             id: `proj_imp_${Date.now().toString(36)}`,
             updatedAt: 'Imported',
           };
@@ -162,44 +212,50 @@ export function App() {
     reader.readAsText(file);
   };
 
-  const handleImportMediaDirect = (files: FileList) => {
+  const handleImportMediaDirect = async (files: FileList) => {
     const firstFile = files[0];
     if (!firstFile) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = String(reader.result || '');
-      const kind: MediaAsset['kind'] = firstFile.type.startsWith('video/')
-        ? 'video'
-        : firstFile.type.startsWith('audio/')
-          ? 'audio'
-          : 'image';
-      const asset: MediaAsset = {
-        id: `med_${Date.now().toString(36)}`,
-        name: firstFile.name,
-        kind,
-        dataUrl,
-        sizeBytes: firstFile.size,
-        addedAt: 'Just now',
-      };
-      const proj = createEmptyProject({
-        name: firstFile.name.replace(/\.[^/.]+$/, '') || 'Media Composition',
-        width: 1920,
-        height: 1080,
-        fps: 30,
-        duration: 8,
-      });
-      const layer = createNewLayer(
-        kind === 'audio' ? 'audio' : kind === 'video' ? 'video' : 'image',
-        proj.duration,
-        1,
-        asset,
-      );
-      proj.media = [asset];
-      proj.layers = [layer];
-      setProjects((list) => [proj, ...list]);
-      openProject(proj.id);
+    const dataUrl = await new Promise<string>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => resolve('');
+      reader.readAsDataURL(firstFile);
+    });
+    if (!dataUrl) return;
+    const kind: MediaAsset['kind'] = firstFile.type.startsWith('video/')
+      ? 'video'
+      : firstFile.type.startsWith('audio/')
+        ? 'audio'
+        : 'image';
+    const duration =
+      kind === 'image' ? null : await probeMediaDuration(dataUrl, kind);
+    const asset: MediaAsset = {
+      id: `med_${Date.now().toString(36)}`,
+      name: firstFile.name,
+      kind,
+      dataUrl,
+      sizeBytes: firstFile.size,
+      addedAt: 'Just now',
+      duration: duration ?? undefined,
     };
-    reader.readAsDataURL(firstFile);
+    const proj = createEmptyProject({
+      name: firstFile.name.replace(/\.[^/.]+$/, '') || 'Media Composition',
+      width: 1920,
+      height: 1080,
+      fps: 30,
+      // Match the composition length to the imported clip when we know it.
+      duration: Math.max(1, Math.min(600, Math.ceil(duration ?? 8))),
+    });
+    const layer = createNewLayer(
+      kind === 'audio' ? 'audio' : kind === 'video' ? 'video' : 'image',
+      proj.duration,
+      1,
+      asset,
+    );
+    proj.media = [asset];
+    proj.layers = [layer];
+    setProjects((list) => [proj, ...list]);
+    openProject(proj.id);
   };
 
   return (
@@ -223,7 +279,7 @@ export function App() {
           projects={projects}
           onOpenProject={openProject}
           onNewProject={() => setNewProjectOpen(true)}
-          onCreateFromTemplate={handleCreateProject}
+          onCreateTemplate={handleCreateTemplate}
           onImportProjectFile={handleImportProjectFile}
           onImportMediaDirect={handleImportMediaDirect}
           onRenameProject={(id, name) =>
