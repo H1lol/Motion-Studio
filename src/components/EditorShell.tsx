@@ -1523,7 +1523,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
                 color: mobilePane === 'inspector' ? 'var(--ms-accent)' : 'var(--ms-text-muted)',
               }}
             >
-              Panel
+              Properties
             </button>
           </div>
         )}
@@ -1827,6 +1827,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
           </div>
 
           {/* Bottom Dock: Color, Audio, or Timeline */}
+          <div className="ms-editor-bottom-dock">
           {workspace === 'Color' ? (
             <ColorWorkspace
               project={project}
@@ -1886,6 +1887,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
               }
             />
           )}
+          </div>
         </div>
       )}
 
