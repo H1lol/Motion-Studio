@@ -44,6 +44,10 @@ int main(){
   ImageBuffer rejected;
   CHECK(!corruptCache.get("bad",rejected),"corrupt cache dimensions rejected before allocation");
   CHECK(!rejected.valid(),"corrupt cache leaves output empty");
+  const fs::path cacheRootFile = root/"cache_root_file";
+  { std::ofstream marker(cacheRootFile); marker << "not a directory"; }
+  DiskFrameCache invalidRoot(cacheRootFile.string());
+  CHECK(!invalidRoot.put("frame",img).ok(),"cache write reports invalid root without throwing");
   ProxyManager pm((root/"proxy").string()); CHECK(!pm.has_proxy("/no/such/media.mp4"),"proxy miss");
   ProxySpec unsafeProxy; unsafeProxy.codec = "libx264;touch /tmp/ms_proxy_injected";
   const auto rejectedProxy = pm.build_proxy("/no/such/media.mp4", unsafeProxy);
