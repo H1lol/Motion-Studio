@@ -8,6 +8,7 @@
 #include "ms_mask.hpp"
 #include "ms_proxy_registry.hpp"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -305,13 +306,19 @@ void TimelinePlayer::clip_transform(const ClipInfo& clip, TimeSec time, float* o
   // own range, so a parent that ends holds its last pose instead of snapping.
   if (clip.parent_id != 0 && session_) {
     float pdx = 0.f, pdy = 0.f, pscale = 1.f;
-    std::vector<ClipId> seen;
+    std::array<ClipId, 16> seen{};
+    size_t seen_count = 0;
     ClipId pid = clip.parent_id;
-    for (int depth = 0; depth < 16 && pid != 0; ++depth) {
+    for (size_t depth = 0; depth < seen.size() && pid != 0; ++depth) {
       bool loop = false;
-      for (ClipId s : seen) loop = loop || s == pid;
+      for (size_t i = 0; i < seen_count; ++i) {
+        if (seen[i] == pid) {
+          loop = true;
+          break;
+        }
+      }
       if (loop) break;
-      seen.push_back(pid);
+      seen[seen_count++] = pid;
       const ClipInfo* p = nullptr;
       for (const auto& tr : session_->tracks()) {
         for (const auto& pc : tr.clips) {
