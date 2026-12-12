@@ -8,7 +8,7 @@ import {
   Trash2,
   Unlink,
 } from 'lucide-react';
-import type { GraphEdge, GraphNode, MotionProject } from '../engine/types';
+import type { GraphEdge, GraphNode, GraphNodeCategory, MotionProject } from '../engine/types';
 import {
   autoLayoutNodes,
   evaluateNodeGraphEffects,
@@ -20,6 +20,103 @@ interface NodesWorkspaceProps {
   onUpdateNodes: (nodes: GraphNode[], edges: GraphEdge[]) => void;
 }
 
+const ADDABLE: GraphNodeCategory[] = [
+  'Color',
+  'Blur',
+  'Keying',
+  'Stylize',
+  'Glow',
+  'Transform',
+  'Merge',
+  'Utility',
+];
+
+function defaultsFor(category: GraphNodeCategory): {
+  title: string;
+  inputs: string[];
+  params: Record<string, number | string>;
+} {
+  switch (category) {
+    case 'Color':
+      return {
+        title: 'Grade',
+        inputs: ['rgba'],
+        params: { contrast: 110, saturation: 105, gain: 1.0, exposure: 0 },
+      };
+    case 'Blur':
+      return {
+        title: 'Blur',
+        inputs: ['rgba'],
+        params: { radius: 8 },
+      };
+    case 'Keying':
+      return {
+        title: 'ChromaKey',
+        inputs: ['rgba'],
+        params: { tolerance: 0.18, softness: 0.08, spill: 0.55 },
+      };
+    case 'Stylize':
+      return {
+        title: 'Stylize',
+        inputs: ['rgba'],
+        params: { amount: 0.6, levels: 8 },
+      };
+    case 'Glow':
+      return {
+        title: 'Glow',
+        inputs: ['rgba'],
+        params: { amount: 0.5, radius: 12, threshold: 0.6 },
+      };
+    case 'Transform':
+      return {
+        title: 'Transform',
+        inputs: ['rgba'],
+        params: { rotation: 0, scale: 100, x: 0, y: 0 },
+      };
+    case 'Merge':
+      return {
+        title: 'Merge',
+        inputs: ['bg', 'fg'],
+        params: { blend: 'Over', mix: 1 },
+      };
+    case 'Utility':
+      return {
+        title: 'Premult',
+        inputs: ['rgba'],
+        params: { mode: 0 },
+      };
+    default:
+      return { title: category, inputs: ['rgba'], params: {} };
+  }
+}
+
+function nodeColor(cat: GraphNodeCategory): string {
+  switch (cat) {
+    case 'Input':
+      return '#38bdf8';
+    case 'Color':
+      return '#f59e0b';
+    case 'Blur':
+      return '#a78bfa';
+    case 'Keying':
+      return '#22d3ee';
+    case 'Stylize':
+      return '#f472b6';
+    case 'Glow':
+      return '#fb923c';
+    case 'Merge':
+      return '#10b981';
+    case 'Transform':
+      return '#818cf8';
+    case 'Utility':
+      return '#94a3b8';
+    case 'Output':
+      return '#f43f5e';
+    default:
+      return '#818cf8';
+  }
+}
+
 export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
   project,
   onUpdateNodes,
@@ -27,6 +124,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(project.nodes[0]?.id ?? null);
   const [linkingFrom, setLinkingFrom] = useState<{ nodeId: string; port: string } | null>(null);
   const [linkNotice, setLinkNotice] = useState<string | null>(null);
+  const [addMenuOpen, setAddMenuOpen] = useState(false);
 
   const dragRef = useRef<{
     id: string;
@@ -39,30 +137,23 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
   const selectedNode = project.nodes.find((n) => n.id === selectedNodeId) ?? null;
   const graphSummary = evaluateNodeGraphEffects(project.nodes, project.edges);
 
-  const addNode = (category: GraphNode['category']) => {
+  const addNode = (category: GraphNodeCategory) => {
     const id = `node_${Date.now().toString(36)}`;
-    const defaultParams: Record<string, number | string> =
-      category === 'Blur'
-        ? { radius: 8 }
-        : category === 'Color'
-          ? { contrast: 110, saturation: 105, gain: 1.0 }
-          : category === 'Transform'
-            ? { rotation: 0, scale: 100 }
-            : { blend: 'Screen' };
-
+    const def = defaultsFor(category);
     const newNode: GraphNode = {
       id,
-      title: `${category} Node`,
+      title: def.title,
       category,
-      x: 260 + Math.round(Math.random() * 140),
-      y: 110 + Math.round(Math.random() * 120),
+      x: 220 + Math.round(Math.random() * 160),
+      y: 90 + Math.round(Math.random() * 140),
       bypassed: false,
-      inputs: category === 'Merge' ? ['bg', 'fg'] : ['rgba'],
+      inputs: def.inputs,
       outputs: ['rgba'],
-      params: defaultParams,
+      params: def.params,
     };
     onUpdateNodes([...project.nodes, newNode], project.edges);
     setSelectedNodeId(id);
+    setAddMenuOpen(false);
   };
 
   const toggleBypass = (id: string) => {
@@ -85,7 +176,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
   const connectPorts = (toNodeId: string, toPort: string) => {
     if (!linkingFrom) return;
     if (wouldCreateEdgeCycle(project.nodes, project.edges, linkingFrom.nodeId, toNodeId)) {
-      setLinkNotice('Cycle prevented: graph must remain acyclic.');
+      setLinkNotice('Cycle blocked — graph must stay acyclic.');
       setLinkingFrom(null);
       return;
     }
@@ -120,77 +211,80 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
     );
   };
 
-  const nodeColor = (cat: GraphNode['category']) => {
-    switch (cat) {
-      case 'Input':
-        return '#38bdf8';
-      case 'Color':
-        return '#f59e0b';
-      case 'Blur':
-        return '#a78bfa';
-      case 'Merge':
-        return '#10b981';
-      case 'Output':
-        return '#f43f5e';
-      default:
-        return '#818cf8';
-    }
-  };
-
   return (
-    <div className="flex-1 min-h-0 min-w-0 flex flex-col md:flex-row" style={{ backgroundColor: 'var(--ms-viewer-bg)' }}>
+    <div
+      className="flex-1 min-h-0 min-w-0 flex flex-col md:flex-row"
+      style={{ backgroundColor: 'var(--ms-viewer-bg)' }}
+    >
       <div className="flex-1 min-h-0 min-w-0 flex flex-col">
+        {/* Toolbar */}
         <div
-          className="flex items-center justify-between gap-3 px-2.5 h-8 border-b shrink-0 overflow-x-auto"
+          className="flex items-center justify-between gap-2 px-2 h-7 border-b shrink-0 overflow-x-auto"
           style={{ backgroundColor: 'var(--ms-panel)', borderColor: 'var(--ms-border)' }}
         >
           <div className="flex items-center gap-2 text-[11px] font-semibold whitespace-nowrap">
-            <span>Node Compositor</span>
+            <span>Node Graph</span>
             <span className="font-mono tabular-nums" style={{ color: 'var(--ms-text-muted)' }}>
-              {project.nodes.length} nodes · {project.edges.length} links
+              {project.nodes.length}n · {project.edges.length}e
             </span>
             {linkingFrom && (
-              <span className="text-[11px] font-normal" style={{ color: 'var(--ms-accent)' }}>
-                · Click an input port to connect
+              <span className="font-normal" style={{ color: 'var(--ms-accent)' }}>
+                · click input to connect
               </span>
             )}
-            {linkNotice && (
-              <span className="text-[11px] text-rose-400">· {linkNotice}</span>
-            )}
+            {linkNotice && <span className="text-rose-400 font-normal">· {linkNotice}</span>}
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
-            {(['Color', 'Blur', 'Transform', 'Merge'] as const).map((cat) => (
+          <div className="flex items-center gap-1 shrink-0">
+            <div className="relative">
               <button
-                key={cat}
                 type="button"
-                onClick={() => addNode(cat)}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[2px] border text-[11px] cursor-pointer whitespace-nowrap"
-                style={{
-                  backgroundColor: 'var(--ms-panel-alt)',
-                  borderColor: 'var(--ms-border)',
-                }}
+                onClick={() => setAddMenuOpen((v) => !v)}
+                className="ms-btn h-6 px-2"
               >
                 <Plus className="w-3 h-3" />
-                <span>{cat}</span>
+                <span>Add</span>
               </button>
-            ))}
+              {addMenuOpen && (
+                <div
+                  className="absolute right-0 top-full mt-1 w-36 rounded-[2px] border shadow-xl py-1 z-30"
+                  style={{
+                    backgroundColor: 'var(--ms-panel-alt)',
+                    borderColor: 'var(--ms-border-strong)',
+                  }}
+                >
+                  {ADDABLE.map((cat) => (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => addNode(cat)}
+                      className="w-full px-2.5 py-1.5 text-left text-[11px] flex items-center gap-2 hover:bg-white/5 cursor-pointer"
+                    >
+                      <span
+                        className="w-2 h-2 rounded-full shrink-0"
+                        style={{ backgroundColor: nodeColor(cat) }}
+                      />
+                      <span>{cat}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
             <button
               type="button"
-              onClick={() => onUpdateNodes(autoLayoutNodes(project.nodes, project.edges), project.edges)}
+              onClick={() =>
+                onUpdateNodes(autoLayoutNodes(project.nodes, project.edges), project.edges)
+              }
               aria-label="Auto-layout node graph"
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[2px] border text-[11px] cursor-pointer whitespace-nowrap"
-              style={{
-                backgroundColor: 'var(--ms-panel-alt)',
-                borderColor: 'var(--ms-border)',
-              }}
+              className="ms-btn h-6 px-2"
             >
               <LayoutGrid className="w-3 h-3" />
-              <span>Auto-Layout</span>
+              <span>Layout</span>
             </button>
           </div>
         </div>
 
+        {/* Canvas */}
         <div
           className="relative flex-1 min-h-0 overflow-auto"
           data-testid="node-graph-canvas"
@@ -201,7 +295,9 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
             const dy = e.clientY - d.startY;
             onUpdateNodes(
               project.nodes.map((n) =>
-                n.id === d.id ? { ...n, x: Math.max(16, d.origX + dx), y: Math.max(16, d.origY + dy) } : n,
+                n.id === d.id
+                  ? { ...n, x: Math.max(12, d.origX + dx), y: Math.max(12, d.origY + dy) }
+                  : n,
               ),
               project.edges,
             );
@@ -209,32 +305,36 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
           onPointerUp={() => {
             dragRef.current = null;
           }}
+          onClick={() => {
+            if (addMenuOpen) setAddMenuOpen(false);
+          }}
         >
-          <svg className="absolute inset-0 w-full h-full min-w-[960px] min-h-[380px] pointer-events-none">
+          <svg className="absolute inset-0 w-full h-full min-w-[1100px] min-h-[420px] pointer-events-none">
             {project.edges.map((edge) => {
               const from = project.nodes.find((n) => n.id === edge.fromNodeId);
               const to = project.nodes.find((n) => n.id === edge.toNodeId);
               if (!from || !to) return null;
               const toPortIdx = Math.max(0, to.inputs.indexOf(edge.toPort));
-              const x1 = from.x + 184;
-              const y1 = from.y + 44;
+              const x1 = from.x + 168;
+              const y1 = from.y + 40;
               const x2 = to.x;
-              const y2 = to.y + 42 + toPortIdx * 18;
+              const y2 = to.y + 38 + toPortIdx * 16;
               const cx = (x1 + x2) / 2;
               return (
                 <path
                   key={edge.id}
                   d={`M ${x1} ${y1} C ${cx} ${y1}, ${cx} ${y2}, ${x2} ${y2}`}
                   fill="none"
-                  stroke={from.bypassed ? '#525266' : '#a78bfa'}
-                  strokeWidth="2.2"
-                  strokeDasharray={from.bypassed ? '4 4' : undefined}
+                  stroke={from.bypassed ? '#3f3f4a' : nodeColor(from.category)}
+                  strokeWidth="1.8"
+                  strokeOpacity={from.bypassed ? 0.5 : 0.85}
+                  strokeDasharray={from.bypassed ? '4 3' : undefined}
                 />
               );
             })}
           </svg>
 
-          <div className="relative min-w-[960px] min-h-[380px] p-4">
+          <div className="relative min-w-[1100px] min-h-[420px] p-3">
             {project.nodes.map((node) => {
               const selected = node.id === selectedNodeId;
               return (
@@ -253,26 +353,35 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
                   style={{
                     left: node.x,
                     top: node.y,
-                    width: 184,
+                    width: 168,
                     backgroundColor: 'var(--ms-panel)',
                     borderColor: selected ? 'var(--ms-accent)' : 'var(--ms-border-strong)',
-                    opacity: node.bypassed ? 0.55 : 1,
+                    opacity: node.bypassed ? 0.5 : 1,
+                    boxShadow: selected
+                      ? '0 0 0 1px color-mix(in srgb, var(--ms-accent) 40%, transparent)'
+                      : '0 4px 12px rgba(0,0,0,0.35)',
                   }}
-                  className="absolute rounded-[3px] border shadow-lg select-none cursor-grab active:cursor-grabbing"
+                  className="absolute rounded-[2px] border select-none cursor-grab active:cursor-grabbing"
                 >
+                  {/* Header */}
                   <div
-                    className="px-2.5 py-1.5 rounded-t-lg border-b flex items-center justify-between gap-1"
+                    className="px-2 py-1 border-b flex items-center justify-between gap-1"
                     style={{
                       borderColor: 'var(--ms-border)',
                       backgroundColor: 'var(--ms-panel-alt)',
+                      borderTop: `2px solid ${nodeColor(node.category)}`,
                     }}
                   >
                     <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="text-[10px] font-semibold truncate tracking-tight">
+                        {node.title}
+                      </span>
                       <span
-                        className="w-2 h-2 rounded-full shrink-0"
-                        style={{ backgroundColor: nodeColor(node.category) }}
-                      />
-                      <span className="text-[11px] font-semibold truncate">{node.title}</span>
+                        className="text-[9px] font-mono uppercase tracking-wider shrink-0"
+                        style={{ color: 'var(--ms-text-dim)' }}
+                      >
+                        {node.category.slice(0, 3)}
+                      </span>
                     </div>
                     <div className="flex items-center gap-0.5 shrink-0">
                       <button
@@ -282,9 +391,13 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
                           toggleBypass(node.id);
                         }}
                         aria-label={`Bypass ${node.title}`}
-                        className="p-0.5 rounded-[2px] hover:bg-white/10 cursor-pointer"
+                        className="p-0.5 rounded-[1px] hover:bg-white/10 cursor-pointer"
                       >
-                        {node.bypassed ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                        {node.bypassed ? (
+                          <EyeOff className="w-2.5 h-2.5" />
+                        ) : (
+                          <Eye className="w-2.5 h-2.5" />
+                        )}
                       </button>
                       {node.category !== 'Input' && node.category !== 'Output' && (
                         <button
@@ -294,18 +407,22 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
                             deleteNode(node.id);
                           }}
                           aria-label={`Delete ${node.title}`}
-                          className="p-0.5 rounded-[2px] text-rose-400 hover:bg-white/10 cursor-pointer"
+                          className="p-0.5 rounded-[1px] text-rose-400 hover:bg-white/10 cursor-pointer"
                         >
-                          <Trash2 className="w-3 h-3" />
+                          <Trash2 className="w-2.5 h-2.5" />
                         </button>
                       )}
                     </div>
                   </div>
 
-                  <div className="px-2.5 py-2 text-[11px] flex items-start justify-between gap-2" style={{ color: 'var(--ms-text-muted)' }}>
-                    <div className="flex flex-col gap-1">
+                  {/* Ports */}
+                  <div
+                    className="px-2 py-1.5 text-[10px] flex items-start justify-between gap-2"
+                    style={{ color: 'var(--ms-text-muted)' }}
+                  >
+                    <div className="flex flex-col gap-0.5">
                       {node.inputs.length === 0 ? (
-                        <span style={{ color: 'var(--ms-text-dim)' }}>Source</span>
+                        <span style={{ color: 'var(--ms-text-dim)' }}>src</span>
                       ) : (
                         node.inputs.map((port) => {
                           const connected = project.edges.find(
@@ -323,30 +440,33 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
                               }}
                               title={
                                 linkingFrom
-                                  ? `Connect to ${port}`
+                                  ? `Connect → ${port}`
                                   : connected
-                                    ? `Click to disconnect ${port}`
-                                    : `${port} input`
+                                    ? `Disconnect ${port}`
+                                    : `${port}`
                               }
-                              className="inline-flex items-center gap-1.5 text-left cursor-pointer hover:text-white"
+                              className="inline-flex items-center gap-1 text-left cursor-pointer hover:text-white"
                             >
                               <span
-                                className="w-2.5 h-2.5 rounded-full border shrink-0"
+                                className="w-2 h-2 rounded-full border shrink-0"
                                 style={{
-                                  borderColor: connected || linkingFrom ? 'var(--ms-accent)' : 'var(--ms-border-strong)',
+                                  borderColor:
+                                    connected || linkingFrom
+                                      ? 'var(--ms-accent)'
+                                      : 'var(--ms-border-strong)',
                                   backgroundColor: connected ? 'var(--ms-accent)' : 'transparent',
                                 }}
                               />
-                              <span>{port}</span>
+                              <span className="font-mono">{port}</span>
                             </button>
                           );
                         })
                       )}
                     </div>
 
-                    <div className="flex flex-col gap-1 items-end">
+                    <div className="flex flex-col gap-0.5 items-end">
                       {node.outputs.length === 0 ? (
-                        <span style={{ color: 'var(--ms-text-dim)' }}>Sink</span>
+                        <span style={{ color: 'var(--ms-text-dim)' }}>out</span>
                       ) : (
                         node.outputs.map((port) => {
                           const activeStart =
@@ -362,14 +482,16 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
                                 setLinkingFrom(activeStart ? null : { nodeId: node.id, port });
                               }}
                               title={`Link from ${node.title}.${port}`}
-                              className="inline-flex items-center gap-1.5 cursor-pointer hover:text-white"
+                              className="inline-flex items-center gap-1 cursor-pointer hover:text-white"
                             >
-                              <span>{port}</span>
+                              <span className="font-mono">{port}</span>
                               <span
-                                className="w-2.5 h-2.5 rounded-full border shrink-0"
+                                className="w-2 h-2 rounded-full border shrink-0"
                                 style={{
-                                  borderColor: activeStart ? '#f59e0b' : 'var(--ms-accent)',
-                                  backgroundColor: activeStart ? '#f59e0b' : 'var(--ms-panel-alt)',
+                                  borderColor: activeStart ? '#f59e0b' : nodeColor(node.category),
+                                  backgroundColor: activeStart
+                                    ? '#f59e0b'
+                                    : 'var(--ms-panel-alt)',
                                 }}
                               />
                             </button>
@@ -385,15 +507,13 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
         </div>
       </div>
 
-      {/* Node Parameters Inspector Sidebar */}
+      {/* Inspector */}
       <div
-        className="w-full md:w-64 border-t md:border-t-0 md:border-l p-3.5 flex flex-col gap-3 overflow-y-auto shrink-0"
+        className="w-full md:w-60 border-t md:border-t-0 md:border-l p-2.5 flex flex-col gap-2.5 overflow-y-auto shrink-0"
         style={{ backgroundColor: 'var(--ms-panel)', borderColor: 'var(--ms-border)' }}
       >
         <div className="flex items-center justify-between">
-          <span className="ms-label" style={{ color: 'var(--ms-text-muted)' }}>
-            Node Inspector
-          </span>
+          <span className="ms-label">Node</span>
           <button
             type="button"
             onClick={() => {
@@ -410,7 +530,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
         </div>
 
         {selectedNode ? (
-          <div className="flex flex-col gap-2.5 text-[11px]">
+          <div className="flex flex-col gap-2 text-[11px]">
             <input
               aria-label="Selected node title"
               value={selectedNode.title}
@@ -422,142 +542,243 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
                   project.edges,
                 )
               }
-              className="w-full px-2.5 py-1.5 rounded-[2px] border text-[11px] font-semibold"
+              className="w-full px-2 py-1 rounded-[2px] border text-[11px] font-semibold"
               style={{ backgroundColor: 'var(--ms-panel-alt)', borderColor: 'var(--ms-border)' }}
             />
 
+            <div
+              className="flex items-center gap-1.5 text-[10px] font-mono"
+              style={{ color: 'var(--ms-text-dim)' }}
+            >
+              <span
+                className="w-2 h-2 rounded-full"
+                style={{ backgroundColor: nodeColor(selectedNode.category) }}
+              />
+              {selectedNode.category}
+              {selectedNode.bypassed && <span className="text-rose-400">· bypassed</span>}
+            </div>
+
             {selectedNode.category === 'Color' && (
               <>
-                <label className="flex flex-col gap-1">
-                  <div className="flex justify-between">
-                    <span style={{ color: 'var(--ms-text-muted)' }}>Contrast</span>
-                    <span className="font-mono">{Number(selectedNode.params.contrast ?? 100)}%</span>
-                  </div>
-                  <input
-                    type="range"
-                    min={50}
-                    max={180}
-                    value={Number(selectedNode.params.contrast ?? 100)}
-                    onChange={(e) => updateNodeParam(selectedNode.id, 'contrast', Number(e.target.value))}
-                    className="accent-violet-500"
-                  />
-                </label>
-                <label className="flex flex-col gap-1">
-                  <div className="flex justify-between">
-                    <span style={{ color: 'var(--ms-text-muted)' }}>Saturation</span>
-                    <span className="font-mono">{Number(selectedNode.params.saturation ?? 100)}%</span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={200}
-                    value={Number(selectedNode.params.saturation ?? 100)}
-                    onChange={(e) => updateNodeParam(selectedNode.id, 'saturation', Number(e.target.value))}
-                    className="accent-violet-500"
-                  />
-                </label>
-                <label className="flex flex-col gap-1">
-                  <div className="flex justify-between">
-                    <span style={{ color: 'var(--ms-text-muted)' }}>Gain</span>
-                    <span className="font-mono">{Number(selectedNode.params.gain ?? 1).toFixed(2)}</span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0.3}
-                    max={2}
-                    step={0.05}
-                    value={Number(selectedNode.params.gain ?? 1)}
-                    onChange={(e) => updateNodeParam(selectedNode.id, 'gain', Number(e.target.value))}
-                    className="accent-violet-500"
-                  />
-                </label>
+                <ParamSlider
+                  label="Contrast"
+                  value={Number(selectedNode.params.contrast ?? 100)}
+                  min={50}
+                  max={180}
+                  unit="%"
+                  onChange={(v) => updateNodeParam(selectedNode.id, 'contrast', v)}
+                />
+                <ParamSlider
+                  label="Saturation"
+                  value={Number(selectedNode.params.saturation ?? 100)}
+                  min={0}
+                  max={200}
+                  unit="%"
+                  onChange={(v) => updateNodeParam(selectedNode.id, 'saturation', v)}
+                />
+                <ParamSlider
+                  label="Gain"
+                  value={Number(selectedNode.params.gain ?? 1)}
+                  min={0.2}
+                  max={2}
+                  step={0.05}
+                  onChange={(v) => updateNodeParam(selectedNode.id, 'gain', v)}
+                />
+                <ParamSlider
+                  label="Exposure"
+                  value={Number(selectedNode.params.exposure ?? 0)}
+                  min={-2}
+                  max={2}
+                  step={0.05}
+                  onChange={(v) => updateNodeParam(selectedNode.id, 'exposure', v)}
+                />
               </>
             )}
 
             {selectedNode.category === 'Blur' && (
-              <label className="flex flex-col gap-1">
-                <div className="flex justify-between">
-                  <span style={{ color: 'var(--ms-text-muted)' }}>Radius</span>
-                  <span className="font-mono">{Number(selectedNode.params.radius ?? 8)} px</span>
-                </div>
-                <input
-                  type="range"
-                  min={0}
-                  max={32}
-                  value={Number(selectedNode.params.radius ?? 8)}
-                  onChange={(e) => updateNodeParam(selectedNode.id, 'radius', Number(e.target.value))}
-                  className="accent-violet-500"
+              <ParamSlider
+                label="Radius"
+                value={Number(selectedNode.params.radius ?? 8)}
+                min={0}
+                max={40}
+                unit="px"
+                onChange={(v) => updateNodeParam(selectedNode.id, 'radius', v)}
+              />
+            )}
+
+            {selectedNode.category === 'Keying' && (
+              <>
+                <ParamSlider
+                  label="Tolerance"
+                  value={Number(selectedNode.params.tolerance ?? 0.18)}
+                  min={0.01}
+                  max={0.6}
+                  step={0.01}
+                  onChange={(v) => updateNodeParam(selectedNode.id, 'tolerance', v)}
                 />
-              </label>
+                <ParamSlider
+                  label="Softness"
+                  value={Number(selectedNode.params.softness ?? 0.08)}
+                  min={0}
+                  max={0.4}
+                  step={0.01}
+                  onChange={(v) => updateNodeParam(selectedNode.id, 'softness', v)}
+                />
+                <ParamSlider
+                  label="Spill Kill"
+                  value={Number(selectedNode.params.spill ?? 0.55)}
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  onChange={(v) => updateNodeParam(selectedNode.id, 'spill', v)}
+                />
+              </>
+            )}
+
+            {selectedNode.category === 'Glow' && (
+              <>
+                <ParamSlider
+                  label="Amount"
+                  value={Number(selectedNode.params.amount ?? 0.5)}
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  onChange={(v) => updateNodeParam(selectedNode.id, 'amount', v)}
+                />
+                <ParamSlider
+                  label="Radius"
+                  value={Number(selectedNode.params.radius ?? 12)}
+                  min={1}
+                  max={40}
+                  unit="px"
+                  onChange={(v) => updateNodeParam(selectedNode.id, 'radius', v)}
+                />
+                <ParamSlider
+                  label="Threshold"
+                  value={Number(selectedNode.params.threshold ?? 0.6)}
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  onChange={(v) => updateNodeParam(selectedNode.id, 'threshold', v)}
+                />
+              </>
+            )}
+
+            {selectedNode.category === 'Stylize' && (
+              <>
+                <ParamSlider
+                  label="Amount"
+                  value={Number(selectedNode.params.amount ?? 0.6)}
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  onChange={(v) => updateNodeParam(selectedNode.id, 'amount', v)}
+                />
+                <ParamSlider
+                  label="Levels"
+                  value={Number(selectedNode.params.levels ?? 8)}
+                  min={2}
+                  max={32}
+                  onChange={(v) => updateNodeParam(selectedNode.id, 'levels', v)}
+                />
+              </>
             )}
 
             {selectedNode.category === 'Transform' && (
               <>
-                <label className="flex flex-col gap-1">
-                  <div className="flex justify-between">
-                    <span style={{ color: 'var(--ms-text-muted)' }}>Rotation</span>
-                    <span className="font-mono">{Number(selectedNode.params.rotation ?? 0)}°</span>
-                  </div>
-                  <input
-                    type="range"
-                    min={-180}
-                    max={180}
-                    value={Number(selectedNode.params.rotation ?? 0)}
-                    onChange={(e) => updateNodeParam(selectedNode.id, 'rotation', Number(e.target.value))}
-                    className="accent-violet-500"
-                  />
-                </label>
-                <label className="flex flex-col gap-1">
-                  <div className="flex justify-between">
-                    <span style={{ color: 'var(--ms-text-muted)' }}>Scale</span>
-                    <span className="font-mono">{Number(selectedNode.params.scale ?? 100)}%</span>
-                  </div>
-                  <input
-                    type="range"
-                    min={25}
-                    max={200}
-                    value={Number(selectedNode.params.scale ?? 100)}
-                    onChange={(e) => updateNodeParam(selectedNode.id, 'scale', Number(e.target.value))}
-                    className="accent-violet-500"
-                  />
-                </label>
+                <ParamSlider
+                  label="Rotation"
+                  value={Number(selectedNode.params.rotation ?? 0)}
+                  min={-180}
+                  max={180}
+                  unit="°"
+                  onChange={(v) => updateNodeParam(selectedNode.id, 'rotation', v)}
+                />
+                <ParamSlider
+                  label="Scale"
+                  value={Number(selectedNode.params.scale ?? 100)}
+                  min={10}
+                  max={300}
+                  unit="%"
+                  onChange={(v) => updateNodeParam(selectedNode.id, 'scale', v)}
+                />
               </>
             )}
 
             {selectedNode.category === 'Merge' && (
+              <>
+                <label className="flex flex-col gap-1">
+                  <span style={{ color: 'var(--ms-text-muted)' }}>Operation</span>
+                  <select
+                    value={String(selectedNode.params.blend ?? 'Over')}
+                    onChange={(e) => updateNodeParam(selectedNode.id, 'blend', e.target.value)}
+                    className="px-2 py-1 rounded-[2px] border text-[11px]"
+                    style={{
+                      backgroundColor: 'var(--ms-panel-alt)',
+                      borderColor: 'var(--ms-border)',
+                    }}
+                  >
+                    <option value="Over">Over</option>
+                    <option value="Screen">Screen</option>
+                    <option value="Plus">Plus</option>
+                    <option value="Multiply">Multiply</option>
+                    <option value="Overlay">Overlay</option>
+                  </select>
+                </label>
+                <ParamSlider
+                  label="Mix"
+                  value={Number(selectedNode.params.mix ?? 1)}
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  onChange={(v) => updateNodeParam(selectedNode.id, 'mix', v)}
+                />
+              </>
+            )}
+
+            {selectedNode.category === 'Utility' && (
               <label className="flex flex-col gap-1">
-                <span style={{ color: 'var(--ms-text-muted)' }}>Operation</span>
+                <span style={{ color: 'var(--ms-text-muted)' }}>Mode</span>
                 <select
-                  value={String(selectedNode.params.blend ?? 'Screen')}
-                  onChange={(e) => updateNodeParam(selectedNode.id, 'blend', e.target.value)}
+                  value={Number(selectedNode.params.mode ?? 0)}
+                  onChange={(e) => updateNodeParam(selectedNode.id, 'mode', Number(e.target.value))}
                   className="px-2 py-1 rounded-[2px] border text-[11px]"
-                  style={{ backgroundColor: 'var(--ms-panel-alt)', borderColor: 'var(--ms-border)' }}
+                  style={{
+                    backgroundColor: 'var(--ms-panel-alt)',
+                    borderColor: 'var(--ms-border)',
+                  }}
                 >
-                  <option value="Screen">Screen Over</option>
-                  <option value="Plus">Additive Plus</option>
-                  <option value="Multiply">Multiply</option>
+                  <option value={0}>Premultiply</option>
+                  <option value={1}>Unpremultiply</option>
+                  <option value={2}>Copy Alpha</option>
                 </select>
               </label>
             )}
 
-            {/* Incoming Edges list */}
+            {/* Links */}
             <div className="pt-2 border-t flex flex-col gap-1" style={{ borderColor: 'var(--ms-border)' }}>
-              <span className="text-[11px]" style={{ color: 'var(--ms-text-muted)' }}>
-                Connected Links
-              </span>
+              <span className="ms-label">Links</span>
               {project.edges
-                .filter((e) => e.fromNodeId === selectedNode.id || e.toNodeId === selectedNode.id)
+                .filter(
+                  (e) => e.fromNodeId === selectedNode.id || e.toNodeId === selectedNode.id,
+                )
                 .map((e) => {
-                  const otherId = e.fromNodeId === selectedNode.id ? e.toNodeId : e.fromNodeId;
+                  const otherId =
+                    e.fromNodeId === selectedNode.id ? e.toNodeId : e.fromNodeId;
                   const other = project.nodes.find((n) => n.id === otherId);
                   return (
                     <div
                       key={e.id}
-                      className="flex items-center justify-between px-2 py-1 rounded-[2px] border text-[11px]"
-                      style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
+                      className="flex items-center justify-between px-1.5 py-1 rounded-[2px] border text-[10px]"
+                      style={{
+                        borderColor: 'var(--ms-border)',
+                        backgroundColor: 'var(--ms-panel-alt)',
+                      }}
                     >
-                      <span className="truncate">
-                        {e.fromNodeId === selectedNode.id ? `Out -> ${other?.title}` : `${other?.title} -> ${e.toPort}`}
+                      <span className="truncate font-mono">
+                        {e.fromNodeId === selectedNode.id
+                          ? `→ ${other?.title}`
+                          : `${other?.title} → ${e.toPort}`}
                       </span>
                       <button
                         type="button"
@@ -574,14 +795,57 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
           </div>
         ) : (
           <div className="text-[11px]" style={{ color: 'var(--ms-text-dim)' }}>
-            Select a node to inspect parameters.
+            Select a node.
           </div>
         )}
 
-        <div className="mt-auto pt-2 border-t text-[11px] font-mono tabular-nums" style={{ borderColor: 'var(--ms-border)', color: 'var(--ms-text-dim)' }}>
-          Chain: {graphSummary.connectedToOutput ? 'Active to Out' : 'Unconnected'} · Contrast {(graphSummary.contrastMul * 100).toFixed(0)}% · Blur {graphSummary.blurPx.toFixed(0)}px
+        <div
+          className="mt-auto pt-2 border-t text-[10px] font-mono tabular-nums"
+          style={{ borderColor: 'var(--ms-border)', color: 'var(--ms-text-dim)' }}
+        >
+          {graphSummary.connectedToOutput ? '→ Out' : 'unconnected'} · C{' '}
+          {(graphSummary.contrastMul * 100).toFixed(0)}% · B {graphSummary.blurPx.toFixed(0)}px
         </div>
       </div>
     </div>
   );
 };
+
+function ParamSlider({
+  label,
+  value,
+  min,
+  max,
+  step = 1,
+  unit,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step?: number;
+  unit?: string;
+  onChange: (v: number) => void;
+}) {
+  return (
+    <label className="flex flex-col gap-0.5">
+      <div className="flex justify-between">
+        <span style={{ color: 'var(--ms-text-muted)' }}>{label}</span>
+        <span className="font-mono tabular-nums">
+          {step < 1 ? value.toFixed(2) : value}
+          {unit ?? ''}
+        </span>
+      </div>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        onChange={(e) => onChange(Number(e.target.value))}
+        className="accent-violet-500"
+      />
+    </label>
+  );
+}
