@@ -198,7 +198,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
 
   return (
     <div
-      className="flex-1 min-h-0 min-w-0 flex flex-col md:flex-row"
+      className="ms-node-workspace flex-1 min-h-0 min-w-0 flex flex-col md:flex-row"
       style={{ backgroundColor: 'var(--ms-viewer-bg)' }}
     >
       <div className="flex-1 min-h-0 min-w-0 flex flex-col">
