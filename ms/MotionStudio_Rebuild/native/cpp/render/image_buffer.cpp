@@ -49,7 +49,8 @@ bool ImageBuffer::allocate(int w, int h, PixelFormat fmt, ColorSpace cs) {
 }
 
 void ImageBuffer::release() {
-    data_.clear();
+    // clear() retains vector capacity; release() is the explicit memory drop.
+    std::vector<uint8_t>().swap(data_);
     width_ = height_ = 0;
     stride_ = 0;
 }
