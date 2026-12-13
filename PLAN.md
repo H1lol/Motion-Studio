@@ -66,7 +66,7 @@
 - [x] P5-01 Replace fixed graph dimensions with node-derived extents, scroll-based pan, and explicit zoom.
 - [x] P5-02 Keep node cards readable and touch-selectable on phone screens with 44 px phone controls for bypass, delete, and connection ports.
 - [x] P5-03 Provide a dedicated Graph / Properties mobile panel switch so node details use the full available phone surface instead of being stacked beneath the graph.
-- [ ] P5-04 Improve connection creation and deletion feedback for touch users.
+- [x] P5-04 Add a live dashed connection preview, accessible cycle/error feedback, and a clear Cancel Link action.
 - [x] P5-05 Add Fit to Viewport and Frame Selected Node controls.
 - [ ] P5-06 Preserve graph acyclicity and validate node/edge updates.
 - [ ] P5-07 Test node graph layout, pan, zoom, connection, cycle-block, and deletion behavior.

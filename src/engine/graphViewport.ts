@@ -46,3 +46,24 @@ export function getGraphFitZoom(
   );
   return Math.max(minZoom, Math.min(maxZoom, fit));
 }
+
+
+/** Convert a client pointer position into graph-space coordinates after scrolling and zoom. */
+export function clientPointToGraphSpace(
+  clientX: number,
+  clientY: number,
+  viewportLeft: number,
+  viewportTop: number,
+  scrollLeft: number,
+  scrollTop: number,
+  zoom: number,
+): { x: number; y: number } {
+  const safeZoom = Number.isFinite(zoom) && zoom > 0 ? zoom : 1;
+  if (![clientX, clientY, viewportLeft, viewportTop, scrollLeft, scrollTop].every(Number.isFinite)) {
+    return { x: 0, y: 0 };
+  }
+  return {
+    x: (clientX - viewportLeft + scrollLeft) / safeZoom,
+    y: (clientY - viewportTop + scrollTop) / safeZoom,
+  };
+}

@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import type { GraphEdge, GraphNode, GraphNodeCategory, MotionProject } from '../engine/types';
 import { resolvePointerEndAction, type PointerEndEvent } from '../engine/pointerLifecycle';
-import { getGraphCanvasSize, getGraphFitZoom } from '../engine/graphViewport';
+import { clientPointToGraphSpace, getGraphCanvasSize, getGraphFitZoom } from '../engine/graphViewport';
 import {
   autoLayoutNodes,
   evaluateNodeGraphEffects,
@@ -113,6 +113,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
   );
   const [linkingFrom, setLinkingFrom] = useState<{ nodeId: string; port: string } | null>(null);
   const [linkNotice, setLinkNotice] = useState<string | null>(null);
+  const [linkPointer, setLinkPointer] = useState<{ x: number; y: number } | null>(null);
   const [addMenuOpen, setAddMenuOpen] = useState(false);
   const [graphZoom, setGraphZoom] = useState(1);
   const [mobileNodePane, setMobileNodePane] = useState<'graph' | 'inspector'>('graph');
@@ -199,6 +200,10 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
   const deleteNode = (id: string) => {
     const target = project.nodes.find((n) => n.id === id);
     if (!target || target.category === 'Input' || target.category === 'Output') return;
+    if (linkingFrom?.nodeId === id) {
+      setLinkingFrom(null);
+      setLinkPointer(null);
+    }
     onUpdateNodes(
       project.nodes.filter((n) => n.id !== id),
       project.edges.filter((e) => e.fromNodeId !== id && e.toNodeId !== id),
@@ -211,6 +216,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
     if (wouldCreateEdgeCycle(project.nodes, project.edges, linkingFrom.nodeId, toNodeId)) {
       setLinkNotice('Cycle blocked — graph must stay acyclic.');
       setLinkingFrom(null);
+      setLinkPointer(null);
       return;
     }
     const filtered = project.edges.filter(
@@ -225,6 +231,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
     };
     onUpdateNodes(project.nodes, [...filtered, nextEdge]);
     setLinkingFrom(null);
+    setLinkPointer(null);
     setLinkNotice(null);
   };
 
@@ -264,7 +271,17 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
                 · click input to connect
               </span>
             )}
-            {linkNotice && <span className="text-rose-400 font-normal">· {linkNotice}</span>}
+            {linkNotice && <span role="status" aria-live="polite" className="text-rose-400 font-normal">· {linkNotice}</span>}
+            {linkingFrom && (
+              <button
+                type="button"
+                onClick={() => { setLinkingFrom(null); setLinkPointer(null); }}
+                aria-label="Cancel node connection"
+                className="ms-btn min-h-[36px] px-2"
+              >
+                Cancel link
+              </button>
+            )}
           </div>
 
           <div className="flex items-center gap-1 shrink-0">
@@ -361,17 +378,30 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
           data-testid="node-graph-canvas"
           onPointerMove={(e) => {
             const d = dragRef.current;
-            if (!d || d.pointerId !== e.pointerId) return;
-            const dx = (e.clientX - d.startX) / graphZoom;
-            const dy = (e.clientY - d.startY) / graphZoom;
-            onUpdateNodes(
-              project.nodes.map((n) =>
-                n.id === d.id
-                  ? { ...n, x: Math.max(12, d.origX + dx), y: Math.max(12, d.origY + dy) }
-                  : n,
-              ),
-              project.edges,
-            );
+            if (d && d.pointerId === e.pointerId) {
+              const dx = (e.clientX - d.startX) / graphZoom;
+              const dy = (e.clientY - d.startY) / graphZoom;
+              onUpdateNodes(
+                project.nodes.map((n) =>
+                  n.id === d.id
+                    ? { ...n, x: Math.max(12, d.origX + dx), y: Math.max(12, d.origY + dy) }
+                    : n,
+                ),
+                project.edges,
+              );
+            }
+            if (linkingFrom) {
+              const rect = e.currentTarget.getBoundingClientRect();
+              setLinkPointer(clientPointToGraphSpace(
+                e.clientX,
+                e.clientY,
+                rect.left,
+                rect.top,
+                e.currentTarget.scrollLeft,
+                e.currentTarget.scrollTop,
+                graphZoom,
+              ));
+            }
           }}
           onPointerUp={(e) => finishNodeGesture(e.pointerId, 'pointerup')}
           onPointerCancel={(e) => finishNodeGesture(e.pointerId, 'pointercancel')}
@@ -393,6 +423,25 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
               }}
             >
           <svg className="absolute inset-0 pointer-events-none" style={{ width: graphSize.width, height: graphSize.height }}>
+            {linkingFrom && linkPointer && (() => {
+              const source = project.nodes.find((node) => node.id === linkingFrom.nodeId);
+              if (!source) return null;
+              const x1 = source.x + 168;
+              const y1 = source.y + 40;
+              const x2 = linkPointer.x;
+              const y2 = linkPointer.y;
+              const cx = (x1 + x2) / 2;
+              return (
+                <path
+                  d={`M ${x1} ${y1} C ${cx} ${y1}, ${cx} ${y2}, ${x2} ${y2}`}
+                  fill="none"
+                  stroke="var(--ms-accent)"
+                  strokeWidth={2.5}
+                  strokeDasharray="7 5"
+                  opacity={0.95}
+                />
+              );
+            })()}
             {project.edges.map((edge) => {
               const from = project.nodes.find((n) => n.id === edge.fromNodeId);
               const to = project.nodes.find((n) => n.id === edge.toNodeId);
@@ -559,6 +608,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
                               onClick={(e) => {
                                 e.stopPropagation();
                                 setLinkNotice(null);
+                                setLinkPointer(null);
                                 setLinkingFrom(activeStart ? null : { nodeId: node.id, port });
                               }}
                               title={`Link from ${node.title}.${port}`}

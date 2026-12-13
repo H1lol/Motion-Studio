@@ -163,3 +163,6 @@
 
 - Full CI passed on run #49111182101 (commit `3d4f25ba66e1225b7e48e8fb57649912eb720f5b`): native CTest, TypeScript, Web UI tests, Android unit tests, debug/release APK builds, and APK artifact upload. This verifies the Graph / Properties phone panel, 44 px node controls, Fit, and Frame Selected Node changes.
 - Completed P2-08: extracted client-to-composition coordinate mapping into a tested helper used by CompositionViewer. Tests cover center, corners, canvas offset, and zero-size responsive canvas rectangles to prevent NaN/Infinity gesture coordinates.
+
+- Completed P2-08: viewer client-to-composition coordinate mapping is now a pure helper with tests for canvas offsets, center/corners, and degenerate dimensions. The new coordinate tests are included in the current CI run.
+- Completed P5-04: node connections now show a live dashed preview from the selected output port to the pointer, with graph-space conversion that respects viewport scroll and zoom. Added an explicit Cancel Link action, accessible cycle-block status, and cleanup when a source node is deleted or a connection completes.
