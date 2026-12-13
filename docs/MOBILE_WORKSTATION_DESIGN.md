@@ -20,7 +20,7 @@
 ### Editor shell
 
 - **Top app bar:** Back, project name, save state, undo, redo, export. Settings and less-used commands may be in an overflow surface.
-- **Workspace navigation:** A horizontal, scrollable workspace navigator with an obvious active state and a discoverable overflow/access path. It must not compete with Viewer/Properties navigation.
+- **Workspace navigation:** At phone and narrow-tablet widths, use a compact native workspace selector with an explicit label; at wide desktop widths, retain the horizontal tab row. Keep Viewer/Properties as a separate segmented pane control so the two navigation levels do not compete.
 - **Primary work surface:** A large composition viewer or the active workspace's primary canvas.
 - **Contextual controls:** Short, horizontally scrollable tool strip for actions relevant to the current selection. No multi-row control jungle.
 - **Timeline dock:** Persistent when editing time-based content, with a real collapse/expand affordance. Collapsed state must release its height, not just hide its children.
@@ -33,7 +33,7 @@
 | Edit | Composition and timeline | Layer stack, inspector, media |
 | Animation | Keyframes and curves | Dope sheet, graph editor, selected property |
 | Compositing | Image processing | Layer effects, masks, viewer channels |
-| Nodes | Node network | Viewer, selected-node properties |
+| Nodes | Node network | Viewer, selected-node properties; phone layout uses a Graph / Properties panel switch |
 | 3D | 3D stage | Outliner, object properties, camera/light tools |
 | Color | Grading image | Scopes, grade controls |
 | Audio | Sound and timing | Mixer, waveforms, track controls |
@@ -125,3 +125,10 @@ A UI task is accepted only when:
 ## 11. Out-of-scope claims
 
 The current shipped Android shell is WebView-based. Visual and interaction improvements in this branch do not satisfy the longer-term native C++-drawn Android UI requirement. Nuke/Houdini/After Effects equivalence also cannot be claimed from UI appearance alone; it depends on dependable engine behavior, media handling, graph evaluation, animation precision, and render quality.
+
+
+## 7. Verified responsive controls added in the redesign branch
+
+- The mobile viewer groups A/B wipe, roto, exposure, alpha/checkerboard, grid, and safe-area controls behind a fixed overlay opened by the More trigger. The overlay is anchored below the mobile chrome and must remain outside nested horizontal-scroll clipping.
+- The Nodes workspace uses node-derived canvas extents, explicit zoom choices, and Fit to viewport. The graph and inspector are separate Graph / Properties surfaces on phones; desktop retains the side-by-side layout.
+- On short-height phone windows, editor chrome and the timeline dock reduce their heights while preserving the safe-area shell and a reachable collapsed timeline.

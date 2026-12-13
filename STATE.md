@@ -156,3 +156,5 @@
 - Completed P5-03: added a phone-only Graph / Properties segmented panel switch in the Nodes workspace. The graph and inspector now occupy the same available work area instead of forcing the inspector below the graph; tablet/desktop retain the side-by-side layout. Creating a node returns the user to the graph panel.
 
 - Completed P5-02: node cards now expose 44 px phone hit targets for bypass, delete, and input/output port actions. The inspector returns to its fixed desktop width at tablet/desktop breakpoints rather than sharing the graph's flex growth.
+
+- Updated `docs/MOBILE_WORKSTATION_DESIGN.md` to match the implemented mobile workspace selector, Graph / Properties node-panel navigation, and viewer overflow behavior; removed the stale horizontal-scroll-only workspace-navigation requirement.
