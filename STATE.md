@@ -142,3 +142,6 @@
 - Next task: P1-03 (establish clear phone editor vertical hierarchy) or P2-01 (reduce viewer toolbar crowding) after inspecting the full current responsive layout and preserving existing interaction contracts.
 
 - Completed P1-04: added a short-height phone breakpoint (≤560 CSS px) for landscape/compact windows. It reduces chrome height, lowers the viewer minimum, and scales the timeline dock to the available dynamic viewport while preserving a 42 px collapsed state. Existing `100dvh` shell sizing and top/bottom safe-area insets remain authoritative. Physical-device confirmation is still required.
+
+- P1-04 short-height viewport changes and the mobile viewer overflow-menu work both passed full CI in run #49109785963: native CTest, TypeScript typecheck, Web UI tests, Android unit tests, debug/release APK builds, and APK artifact upload.
+- Completed P2-01/P2-02: advanced A/B, roto, exposure, alpha/checkerboard, grid, and safe-area controls are grouped behind a mobile More menu. The menu is positioned as a fixed overlay using the safe-area and compact/short-height toolbar tokens so it is not clipped by the horizontally scrolling viewer controls. Trigger target is at least 44 px.

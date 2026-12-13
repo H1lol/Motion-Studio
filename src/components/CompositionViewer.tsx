@@ -1299,13 +1299,13 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
           <details className="ms-viewer-overflow relative sm:hidden shrink-0">
             <summary
               aria-label="More viewer tools"
-              className="flex min-h-[36px] min-w-[44px] items-center justify-center rounded-[2px] border px-2 cursor-pointer list-none"
+              className="ms-viewer-overflow-trigger flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[2px] border px-2 cursor-pointer list-none"
               style={{ backgroundColor: 'var(--ms-panel-alt)', borderColor: 'var(--ms-border)', color: 'var(--ms-text)' }}
             >
               More
             </summary>
             <div
-              className="absolute right-0 top-full mt-1 z-50 w-56 max-h-[60dvh] overflow-y-auto rounded-[4px] border p-2 flex flex-col gap-2 shadow-xl"
+              className="ms-viewer-overflow-popover absolute right-0 top-full mt-1 z-50 w-56 max-h-[60dvh] overflow-y-auto rounded-[4px] border p-2 flex flex-col gap-2 shadow-xl"
               style={{ backgroundColor: 'var(--ms-panel-alt)', borderColor: 'var(--ms-border)' }}
             >
               <div className="flex items-center justify-between gap-2">

@@ -28,8 +28,8 @@
 - [ ] P1-08 Verify every workspace transition and export open/close path remains functional.
 
 ## Phase 2 — Composition viewer and direct manipulation
-- [ ] P2-01 Separate essential viewer controls from secondary scopes/roto/alpha controls on small screens.
-- [ ] P2-02 Add a deliberate viewer overflow/tool menu for secondary controls rather than squeezing a toolbar.
+- [x] P2-01 Separate essential viewer controls from secondary scopes/roto/alpha controls on small screens (advanced tools grouped in a dedicated mobile menu).
+- [x] P2-02 Add a deliberate viewer overflow/tool menu; anchor it as a fixed overlay so nested horizontal scrollers cannot clip it.
 - [ ] P2-03 Fit the composition canvas to the true available viewport dimensions.
 - [ ] P2-04 Keep canvas aspect ratio and transform handles correct across portrait, landscape, and square compositions.
 - [ ] P2-05 Prevent canvas clipping when layer quick actions expand.
