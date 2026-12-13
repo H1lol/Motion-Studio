@@ -906,3 +906,5 @@
 @media(max-width:640px){.ms-node-graph-panel{min-height:0;overflow:hidden}.ms-node-inspector-panel{min-height:0;overflow-y:auto}.ms-node-mobile-tabs button{min-height:44px}}
 
 @media(max-width:640px){.ms-node-card>div:first-child{min-height:44px;height:auto}.ms-node-card .ms-node-control{min-width:44px;min-height:44px;justify-content:center}.ms-node-card .ms-node-control .ms-port{flex:0 0 auto}}
+
+@media(max-width:640px){.ms-node-graph-action{min-height:44px!important;flex:0 0 auto}.ms-node-workspace>div:first-child>div:first-child{overflow-x:auto}}

@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import {
   Eye,
   EyeOff,
+  Crosshair,
   LayoutGrid,
   Maximize2,
   Plus,
@@ -156,6 +157,18 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
     viewport.scrollTo({ left: 0, top: 0, behavior: 'smooth' });
   };
 
+  const frameSelectedNode = () => {
+    const viewport = graphViewportRef.current;
+    if (!viewport || !selectedNode) return;
+    const centerX = (selectedNode.x + 84) * graphZoom;
+    const centerY = (selectedNode.y + 60) * graphZoom;
+    viewport.scrollTo({
+      left: Math.max(0, centerX - viewport.clientWidth / 2),
+      top: Math.max(0, centerY - viewport.clientHeight / 2),
+      behavior: 'smooth',
+    });
+  };
+
   const addNode = (category: GraphNodeCategory) => {
     const id = `node_${Date.now().toString(36)}`;
     const def = defaultsFor(category);
@@ -259,7 +272,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={() => setAddMenuOpen((v) => !v)}
-                className="ms-btn h-6 px-2"
+                className="ms-node-graph-action ms-btn h-6 px-2 min-h-[44px]"
               >
                 <Plus className="w-3 h-3" />
                 <span>Add</span>
@@ -304,7 +317,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
               aria-label="Node graph zoom"
               value={graphZoom}
               onChange={(event) => setGraphZoom(Number(event.target.value))}
-              className="ms-btn h-6 px-1 text-[10px]"
+              className="ms-node-graph-action ms-btn h-6 px-1 text-[10px] min-h-[44px]"
               style={{ minWidth: 62, backgroundColor: 'var(--ms-panel-alt)', color: 'var(--ms-text)' }}
             >
               <option value={0.5}>50%</option>
@@ -318,10 +331,21 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
               onClick={fitGraph}
               aria-label="Fit node graph to viewport"
               title="Fit graph to viewport"
-              className="ms-btn h-6 px-2 min-h-[40px]"
+              className="ms-node-graph-action ms-btn h-6 px-2 min-h-[44px]"
             >
               <Maximize2 className="w-3 h-3" />
               <span className="hidden sm:inline">Fit</span>
+            </button>
+            <button
+              type="button"
+              onClick={frameSelectedNode}
+              disabled={!selectedNode}
+              aria-label="Frame selected node"
+              title="Frame selected node"
+              className="ms-node-graph-action ms-btn h-6 px-2 min-h-[44px]"
+            >
+              <Crosshair className="w-3 h-3" />
+              <span className="hidden sm:inline">Frame</span>
             </button>
           </div>
         </div>

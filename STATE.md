@@ -158,3 +158,5 @@
 - Completed P5-02: node cards now expose 44 px phone hit targets for bypass, delete, and input/output port actions. The inspector returns to its fixed desktop width at tablet/desktop breakpoints rather than sharing the graph's flex growth.
 
 - Updated `docs/MOBILE_WORKSTATION_DESIGN.md` to match the implemented mobile workspace selector, Graph / Properties node-panel navigation, and viewer overflow behavior; removed the stale horizontal-scroll-only workspace-navigation requirement.
+
+- Completed P5-01/P5-05: graph viewport now uses node-derived extents, scroll-based two-axis pan, zoom selection, Fit to Viewport, and Frame Selected Node. Frame centers the selected node within the current zoom without changing its project-space coordinates. Phone graph toolbar controls are at least 44 px tall and remain horizontally scrollable.
