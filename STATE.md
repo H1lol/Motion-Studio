@@ -130,3 +130,13 @@
 - P1-01, P1-02, P1-05, and P1-06 candidate changes are included in passing full CI run #49109223613 (native CTest, TypeScript, Web UI tests, Android unit tests, debug/release APKs, and artifact upload). P1-06 remains unchecked until its implementation is separately audited; the Save affordance is now visible but must still be checked against narrow-device header width.
 
 - Completed P1-03: converted the editor workspace and export surface into semantic `<main>` landmarks with workspace-specific accessible names. Kept the existing DOM sequence intact: app chrome → workspace selector → primary viewer/editor region → contextual layer tools → bottom timeline dock. Export now has its own scrollable main region.
+
+
+### 2026-12-13 17:56 IST — P1-06 verified
+- Actions run #149 completed successfully on commit `cce6e300bd9ae08695d2bca1694bb6db3324341a`: https://github.com/H1lol/Motion-Studio/actions/runs/49109223613
+- Both jobs passed: `native-tests` (CMake build + CTest) and `build` (TypeScript typecheck, web UI unit tests, Android Gradle unit tests, debug APK, release APK, artifact collection/upload).
+- Uploaded artifact: `MotionStudio-debug-apk`, 42,916,072 bytes; not expired at verification time.
+- P1-06 is now marked complete in PLAN.md. The mobile Save action is present, the status is exposed to assistive technology, and the full automated CI suite passed.
+- Follow-up audit findings added as Phase 10: editor-shell component test coverage, explicit mobile pane persistence behavior, node graph fixed-canvas constraints, graph touch coverage, and representative Android device smoke tests.
+- Important boundary: CI success verifies compilation and automated tests; it does not establish physical-device visual validation, frame-time performance, or a completed native C++ UI migration.
+- Next task: P1-03 (establish clear phone editor vertical hierarchy) or P2-01 (reduce viewer toolbar crowding) after inspecting the full current responsive layout and preserving existing interaction contracts.
