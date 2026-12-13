@@ -126,4 +126,4 @@ A task is complete only when its code/documentation change is committed separate
 - [ ] P10-03 Replace the node graph's fixed 1100×420 minimum canvas assumptions with viewport-aware fit, pan, and zoom behavior.
 - [ ] P10-04 Add touch tests for node graph fit-to-content, pan/zoom, and selection on compact phones.
 - [ ] P10-05 Add representative Android device smoke coverage for safe areas, system bars, keyboard resize, and gesture navigation.
-- [ ] P10-06 Add an accessible visible save-status treatment that remains distinguishable without color perception.
+- [x] P10-06 Add a visible saved/unsaved glyph plus a polite live-region status; do not rely on color alone.

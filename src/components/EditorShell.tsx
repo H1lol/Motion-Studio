@@ -1429,8 +1429,13 @@ export const EditorShell: React.FC<EditorShellProps> = ({
             style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
           >
             <Save className="w-3.5 h-3.5" />
-            <span className="w-1.5 h-1.5 rounded-full" aria-hidden="true" style={{ backgroundColor: saveStatus === 'Saved' ? 'var(--ms-text-dim)' : '#f59e0b' }} />
+            <span aria-hidden="true" className="text-[11px] font-bold leading-none">
+              {saveStatus === 'Saved' ? '✓' : '!'}
+            </span>
             <span className="hidden sm:inline">Save</span>
+            <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+              {saveStatus}
+            </span>
           </button>
           <button
             type="button"
