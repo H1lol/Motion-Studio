@@ -22,7 +22,7 @@
 - [x] P1-02 Make Viewer / Properties navigation explicit with a labelled segmented control and programmatic pressed state.
 - [ ] P1-03 Introduce a clear editor vertical hierarchy: app chrome, workspace bar, viewer, contextual layer tools, timeline.
 - [ ] P1-04 Make editor viewport and timeline heights respond to actual available viewport and safe-area insets.
-- [ ] P1-05 Prevent horizontal overflow in the top bar on narrow Android devices.
+- [x] P1-05 Constrain the phone top bar with a shrinkable project-title region, fixed action rail, and compact workspace/pane controls.
 - [ ] P1-06 Keep save state, undo, redo, and export affordances discoverable at phone width.
 - [x] P1-07 Fix the mobile timeline collapsed-state sizing so collapse actually releases the timeline height.
 - [ ] P1-08 Verify every workspace transition and export open/close path remains functional.

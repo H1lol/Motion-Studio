@@ -110,3 +110,6 @@
 - Session constraint: this chat cannot remain executing in the background for eight hours. The requested duration is not claimed; continue useful bounded work and report actual elapsed time and verification only.
 
 - Completed P1-02: Viewer / Properties now uses the existing dedicated segmented-control styles with `aria-pressed` state, so selected pane state is exposed to assistive technology and the control retains a predictable touch target. Corrected the workspace selector font declarations to use valid CSS properties.
+
+- Completed P1-05: hardened the narrow-phone top bar by explicitly constraining the project-title region and fixed action rail, reducing action gaps, and ensuring the workspace selector/pane switcher respect the compact viewport. At ≤380 CSS px the redundant workspace label is hidden to preserve useful selector width. Removed obsolete tab-strip sizing assumptions from the active phone rules.
+- CI for the P1-01/P1-02 changes is being re-run on the combined latest head; a previous run was automatically cancelled by the subsequent push, not by a test failure.

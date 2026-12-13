@@ -581,17 +581,19 @@
   html,body,#root{font-size:14px}
   .ms-editor-shell{height:100dvh!important}
   .ms-editor-shell>header{
-    min-height:54px!important;height:54px;padding-inline:10px!important;gap:7px;
+    min-height:54px!important;height:54px;padding-inline:8px!important;gap:4px;
     background:rgba(13,18,27,.98)!important;
   }
-  .ms-editor-shell>header button{min-width:38px;min-height:38px}
-  .ms-editor-shell>header .font-display{font-size:13px!important;max-width:104px}
-  .ms-editor-shell>header .ms-btn--accent{min-width:44px}
+  .ms-editor-shell>header>div:first-child{flex:1 1 0%;min-width:0;gap:6px!important}
+  .ms-editor-shell>header>div:last-child{flex:0 0 auto;min-width:max-content;gap:4px!important}
+  .ms-editor-shell>header button{min-width:36px;min-height:38px;padding-inline:7px}
+  .ms-editor-shell>header .font-display{font-size:13px!important;max-width:clamp(64px,26vw,104px)}
+  .ms-editor-shell>header .ms-btn--accent{min-width:42px}
   .ms-workspace-bar{height:48px;min-height:48px;padding:4px 8px!important;gap:7px}
-  .ms-workspace-tabs{flex:1 1 auto;overflow-x:auto;gap:3px!important}
-  .ms-workspace-tab{font-size:11px!important;padding-inline:11px!important;min-height:34px}
-  .ms-pane-switcher{flex:0 0 auto}
-  .ms-pane-switch{font-size:11px!important;padding-inline:9px!important;min-height:32px}
+  .ms-workspace-picker{flex:1 1 0%;min-width:0}
+  .ms-workspace-select{min-width:0;min-height:42px}
+  .ms-pane-switcher{flex:0 0 auto;min-width:0}
+  .ms-pane-switch{font-size:11px!important;padding-inline:9px!important;min-height:42px}
   .ms-editor-main{flex:1 1 auto;min-height:0;overflow:hidden}
   .ms-editor-stage{flex:1 1 auto;min-height:0;overflow:hidden;flex-direction:column}
   .ms-editor-viewport{flex:1 1 auto;min-height:170px;min-width:0;overflow:hidden}
@@ -645,7 +647,8 @@
   .ms-home-main input{min-height:44px!important}
 }
 @media(max-width:380px){
-  .ms-workspace-tab{padding-inline:9px!important}
+  .ms-workspace-picker-label{display:none}
+  .ms-workspace-select{padding-inline:10px}
   .ms-pane-switch{padding-inline:7px!important}
   .ms-viewer-controls{max-width:56%}
   .ms-home-hero h1{font-size:28px!important}
