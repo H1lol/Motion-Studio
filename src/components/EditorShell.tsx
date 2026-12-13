@@ -36,6 +36,7 @@ import type {
   WorkspaceId,
 } from '../engine/types';
 import { createNewLayer, upsertLayerKeyframe } from '../engine/projectStore';
+import { resolveMobilePaneAfterWorkspaceChange } from '../engine/workspaceNavigation';
 import { getPlaybackBounds, rippleDeleteLayer as rippleDeleteLayers } from '../engine/timelineOps';
 import { probeMediaDuration } from '../engine/mediaProbe';
 import { evaluateLayerTransform } from '../engine/interpolator';
@@ -177,6 +178,9 @@ export const EditorShell: React.FC<EditorShellProps> = ({
 
   const switchWorkspace = (ws: WorkspaceId) => {
     if (ws !== 'Export') lastWorkspaceRef.current = ws;
+    setMobilePane((currentPane) =>
+      resolveMobilePaneAfterWorkspaceChange(workspace, ws, currentPane),
+    );
     setWorkspace(ws);
     if (ws === 'Animation') {
       setShowGraphEditor(true);

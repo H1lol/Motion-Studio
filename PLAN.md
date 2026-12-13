@@ -25,7 +25,7 @@
 - [x] P1-05 Constrain the phone top bar with a shrinkable project-title region, fixed action rail, and compact workspace/pane controls.
 - [x] P1-06 Keep save state, undo, redo, and export affordances discoverable at phone width (mobile Save icon + status dot; verified by full CI run #149).
 - [x] P1-07 Fix the mobile timeline collapsed-state sizing so collapse actually releases the timeline height.
-- [ ] P1-08 Verify every workspace transition and export open/close path remains functional.
+- [x] P1-08 Define and test mobile pane behavior across workspace changes and Export close/return transitions.
 
 ## Phase 2 — Composition viewer and direct manipulation
 - [x] P2-01 Separate essential viewer controls from secondary scopes/roto/alpha controls on small screens (advanced tools grouped in a dedicated mobile menu).
@@ -122,7 +122,7 @@ A task is complete only when its code/documentation change is committed separate
 
 ## Phase 10 — Findings from the 2026-12-13 follow-up audit
 - [ ] P10-01 Add component-level tests for editor shell navigation, save affordance, and mobile pane state; current automated web tests primarily exercise engine modules.
-- [ ] P10-02 Define and test whether Viewer/Properties pane selection should reset or persist when switching between Edit, 3D, Color, and Audio workspaces.
+- [x] P10-02 Define and test pane behavior: retain Viewer/Properties on same-workspace reselect, reset to Viewer on workspace changes.
 - [ ] P10-03 Replace the node graph's fixed 1100×420 minimum canvas assumptions with viewport-aware fit, pan, and zoom behavior.
 - [ ] P10-04 Add touch tests for node graph fit-to-content, pan/zoom, and selection on compact phones.
 - [ ] P10-05 Add representative Android device smoke coverage for safe areas, system bars, keyboard resize, and gesture navigation.

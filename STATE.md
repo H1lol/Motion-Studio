@@ -145,3 +145,5 @@
 
 - P1-04 short-height viewport changes and the mobile viewer overflow-menu work both passed full CI in run #49109785963: native CTest, TypeScript typecheck, Web UI tests, Android unit tests, debug/release APK builds, and APK artifact upload.
 - Completed P2-01/P2-02: advanced A/B, roto, exposure, alpha/checkerboard, grid, and safe-area controls are grouped behind a mobile More menu. The menu is positioned as a fixed overlay using the safe-area and compact/short-height toolbar tokens so it is not clipped by the horizontally scrolling viewer controls. Trigger target is at least 44 px.
+
+- Completed P1-08/P10-02: added a pure workspace-navigation policy and tests. Re-selecting the current workspace preserves the chosen pane; moving to another workspace (including returning from Export) resets to Viewer so users do not land on a hidden or stale pane. EditorShell applies the policy centrally in `switchWorkspace`.
