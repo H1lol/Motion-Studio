@@ -3,12 +3,14 @@ import {
   Eye,
   EyeOff,
   LayoutGrid,
+  Maximize2,
   Plus,
   Trash2,
   Unlink,
 } from 'lucide-react';
 import type { GraphEdge, GraphNode, GraphNodeCategory, MotionProject } from '../engine/types';
 import { resolvePointerEndAction, type PointerEndEvent } from '../engine/pointerLifecycle';
+import { getGraphCanvasSize, getGraphFitZoom } from '../engine/graphViewport';
 import {
   autoLayoutNodes,
   evaluateNodeGraphEffects,
@@ -111,6 +113,8 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
   const [linkingFrom, setLinkingFrom] = useState<{ nodeId: string; port: string } | null>(null);
   const [linkNotice, setLinkNotice] = useState<string | null>(null);
   const [addMenuOpen, setAddMenuOpen] = useState(false);
+  const [graphZoom, setGraphZoom] = useState(1);
+  const graphViewportRef = useRef<HTMLDivElement | null>(null);
 
   const dragRef = useRef<{
     id: string;
@@ -137,6 +141,19 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
 
   const selectedNode = project.nodes.find((n) => n.id === selectedNodeId) ?? null;
   const graphSummary = evaluateNodeGraphEffects(project.nodes, project.edges);
+  const graphSize = getGraphCanvasSize(project.nodes);
+
+  const fitGraph = () => {
+    const viewport = graphViewportRef.current;
+    if (!viewport) return;
+    setGraphZoom(getGraphFitZoom(
+      viewport.clientWidth,
+      viewport.clientHeight,
+      graphSize.width,
+      graphSize.height,
+    ));
+    viewport.scrollTo({ left: 0, top: 0, behavior: 'smooth' });
+  };
 
   const addNode = (category: GraphNodeCategory) => {
     const id = `node_${Date.now().toString(36)}`;
@@ -281,17 +298,41 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
               <LayoutGrid className="w-3 h-3" />
               <span>Layout</span>
             </button>
+            <select
+              aria-label="Node graph zoom"
+              value={graphZoom}
+              onChange={(event) => setGraphZoom(Number(event.target.value))}
+              className="ms-btn h-6 px-1 text-[10px]"
+              style={{ minWidth: 62, backgroundColor: 'var(--ms-panel-alt)', color: 'var(--ms-text)' }}
+            >
+              <option value={0.5}>50%</option>
+              <option value={0.75}>75%</option>
+              <option value={1}>100%</option>
+              <option value={1.25}>125%</option>
+              <option value={1.5}>150%</option>
+            </select>
+            <button
+              type="button"
+              onClick={fitGraph}
+              aria-label="Fit node graph to viewport"
+              title="Fit graph to viewport"
+              className="ms-btn h-6 px-2 min-h-[40px]"
+            >
+              <Maximize2 className="w-3 h-3" />
+              <span className="hidden sm:inline">Fit</span>
+            </button>
           </div>
         </div>
 
         <div
+          ref={graphViewportRef}
           className="relative flex-1 min-h-0 overflow-auto"
           data-testid="node-graph-canvas"
           onPointerMove={(e) => {
             const d = dragRef.current;
             if (!d || d.pointerId !== e.pointerId) return;
-            const dx = e.clientX - d.startX;
-            const dy = e.clientY - d.startY;
+            const dx = (e.clientX - d.startX) / graphZoom;
+            const dy = (e.clientY - d.startY) / graphZoom;
             onUpdateNodes(
               project.nodes.map((n) =>
                 n.id === d.id
@@ -307,7 +348,20 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
             if (addMenuOpen) setAddMenuOpen(false);
           }}
         >
-          <svg className="absolute inset-0 w-full h-full min-w-[1100px] min-h-[420px] pointer-events-none">
+          <div
+            className="relative shrink-0"
+            style={{ width: graphSize.width * graphZoom, height: graphSize.height * graphZoom }}
+          >
+            <div
+              className="relative"
+              style={{
+                width: graphSize.width,
+                height: graphSize.height,
+                transform: `scale(${graphZoom})`,
+                transformOrigin: 'top left',
+              }}
+            >
+          <svg className="absolute inset-0 pointer-events-none" style={{ width: graphSize.width, height: graphSize.height }}>
             {project.edges.map((edge) => {
               const from = project.nodes.find((n) => n.id === edge.fromNodeId);
               const to = project.nodes.find((n) => n.id === edge.toNodeId);
@@ -330,7 +384,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
             })}
           </svg>
 
-          <div className="relative min-w-[1100px] min-h-[420px]">
+          <div className="relative" style={{ width: graphSize.width, height: graphSize.height }}>
             {project.nodes.map((node) => {
               const accent = nodeColor(node.category);
               const selected = selectedNodeId === node.id;
@@ -497,6 +551,8 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
                 </div>
               );
             })}
+          </div>
+            </div>
           </div>
         </div>
       </div>

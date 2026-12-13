@@ -149,3 +149,5 @@
 - Completed P1-08/P10-02: added a pure workspace-navigation policy and tests. Re-selecting the current workspace preserves the chosen pane; moving to another workspace (including returning from Export) resets to Viewer so users do not land on a hidden or stale pane. EditorShell applies the policy centrally in `switchWorkspace`.
 
 - Completed P10-06: replaced the color-only save dot with a visible check/exclamation glyph for Saved/Unsaved, retained the descriptive accessible button name, and added a polite live region for status changes. The status remains distinguishable without color perception.
+
+- Completed P10-03: replaced the node graph's fixed 1100×420 canvas with node-derived scrollable bounds, a viewport Fit action, explicit 50–150% zoom choices, and zoom-correct pointer deltas. Added unit tests for empty graphs, distant nodes, fit scale, clamping, and invalid viewport measurements. Scroll containers continue to provide two-axis pan without intercepting node drags.
