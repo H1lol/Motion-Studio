@@ -1183,7 +1183,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
             onClick={() => setAbWipeEnabled((v) => !v)}
             aria-pressed={abWipeEnabled}
             aria-label="Toggle A/B Split Wipe"
-            className="inline-flex items-center gap-1 px-2 py-1 rounded-[2px] border text-[11px] cursor-pointer whitespace-nowrap"
+            className="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-[2px] border text-[11px] cursor-pointer whitespace-nowrap"
             style={{
               borderColor: abWipeEnabled ? 'var(--ms-accent)' : 'var(--ms-border)',
               color: abWipeEnabled ? 'var(--ms-accent)' : 'var(--ms-text-muted)',
@@ -1202,7 +1202,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
               max={90}
               value={abWipePct}
               onChange={(e) => setAbWipePct(Number(e.target.value))}
-              className="w-16 accent-violet-500 cursor-pointer"
+              className="hidden sm:block w-16 accent-violet-500 cursor-pointer"
             />
           )}
 
@@ -1211,7 +1211,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
             onClick={() => setRotoEdit((v) => !v)}
             aria-pressed={rotoEdit}
             aria-label="Toggle Roto Bezier Pen"
-            className="inline-flex items-center gap-1 px-2 py-1 rounded-[2px] border text-[11px] cursor-pointer whitespace-nowrap"
+            className="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-[2px] border text-[11px] cursor-pointer whitespace-nowrap"
             style={{
               borderColor: rotoEdit ? '#f59e0b' : 'var(--ms-border)',
               color: rotoEdit ? '#f59e0b' : 'var(--ms-text-muted)',
@@ -1240,7 +1240,8 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
             type="button"
             onClick={() => setCheckerVisible(!checkerVisible)}
             aria-pressed={checkerVisible}
-            className="px-2 py-1 rounded-[2px] border text-[11px] cursor-pointer whitespace-nowrap"
+            aria-label="Toggle transparency checkerboard"
+            className="hidden sm:inline-flex px-2 py-1 rounded-[2px] border text-[11px] cursor-pointer whitespace-nowrap"
             style={{
               borderColor: checkerVisible ? 'var(--ms-accent)' : 'var(--ms-border)',
               color: checkerVisible ? 'var(--ms-accent)' : 'var(--ms-text-muted)',
@@ -1254,7 +1255,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
             onClick={onToggleGrid}
             aria-label="Toggle Viewer Grid"
             aria-pressed={showGrid}
-            className="p-1.5 rounded-[2px] border cursor-pointer"
+            className="hidden sm:inline-flex p-1.5 rounded-[2px] border cursor-pointer"
             style={{
               borderColor: showGrid ? 'var(--ms-accent)' : 'var(--ms-border)',
               color: showGrid ? 'var(--ms-accent)' : 'var(--ms-text-muted)',
@@ -1267,7 +1268,8 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
             type="button"
             onClick={onToggleSafeAreas}
             aria-pressed={showSafeAreas}
-            className="px-2 py-1 rounded-[2px] border text-[11px] cursor-pointer whitespace-nowrap"
+            aria-label="Toggle safe area guides"
+            className="hidden sm:inline-flex px-2 py-1 rounded-[2px] border text-[11px] cursor-pointer whitespace-nowrap"
             style={{
               borderColor: showSafeAreas ? 'var(--ms-accent)' : 'var(--ms-border)',
               color: showSafeAreas ? 'var(--ms-accent)' : 'var(--ms-text-muted)',
@@ -1294,6 +1296,50 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
             <option value="0.5">50%</option>
             <option value="1">100%</option>
           </select>
+          <details className="ms-viewer-overflow relative sm:hidden shrink-0">
+            <summary
+              aria-label="More viewer tools"
+              className="flex min-h-[36px] min-w-[44px] items-center justify-center rounded-[2px] border px-2 cursor-pointer list-none"
+              style={{ backgroundColor: 'var(--ms-panel-alt)', borderColor: 'var(--ms-border)', color: 'var(--ms-text)' }}
+            >
+              More
+            </summary>
+            <div
+              className="absolute right-0 top-full mt-1 z-50 w-56 max-h-[60dvh] overflow-y-auto rounded-[4px] border p-2 flex flex-col gap-2 shadow-xl"
+              style={{ backgroundColor: 'var(--ms-panel-alt)', borderColor: 'var(--ms-border)' }}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] uppercase tracking-wider" style={{ color: 'var(--ms-text-dim)' }}>A/B comparison</span>
+                <button type="button" onClick={() => setAbWipeEnabled((v) => !v)} aria-pressed={abWipeEnabled} aria-label="Toggle A/B Split Wipe" className="min-h-[40px] px-3 rounded-[2px] border text-[11px]" style={{ borderColor: abWipeEnabled ? 'var(--ms-accent)' : 'var(--ms-border)', color: abWipeEnabled ? 'var(--ms-accent)' : 'var(--ms-text-muted)' }}>
+                  A/B {abWipeEnabled ? 'On' : 'Off'}
+                </button>
+              </div>
+              {abWipeEnabled && (
+                <label className="flex items-center gap-2 text-[11px]" style={{ color: 'var(--ms-text-muted)' }}>
+                  <span>Wipe</span>
+                  <input type="range" aria-label="A/B wipe position" min={10} max={90} value={abWipePct} onChange={(e) => setAbWipePct(Number(e.target.value))} className="flex-1 accent-violet-500" />
+                </label>
+              )}
+              <button type="button" onClick={() => setRotoEdit((v) => !v)} aria-pressed={rotoEdit} aria-label="Toggle Roto Bezier Pen" className="min-h-[40px] px-3 rounded-[2px] border text-left text-[11px]" style={{ borderColor: rotoEdit ? '#f59e0b' : 'var(--ms-border)', color: rotoEdit ? '#f59e0b' : 'var(--ms-text-muted)' }}>
+                Roto / Bezier Pen {rotoEdit ? 'On' : 'Off'}
+              </button>
+              <label className="flex items-center gap-2 text-[11px]" style={{ color: 'var(--ms-text-muted)' }}>
+                <span>Exposure</span>
+                <input type="range" aria-label="Viewer gain stops" min={-2} max={2} step={0.25} value={viewerGain} onChange={(e) => setViewerGain(Number(e.target.value))} className="flex-1 accent-violet-500" />
+              </label>
+              <button type="button" onClick={() => setCheckerVisible((v) => !v)} aria-pressed={checkerVisible} aria-label="Toggle transparency checkerboard" className="min-h-[40px] px-3 rounded-[2px] border text-left text-[11px]" style={{ borderColor: checkerVisible ? 'var(--ms-accent)' : 'var(--ms-border)', color: checkerVisible ? 'var(--ms-accent)' : 'var(--ms-text-muted)' }}>
+                Transparency checkerboard {checkerVisible ? 'On' : 'Off'}
+              </button>
+              <div className="grid grid-cols-2 gap-2">
+                <button type="button" onClick={onToggleGrid} aria-pressed={showGrid} aria-label="Toggle Viewer Grid" className="min-h-[40px] rounded-[2px] border text-[11px]" style={{ borderColor: showGrid ? 'var(--ms-accent)' : 'var(--ms-border)', color: showGrid ? 'var(--ms-accent)' : 'var(--ms-text-muted)' }}>
+                  Grid {showGrid ? 'On' : 'Off'}
+                </button>
+                <button type="button" onClick={onToggleSafeAreas} aria-pressed={showSafeAreas} aria-label="Toggle safe area guides" className="min-h-[40px] rounded-[2px] border text-[11px]" style={{ borderColor: showSafeAreas ? 'var(--ms-accent)' : 'var(--ms-border)', color: showSafeAreas ? 'var(--ms-accent)' : 'var(--ms-text-muted)' }}>
+                  Safe {showSafeAreas ? 'On' : 'Off'}
+                </button>
+              </div>
+            </div>
+          </details>
         </div>
       </div>
 
