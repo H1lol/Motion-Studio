@@ -160,3 +160,6 @@
 - Updated `docs/MOBILE_WORKSTATION_DESIGN.md` to match the implemented mobile workspace selector, Graph / Properties node-panel navigation, and viewer overflow behavior; removed the stale horizontal-scroll-only workspace-navigation requirement.
 
 - Completed P5-01/P5-05: graph viewport now uses node-derived extents, scroll-based two-axis pan, zoom selection, Fit to Viewport, and Frame Selected Node. Frame centers the selected node within the current zoom without changing its project-space coordinates. Phone graph toolbar controls are at least 44 px tall and remain horizontally scrollable.
+
+- Full CI passed on run #49111182101 (commit `3d4f25ba66e1225b7e48e8fb57649912eb720f5b`): native CTest, TypeScript, Web UI tests, Android unit tests, debug/release APK builds, and APK artifact upload. This verifies the Graph / Properties phone panel, 44 px node controls, Fit, and Frame Selected Node changes.
+- Completed P2-08: extracted client-to-composition coordinate mapping into a tested helper used by CompositionViewer. Tests cover center, corners, canvas offset, and zero-size responsive canvas rectangles to prevent NaN/Infinity gesture coordinates.

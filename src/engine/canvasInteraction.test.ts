@@ -78,3 +78,17 @@ test('timeline tick generation scales beyond 6 seconds cleanly up to 600s', () =
   const ticks60 = generateTimelineTicks(60);
   assert.equal(ticks60[ticks60.length - 1], 60);
 });
+
+
+test('client points map to centered composition coordinates across responsive canvas sizes', async () => {
+  const { clientPointToComposition } = await import('./canvasInteraction');
+  const rect = { left: 10, top: 20, width: 200, height: 100 };
+  assert.deepEqual(clientPointToComposition(110, 70, rect, 1920, 1080), { px: 0, py: 0 });
+  assert.deepEqual(clientPointToComposition(10, 20, rect, 1920, 1080), { px: -960, py: -540 });
+  assert.deepEqual(clientPointToComposition(210, 120, rect, 1920, 1080), { px: 960, py: 540 });
+});
+
+test('client-to-composition mapping safely handles a collapsed canvas rectangle', async () => {
+  const { clientPointToComposition } = await import('./canvasInteraction');
+  assert.deepEqual(clientPointToComposition(50, 50, { left: 10, top: 10, width: 0, height: 0 }, 1920, 1080), { px: 0, py: 0 });
+});

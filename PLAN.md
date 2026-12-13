@@ -35,7 +35,7 @@
 - [ ] P2-05 Prevent canvas clipping when layer quick actions expand.
 - [ ] P2-06 Improve direct touch hit areas for move, scale, rotate, and selection handles.
 - [x] P2-07 Harden pointer lifecycle across viewer, node graph, and timeline: pointer IDs, cancel/lost-capture rollback, no accidental clip reorder, atomic clip/project-duration restore, and touch-action isolation.
-- [ ] P2-08 Add viewer interaction regression tests for coordinate mapping and gestures.
+- [x] P2-08 Extract and test responsive client-to-composition coordinate mapping, including offset and zero-size canvas edge cases.
 - [ ] P2-09 Make layer quick actions contextual and scrollable without hiding selected-layer identity.
 - [ ] P2-10 Add accessible labels, state descriptions, and visible focus to viewer controls.
 

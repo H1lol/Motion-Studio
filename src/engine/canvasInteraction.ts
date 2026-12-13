@@ -5,6 +5,33 @@ import {
   resolveLayerTransformWithHierarchy,
 } from './interpolator';
 
+export interface ClientRectLike {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/** Map a browser client point into centered composition coordinates. */
+export function clientPointToComposition(
+  clientX: number,
+  clientY: number,
+  rect: ClientRectLike,
+  compositionWidth: number,
+  compositionHeight: number,
+): { px: number; py: number } {
+  if (
+    ![clientX, clientY, rect.left, rect.top, rect.width, rect.height, compositionWidth, compositionHeight].every(Number.isFinite) ||
+    rect.width <= 0 || rect.height <= 0 || compositionWidth <= 0 || compositionHeight <= 0
+  ) {
+    return { px: 0, py: 0 };
+  }
+  return {
+    px: ((clientX - rect.left) / rect.width) * compositionWidth - compositionWidth / 2,
+    py: ((clientY - rect.top) / rect.height) * compositionHeight - compositionHeight / 2,
+  };
+}
+
 export type TransformHandleKind =
   | 'move'
   | 'rotate'

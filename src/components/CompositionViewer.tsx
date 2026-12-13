@@ -39,6 +39,7 @@ import {
   resolveLayerTransformWithHierarchy,
 } from '../engine/interpolator';
 import {
+  clientPointToComposition,
   computeRotationAngleDeg,
   computeScaledTransform,
   getLayerBaseBounds,
@@ -898,10 +899,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
     const canvas = canvasRef.current;
     if (!canvas) return { px: 0, py: 0 };
     const rect = canvas.getBoundingClientRect();
-    return {
-      px: ((clientX - rect.left) / rect.width) * project.width - project.width / 2,
-      py: ((clientY - rect.top) / rect.height) * project.height - project.height / 2,
-    };
+    return clientPointToComposition(clientX, clientY, rect, project.width, project.height);
   };
 
   const handleCanvasPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
