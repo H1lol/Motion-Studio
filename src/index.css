@@ -904,3 +904,5 @@
 .ms-node-mobile-tabs button{flex:1;min-height:40px;padding:0 12px;border:1px solid var(--ms-border);border-radius:7px;background:var(--ms-panel);color:var(--ms-text-muted);font-size:12px;font-weight:600}
 .ms-node-mobile-tabs button[aria-pressed="true"]{background:var(--ms-selected-surface);border-color:var(--ms-accent);color:var(--ms-text)}
 @media(max-width:640px){.ms-node-graph-panel{min-height:0;overflow:hidden}.ms-node-inspector-panel{min-height:0;overflow-y:auto}.ms-node-mobile-tabs button{min-height:44px}}
+
+@media(max-width:640px){.ms-node-card>div:first-child{min-height:44px;height:auto}.ms-node-card .ms-node-control{min-width:44px;min-height:44px;justify-content:center}.ms-node-card .ms-node-control .ms-port{flex:0 0 auto}}

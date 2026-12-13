@@ -416,7 +416,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
                   onLostPointerCapture={(e) =>
                     finishNodeGesture(e.pointerId, 'lostpointercapture')
                   }
-                  className="absolute w-[168px] rounded-[2px] border text-[11px] select-none"
+                  className="ms-node-card absolute w-[168px] rounded-[2px] border text-[11px] select-none"
                   style={{
                     left: node.x,
                     top: node.y,
@@ -448,7 +448,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
                           toggleBypass(node.id);
                         }}
                         aria-label={`Bypass ${node.title}`}
-                        className="p-0.5 rounded-[1px] hover:bg-white/10 cursor-pointer"
+                        className="ms-node-control p-0.5 rounded-[1px] hover:bg-white/10 cursor-pointer"
                       >
                         {node.bypassed ? (
                           <EyeOff className="w-2.5 h-2.5" />
@@ -464,7 +464,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
                             deleteNode(node.id);
                           }}
                           aria-label={`Delete ${node.title}`}
-                          className="p-0.5 rounded-[1px] text-rose-400 hover:bg-white/10 cursor-pointer"
+                          className="ms-node-control p-0.5 rounded-[1px] text-rose-400 hover:bg-white/10 cursor-pointer"
                         >
                           <Trash2 className="w-2.5 h-2.5" />
                         </button>
@@ -501,7 +501,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
                                     ? `Disconnect ${port}`
                                     : `${port}`
                               }
-                              className="inline-flex items-center gap-1 text-left cursor-pointer hover:text-white"
+                              className="ms-node-control inline-flex items-center gap-1 text-left cursor-pointer hover:text-white"
                             >
                               <span
                                 className="ms-port shrink-0"
@@ -538,7 +538,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
                                 setLinkingFrom(activeStart ? null : { nodeId: node.id, port });
                               }}
                               title={`Link from ${node.title}.${port}`}
-                              className="inline-flex items-center gap-1 cursor-pointer hover:text-white"
+                              className="ms-node-control inline-flex items-center gap-1 cursor-pointer hover:text-white"
                             >
                               <span className="font-mono">{port}</span>
                               <span
@@ -565,7 +565,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
       </div>
 
       <div
-        className={`ms-node-inspector-panel w-full md:w-56 flex-1 min-h-0 border-t md:border-t-0 md:border-l p-2.5 flex flex-col gap-2 overflow-y-auto shrink-0 ${mobileNodePane === "inspector" ? "flex" : "hidden"} md:flex`}
+        className={`ms-node-inspector-panel w-full md:w-56 flex-1 md:flex-none min-h-0 border-t md:border-t-0 md:border-l p-2.5 flex flex-col gap-2 overflow-y-auto shrink-0 ${mobileNodePane === "inspector" ? "flex" : "hidden"} md:flex`}
         style={{ backgroundColor: 'var(--ms-panel)', borderColor: 'var(--ms-border)' }}
       >
         <div className="ms-label">Inspector</div>
