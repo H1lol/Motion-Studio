@@ -1524,7 +1524,8 @@ export const EditorShell: React.FC<EditorShellProps> = ({
 
       {/* Main Editor Area */}
       {workspace === 'Export' ? (
-        <ExportWorkspace
+        <main className="ms-editor-main ms-export-workspace flex-1 min-h-0" aria-label="Export workspace">
+          <ExportWorkspace
           project={project}
           renderQueue={renderQueue}
           onQueueRender={(job) => {
@@ -1537,9 +1538,10 @@ export const EditorShell: React.FC<EditorShellProps> = ({
           onExportWebM={exportWebM}
           webmExport={webmExport}
           onDownloadProjectJson={downloadProjectJson}
-        />
+          />
+        </main>
       ) : (
-        <div className="ms-editor-main flex-1 min-h-0 flex flex-col">
+        <main className="ms-editor-main flex-1 min-h-0 flex flex-col" aria-label={`${workspace} workspace`}>
           <div className="ms-editor-stage flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
             {/* Left Vertical Tool Rail (Desktop) */}
             <div
@@ -1892,7 +1894,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
             />
           )}
           </div>
-        </div>
+        </main>
       )}
 
       {webmExport.status === 'recording' && (

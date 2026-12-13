@@ -126,3 +126,7 @@
 - Existing verified baseline remains run #144 (commit `87dc0bf5cdfaad565a434aa9195d98a73aff885d`) with success; it predates the latest P1-01/P1-02/P1-05/P1-06 UI work.
 - Next: inspect run #148, then audit phone viewport geometry and timeline/node workspace affordances. Add newly discovered tasks before exhausting the current phase.
 - Elapsed-time note: this continuation began at 17:52 IST; the 8-hour stop condition is not met and must not be claimed in this response.
+
+- P1-01, P1-02, P1-05, and P1-06 candidate changes are included in passing full CI run #49109223613 (native CTest, TypeScript, Web UI tests, Android unit tests, debug/release APKs, and artifact upload). P1-06 remains unchecked until its implementation is separately audited; the Save affordance is now visible but must still be checked against narrow-device header width.
+
+- Completed P1-03: converted the editor workspace and export surface into semantic `<main>` landmarks with workspace-specific accessible names. Kept the existing DOM sequence intact: app chrome → workspace selector → primary viewer/editor region → contextual layer tools → bottom timeline dock. Export now has its own scrollable main region.

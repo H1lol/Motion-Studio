@@ -20,7 +20,7 @@
 ## Phase 1 — Editor shell and navigation
 - [x] P1-01 Replace the crowded mobile workspace strip with a compact native workspace selector and explicit accessible label.
 - [x] P1-02 Make Viewer / Properties navigation explicit with a labelled segmented control and programmatic pressed state.
-- [ ] P1-03 Introduce a clear editor vertical hierarchy: app chrome, workspace bar, viewer, contextual layer tools, timeline.
+- [x] P1-03 Establish semantic editor main regions for the active workspace and export surface, preserving the viewer → contextual tools → timeline DOM hierarchy.
 - [ ] P1-04 Make editor viewport and timeline heights respond to actual available viewport and safe-area insets.
 - [x] P1-05 Constrain the phone top bar with a shrinkable project-title region, fixed action rail, and compact workspace/pane controls.
 - [ ] P1-06 Keep save state, undo, redo, and export affordances discoverable at phone width.
