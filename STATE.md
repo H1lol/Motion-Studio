@@ -113,3 +113,16 @@
 
 - Completed P1-05: hardened the narrow-phone top bar by explicitly constraining the project-title region and fixed action rail, reducing action gaps, and ensuring the workspace selector/pane switcher respect the compact viewport. At ≤380 CSS px the redundant workspace label is hidden to preserve useful selector width. Removed obsolete tab-strip sizing assumptions from the active phone rules.
 - CI for the P1-01/P1-02 changes is being re-run on the combined latest head; a previous run was automatically cancelled by the subsequent push, not by a test failure.
+
+
+### 2026-12-13 17:52 IST — Continued audit
+- Re-read the full existing PLAN.md and STATE.md before continuing; retained their original task IDs, completion records, and baseline evidence rather than replacing established work.
+- Reconfirmed the current working branch is `redesign/mobile-workstation-v2`; PR #1 remains the isolated draft review target.
+- Reviewed the current editor shell, responsive CSS, timeline controls, and node graph interaction markup.
+- Found P1-06 gap: Save was hidden below the `sm` breakpoint and save state was also hidden on narrow screens, while Undo, Redo, and Export remained visible.
+- Implemented a focused P1-06 candidate in commit `bccd0f5d17872e0babbd41e14195a28348d63ac0`: expose the Save icon at phone widths, retain the full text label at wider widths, and expose current save state through a status dot, accessible name, and title.
+- Verification for that commit is pending on Actions run #148: https://github.com/H1lol/Motion-Studio/actions/runs/49109187230. Do not mark P1-06 complete until lint, tests, native checks, and Android builds are confirmed green.
+- Run #146 was cancelled by a newer push; run #147 was in progress at the time of this update; neither is a passing baseline.
+- Existing verified baseline remains run #144 (commit `87dc0bf5cdfaad565a434aa9195d98a73aff885d`) with success; it predates the latest P1-01/P1-02/P1-05/P1-06 UI work.
+- Next: inspect run #148, then audit phone viewport geometry and timeline/node workspace affordances. Add newly discovered tasks before exhausting the current phase.
+- Elapsed-time note: this continuation began at 17:52 IST; the 8-hour stop condition is not met and must not be claimed in this response.
