@@ -170,3 +170,10 @@
 - Full CI passed on run #49111981721 (commit `2bf48be8e2ab3d486d71f87f4453dc80a9be0b5b`): native CTest, TypeScript, Web UI tests (including graph coordinate mapping), Android unit tests, debug/release APKs, and artifact upload.
 - Follow-up safe-area correction: mobile header height now includes `env(safe-area-inset-top)` instead of forcing the same fixed total height while also applying top inset padding. Short-height phones use the same tokenized calculation, keeping the More menu's fixed overlay anchor aligned.
 - Expanded the active viewer and node-graph backlogs with concrete keyboard, zoom-hit-target, orientation, resize, and touch-regression tasks discovered during the audit.
+
+
+### 2026-12-14 00:17 IST — Viewer keyboard dismissal
+- Resumed from the first incomplete viewer task after re-reading the current branch, PLAN.md, STATE.md, latest commit, PR #1, and recent Actions runs.
+- Implemented P2-11 candidate in commit `4e5f6d071d74e971c77d7bc03c2403513df656ff`: the mobile viewer More-tools disclosure now handles Escape while open, closes the native details element, and restores focus to its summary trigger. The task remains unchecked until full CI passes.
+- CI has not yet been verified for this commit. Physical Android keyboard/device behavior remains unverified.
+- Next: inspect the new Actions run; if green, mark P2-11 complete. Then continue with P2-12 zoom-dependent transform hit targets.
