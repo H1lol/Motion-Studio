@@ -132,6 +132,8 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
   } | null>(null);
 
   const mediaInputRef = useRef<HTMLInputElement>(null);
+  const viewerOverflowRef = useRef<HTMLDetailsElement | null>(null);
+  const viewerOverflowTriggerRef = useRef<HTMLElement | null>(null);
   const imageCacheRef = useRef<Map<string, HTMLImageElement>>(new Map());
   const nativeFrameRef = useRef<{ version: number; img: HTMLImageElement } | null>(null);
   const renderVersionRef = useRef(0);
@@ -1294,8 +1296,19 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
             <option value="0.5">50%</option>
             <option value="1">100%</option>
           </select>
-          <details className="ms-viewer-overflow relative sm:hidden shrink-0">
+          <details
+            ref={viewerOverflowRef}
+            className="ms-viewer-overflow relative sm:hidden shrink-0"
+            onKeyDown={(event) => {
+              if (event.key !== 'Escape' || !event.currentTarget.open) return;
+              event.preventDefault();
+              event.stopPropagation();
+              event.currentTarget.open = false;
+              viewerOverflowTriggerRef.current?.focus();
+            }}
+          >
             <summary
+              ref={viewerOverflowTriggerRef}
               aria-label="More viewer tools"
               className="ms-viewer-overflow-trigger flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[2px] border px-2 cursor-pointer list-none"
               style={{ backgroundColor: 'var(--ms-panel-alt)', borderColor: 'var(--ms-border)', color: 'var(--ms-text)' }}
