@@ -151,3 +151,6 @@
 - Completed P10-06: replaced the color-only save dot with a visible check/exclamation glyph for Saved/Unsaved, retained the descriptive accessible button name, and added a polite live region for status changes. The status remains distinguishable without color perception.
 
 - Completed P10-03: replaced the node graph's fixed 1100×420 canvas with node-derived scrollable bounds, a viewport Fit action, explicit 50–150% zoom choices, and zoom-correct pointer deltas. Added unit tests for empty graphs, distant nodes, fit scale, clamping, and invalid viewport measurements. Scroll containers continue to provide two-axis pan without intercepting node drags.
+
+- Full CI passed on run #49110463845 (commit `2ed46c261fed34b879f2e59e451c416577b94c79`): native CTest, TypeScript, Web UI tests (including graph viewport and mobile pane helper tests), Android unit tests, debug/release APK builds, and APK artifact upload.
+- Completed P5-03: added a phone-only Graph / Properties segmented panel switch in the Nodes workspace. The graph and inspector now occupy the same available work area instead of forcing the inspector below the graph; tablet/desktop retain the side-by-side layout. Creating a node returns the user to the graph panel.

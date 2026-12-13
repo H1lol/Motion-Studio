@@ -65,7 +65,7 @@
 ## Phase 5 — Node graph / compositing workspace
 - [ ] P5-01 Replace the fixed-width graph canvas assumptions with a scalable pan/zoom graph viewport.
 - [ ] P5-02 Keep node cards readable and touch-selectable on phone screens.
-- [ ] P5-03 Provide a clear mobile node-selection/detail editor without overlapping the graph.
+- [x] P5-03 Provide a dedicated Graph / Properties mobile panel switch so node details use the full available phone surface instead of being stacked beneath the graph.
 - [ ] P5-04 Improve connection creation and deletion feedback for touch users.
 - [ ] P5-05 Add graph fit-to-content and return-to-selection controls.
 - [ ] P5-06 Preserve graph acyclicity and validate node/edge updates.

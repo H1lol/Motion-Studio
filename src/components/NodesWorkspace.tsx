@@ -114,6 +114,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
   const [linkNotice, setLinkNotice] = useState<string | null>(null);
   const [addMenuOpen, setAddMenuOpen] = useState(false);
   const [graphZoom, setGraphZoom] = useState(1);
+  const [mobileNodePane, setMobileNodePane] = useState<'graph' | 'inspector'>('graph');
   const graphViewportRef = useRef<HTMLDivElement | null>(null);
 
   const dragRef = useRef<{
@@ -171,6 +172,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
     };
     onUpdateNodes([...project.nodes, newNode], project.edges);
     setSelectedNodeId(id);
+    setMobileNodePane('graph');
     setAddMenuOpen(false);
   };
 
@@ -234,7 +236,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
       className="ms-node-workspace flex-1 min-h-0 min-w-0 flex flex-col md:flex-row"
       style={{ backgroundColor: 'var(--ms-viewer-bg)' }}
     >
-      <div className="flex-1 min-h-0 min-w-0 flex flex-col">
+      <div className={`ms-node-graph-panel flex-1 min-h-0 min-w-0 flex flex-col ${mobileNodePane === "graph" ? "flex" : "hidden"} md:flex`}>
         <div
           className="flex items-center justify-between gap-2 px-2 h-7 border-b shrink-0 overflow-x-auto"
           style={{ backgroundColor: 'var(--ms-panel)', borderColor: 'var(--ms-border)' }}
@@ -322,6 +324,11 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
               <span className="hidden sm:inline">Fit</span>
             </button>
           </div>
+        </div>
+
+        <div className="ms-node-mobile-tabs md:hidden" role="group" aria-label="Node graph panels">
+          <button type="button" onClick={() => setMobileNodePane('graph')} aria-pressed={mobileNodePane === 'graph'}>Graph</button>
+          <button type="button" onClick={() => setMobileNodePane('inspector')} aria-pressed={mobileNodePane === 'inspector'}>Properties</button>
         </div>
 
         <div
@@ -558,7 +565,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
       </div>
 
       <div
-        className="w-full md:w-56 border-t md:border-t-0 md:border-l p-2.5 flex flex-col gap-2 overflow-y-auto shrink-0"
+        className={`ms-node-inspector-panel w-full md:w-56 flex-1 min-h-0 border-t md:border-t-0 md:border-l p-2.5 flex flex-col gap-2 overflow-y-auto shrink-0 ${mobileNodePane === "inspector" ? "flex" : "hidden"} md:flex`}
         style={{ backgroundColor: 'var(--ms-panel)', borderColor: 'var(--ms-border)' }}
       >
         <div className="ms-label">Inspector</div>
