@@ -38,6 +38,10 @@
 - [x] P2-08 Extract and test responsive client-to-composition coordinate mapping, including offset and zero-size canvas edge cases.
 - [ ] P2-09 Make layer quick actions contextual and scrollable without hiding selected-layer identity.
 - [ ] P2-10 Add accessible labels, state descriptions, and visible focus to viewer controls.
+- [ ] P2-11 Close the mobile viewer overflow menu with Escape and restore focus to its trigger.
+- [ ] P2-12 Verify transform-handle hit targets at 50%, 75%, 100%, 125%, and 150% viewer zoom.
+- [ ] P2-13 Add orientation-change and viewport-resize regression tests for composition aspect ratio and coordinate mapping.
+- [ ] P2-14 Test expanded contextual layer actions against canvas clipping and viewer resize.
 
 ## Phase 3 — Timeline as a professional mobile editing surface
 - [ ] P3-01 Re-audit track label width, row heights, and compact clip labels at 320–430 dp.
@@ -70,6 +74,9 @@
 - [x] P5-05 Add Fit to Viewport and Frame Selected Node controls.
 - [ ] P5-06 Preserve graph acyclicity and validate node/edge updates.
 - [ ] P5-07 Test node graph layout, pan, zoom, connection, cycle-block, and deletion behavior.
+- [ ] P5-08 Add keyboard navigation and selection semantics for node cards and graph ports.
+- [ ] P5-09 Verify graph zoom and scroll restoration across workspace switches, project reloads, and viewport resize.
+- [ ] P5-10 Add compact-phone touch tests that distinguish graph panning from node dragging and pointer cancellation.
 
 ## Phase 6 — Animation, 3D, color, audio, export workspaces
 - [ ] P6-01 Make Animation workspace expose graph/keyframe controls clearly on a phone.

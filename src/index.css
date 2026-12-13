@@ -582,7 +582,9 @@
   html,body,#root{font-size:14px}
   .ms-editor-shell{height:100dvh!important}
   .ms-editor-shell>header{
-    min-height:54px!important;height:54px;padding-inline:8px!important;gap:4px;
+    min-height:calc(var(--ms-mobile-header-height) + env(safe-area-inset-top))!important;
+    height:calc(var(--ms-mobile-header-height) + env(safe-area-inset-top))!important;
+    padding-inline:8px!important;gap:4px;
     background:rgba(13,18,27,.98)!important;
   }
   .ms-editor-shell>header>div:first-child{flex:1 1 0%;min-width:0;gap:6px!important}
@@ -846,9 +848,10 @@
 
 /* Short-height phones: preserve the viewer while keeping transport and tracks reachable. */
 @media (max-width: 640px) and (max-height: 560px) {
+  :root { --ms-mobile-header-height: 48px; }
   .ms-editor-shell > header {
-    height: 48px !important;
-    min-height: 48px !important;
+    height: calc(var(--ms-mobile-header-height) + env(safe-area-inset-top)) !important;
+    min-height: calc(var(--ms-mobile-header-height) + env(safe-area-inset-top)) !important;
   }
   .ms-workspace-bar {
     height: 42px !important;

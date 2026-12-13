@@ -166,3 +166,7 @@
 
 - Completed P2-08: viewer client-to-composition coordinate mapping is now a pure helper with tests for canvas offsets, center/corners, and degenerate dimensions. The new coordinate tests are included in the current CI run.
 - Completed P5-04: node connections now show a live dashed preview from the selected output port to the pointer, with graph-space conversion that respects viewport scroll and zoom. Added an explicit Cancel Link action, accessible cycle-block status, and cleanup when a source node is deleted or a connection completes.
+
+- Full CI passed on run #49111981721 (commit `2bf48be8e2ab3d486d71f87f4453dc80a9be0b5b`): native CTest, TypeScript, Web UI tests (including graph coordinate mapping), Android unit tests, debug/release APKs, and artifact upload.
+- Follow-up safe-area correction: mobile header height now includes `env(safe-area-inset-top)` instead of forcing the same fixed total height while also applying top inset padding. Short-height phones use the same tokenized calculation, keeping the More menu's fixed overlay anchor aligned.
+- Expanded the active viewer and node-graph backlogs with concrete keyboard, zoom-hit-target, orientation, resize, and touch-regression tasks discovered during the audit.
