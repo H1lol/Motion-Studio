@@ -1419,12 +1419,14 @@ export const EditorShell: React.FC<EditorShellProps> = ({
           <button
             type="button"
             onClick={onSave}
-            aria-label="Save project"
-            className="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-[2px] border text-[11px] font-medium cursor-pointer hover:bg-white/5"
+            aria-label={`Save project — ${saveStatus}`}
+            title={`Save project — ${saveStatus}`}
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-[2px] border text-[11px] font-medium cursor-pointer hover:bg-white/5"
             style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
           >
             <Save className="w-3.5 h-3.5" />
-            <span>Save</span>
+            <span className="w-1.5 h-1.5 rounded-full" aria-hidden="true" style={{ backgroundColor: saveStatus === 'Saved' ? 'var(--ms-text-dim)' : '#f59e0b' }} />
+            <span className="hidden sm:inline">Save</span>
           </button>
           <button
             type="button"
