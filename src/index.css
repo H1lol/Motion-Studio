@@ -436,7 +436,7 @@
 .ms-workspace-select{
   width:100%;min-width:0;height:38px;padding:0 34px 0 12px;
   color:var(--ms-text);background:var(--ms-panel);border:1px solid var(--ms-border-strong);
-  border-radius:8px;font:600 13px/1.2 inherit;appearance:auto
+  border-radius:8px;font-family:inherit;font-size:13px;font-weight:600;line-height:1.2;appearance:auto
 }
 .ms-workspace-select:focus-visible{outline:2px solid var(--ms-selection);outline-offset:2px}
 .ms-workspace-bar{

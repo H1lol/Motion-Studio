@@ -1503,22 +1503,16 @@ export const EditorShell: React.FC<EditorShellProps> = ({
             <button
               type="button"
               onClick={() => setMobilePane('viewer')}
-              className="px-2 py-0.5 rounded-[2px] text-[11px] font-medium cursor-pointer"
-              style={{
-                backgroundColor: mobilePane === 'viewer' ? 'var(--ms-surface)' : 'transparent',
-                color: mobilePane === 'viewer' ? 'var(--ms-accent)' : 'var(--ms-text-muted)',
-              }}
+              className="ms-pane-switch"
+              aria-pressed={mobilePane === 'viewer'}
             >
               Viewer
             </button>
             <button
               type="button"
               onClick={() => setMobilePane('inspector')}
-              className="px-2 py-0.5 rounded-[2px] text-[11px] font-medium cursor-pointer"
-              style={{
-                backgroundColor: mobilePane === 'inspector' ? 'var(--ms-surface)' : 'transparent',
-                color: mobilePane === 'inspector' ? 'var(--ms-accent)' : 'var(--ms-text-muted)',
-              }}
+              className="ms-pane-switch"
+              aria-pressed={mobilePane === 'inspector'}
             >
               Properties
             </button>

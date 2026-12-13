@@ -19,7 +19,7 @@
 
 ## Phase 1 — Editor shell and navigation
 - [x] P1-01 Replace the crowded mobile workspace strip with a compact native workspace selector and explicit accessible label.
-- [ ] P1-02 Make Viewer / Properties navigation explicit, stable, and reachable without horizontal-scroll ambiguity.
+- [x] P1-02 Make Viewer / Properties navigation explicit with a labelled segmented control and programmatic pressed state.
 - [ ] P1-03 Introduce a clear editor vertical hierarchy: app chrome, workspace bar, viewer, contextual layer tools, timeline.
 - [ ] P1-04 Make editor viewport and timeline heights respond to actual available viewport and safe-area insets.
 - [ ] P1-05 Prevent horizontal overflow in the top bar on narrow Android devices.

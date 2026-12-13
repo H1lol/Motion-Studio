@@ -108,3 +108,5 @@
 - Completed P1-01: replaced the mobile workspace strip with a labelled native workspace selector. Existing desktop workspace tabs and workspace-switch callbacks remain unchanged.
 - Relevant validation is pending on GitHub Actions; no local checkout is available in this execution environment, so local npm/Gradle/CTest commands cannot be honestly reported.
 - Session constraint: this chat cannot remain executing in the background for eight hours. The requested duration is not claimed; continue useful bounded work and report actual elapsed time and verification only.
+
+- Completed P1-02: Viewer / Properties now uses the existing dedicated segmented-control styles with `aria-pressed` state, so selected pane state is exposed to assistive technology and the control retains a predictable touch target. Corrected the workspace selector font declarations to use valid CSS properties.
