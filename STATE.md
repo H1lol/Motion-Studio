@@ -177,3 +177,6 @@
 - Implemented P2-11 candidate in commit `4e5f6d071d74e971c77d7bc03c2403513df656ff`: the mobile viewer More-tools disclosure now handles Escape while open, closes the native details element, and restores focus to its summary trigger. The task remains unchecked until full CI passes.
 - CI has not yet been verified for this commit. Physical Android keyboard/device behavior remains unverified.
 - Next: inspect the new Actions run; if green, mark P2-11 complete. Then continue with P2-12 zoom-dependent transform hit targets.
+
+- Follow-up type-safety refinement: the summary trigger ref is explicitly typed as `HTMLSummaryElement` so its React ref matches the native summary element contract. This is included in commit `b201998b9d7c9bd52902ed92717fda3043e52948`.
+- The workflow defines `workflow_dispatch`, but the connected GitHub actions tools available in this session expose read/re-run operations and no dispatch operation. The GitHub Contents API commits did not create a new Actions run; do not treat the older #164 result as validation of this change. Trigger the workflow manually from the Actions page or validate on the next PR synchronize event before checking P2-11 complete.
