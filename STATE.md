@@ -99,3 +99,12 @@
 - Baseline Actions run succeeded.
 - Created prioritized backlog in `PLAN.md` (see task IDs).
 - Next task: audit the current CSS and component markup for layout contradictions; then make one bounded fix with a focused regression check.
+
+
+### 2026-12-13 — continuation session
+- **Start time (Asia/Kolkata):** 2026-12-13T17:49:40+05:30 (captured with `date -Is` in UTC and converted to IST).
+- Re-read the existing `PLAN.md` and `STATE.md`; confirmed the active branch is `redesign/mobile-workstation-v2`, PR #1 remains draft, and `main` remains untouched.
+- Re-audited the current mobile editor: eight workspace tabs were rendered in one horizontally scrolling strip, making workspace discovery ambiguous on a phone.
+- Completed P1-01: replaced the mobile workspace strip with a labelled native workspace selector. Existing desktop workspace tabs and workspace-switch callbacks remain unchanged.
+- Relevant validation is pending on GitHub Actions; no local checkout is available in this execution environment, so local npm/Gradle/CTest commands cannot be honestly reported.
+- Session constraint: this chat cannot remain executing in the background for eight hours. The requested duration is not claimed; continue useful bounded work and report actual elapsed time and verification only.

@@ -18,7 +18,7 @@
 - [x] P0-11 Preserve useful scroll affordances: removed global scrollbar suppression and restored thin scroll indicators on phones.
 
 ## Phase 1 — Editor shell and navigation
-- [ ] P1-01 Replace the current crowded mobile workspace strip with a compact, accessible workspace navigator.
+- [x] P1-01 Replace the crowded mobile workspace strip with a compact native workspace selector and explicit accessible label.
 - [ ] P1-02 Make Viewer / Properties navigation explicit, stable, and reachable without horizontal-scroll ambiguity.
 - [ ] P1-03 Introduce a clear editor vertical hierarchy: app chrome, workspace bar, viewer, contextual layer tools, timeline.
 - [ ] P1-04 Make editor viewport and timeline heights respond to actual available viewport and safe-area insets.

@@ -1477,27 +1477,24 @@ export const EditorShell: React.FC<EditorShellProps> = ({
         </div>
       </header>
 
-      {/* Scrollable Compact Workspace Bar (Mobile / Tablet / Narrow Desktop) */}
+      {/* Compact workspace navigation for phone and tablet widths. */}
       <div
         className="ms-workspace-bar xl:hidden flex items-center justify-between gap-2 px-3 py-1.5 border-b shrink-0"
         style={{ backgroundColor: 'var(--ms-panel-alt)', borderColor: 'var(--ms-border)' }}
       >
-        <div className="ms-workspace-tabs flex items-center gap-1 overflow-x-auto">
-          {WORKSPACES.map((ws) => (
-            <button
-              key={`mob_${ws}`}
-              type="button"
-              onClick={() => switchWorkspace(ws)}
-              className={`ms-workspace-tab px-2.5 py-1 rounded-[2px] text-[11px] font-medium cursor-pointer whitespace-nowrap shrink-0 ${workspace === ws ? "is-active" : ""}`}
-              style={{
-                backgroundColor: workspace === ws ? 'var(--ms-surface)' : 'transparent',
-                color: workspace === ws ? 'var(--ms-accent)' : 'var(--ms-text-muted)',
-              }}
-            >
-              {ws}
-            </button>
-          ))}
-        </div>
+        <label className="ms-workspace-picker min-w-0 flex-1">
+          <span className="ms-workspace-picker-label">Workspace</span>
+          <select
+            aria-label="Select workspace"
+            className="ms-workspace-select"
+            value={workspace === 'Export' ? lastWorkspaceRef.current : workspace}
+            onChange={(event) => switchWorkspace(event.target.value as WorkspaceId)}
+          >
+            {WORKSPACES.map((ws) => (
+              <option key={`mob_${ws}`} value={ws}>{ws}</option>
+            ))}
+          </select>
+        </label>
         {workspace !== 'Export' && workspace !== 'Script' && workspace !== 'Nodes' && (
           <div
             className="ms-pane-switcher flex lg:hidden items-center p-0.5 rounded-[2px] border shrink-0"
