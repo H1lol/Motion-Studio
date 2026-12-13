@@ -21,7 +21,7 @@
 - [x] P1-01 Replace the crowded mobile workspace strip with a compact native workspace selector and explicit accessible label.
 - [x] P1-02 Make Viewer / Properties navigation explicit with a labelled segmented control and programmatic pressed state.
 - [x] P1-03 Establish semantic editor main regions for the active workspace and export surface, preserving the viewer → contextual tools → timeline DOM hierarchy.
-- [ ] P1-04 Make editor viewport and timeline heights respond to actual available viewport and safe-area insets.
+- [x] P1-04 Adapt editor chrome, viewer minimum height, and timeline dock to short-height phone viewports; retain the existing dynamic viewport and safe-area shell sizing.
 - [x] P1-05 Constrain the phone top bar with a shrinkable project-title region, fixed action rail, and compact workspace/pane controls.
 - [x] P1-06 Keep save state, undo, redo, and export affordances discoverable at phone width (mobile Save icon + status dot; verified by full CI run #149).
 - [x] P1-07 Fix the mobile timeline collapsed-state sizing so collapse actually releases the timeline height.

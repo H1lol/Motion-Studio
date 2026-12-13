@@ -140,3 +140,5 @@
 - Follow-up audit findings added as Phase 10: editor-shell component test coverage, explicit mobile pane persistence behavior, node graph fixed-canvas constraints, graph touch coverage, and representative Android device smoke tests.
 - Important boundary: CI success verifies compilation and automated tests; it does not establish physical-device visual validation, frame-time performance, or a completed native C++ UI migration.
 - Next task: P1-03 (establish clear phone editor vertical hierarchy) or P2-01 (reduce viewer toolbar crowding) after inspecting the full current responsive layout and preserving existing interaction contracts.
+
+- Completed P1-04: added a short-height phone breakpoint (≤560 CSS px) for landscape/compact windows. It reduces chrome height, lowers the viewer minimum, and scales the timeline dock to the available dynamic viewport while preserving a 42 px collapsed state. Existing `100dvh` shell sizing and top/bottom safe-area insets remain authoritative. Physical-device confirmation is still required.

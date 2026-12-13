@@ -841,3 +841,38 @@
 }
 
 .ms-export-workspace{min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain}
+
+
+/* Short-height phones: preserve the viewer while keeping transport and tracks reachable. */
+@media (max-width: 640px) and (max-height: 560px) {
+  .ms-editor-shell > header {
+    height: 48px !important;
+    min-height: 48px !important;
+  }
+  .ms-workspace-bar {
+    height: 42px !important;
+    min-height: 42px !important;
+  }
+  .ms-editor-viewport {
+    min-height: 100px !important;
+  }
+  .ms-editor-bottom-dock {
+    max-height: 40dvh !important;
+  }
+  .ms-timeline-panel:not(.ms-timeline-collapsed) {
+    height: clamp(108px, 28dvh, 150px) !important;
+    min-height: 108px !important;
+    max-height: 34dvh !important;
+  }
+  .ms-timeline-panel.ms-timeline-collapsed {
+    height: 42px !important;
+    min-height: 42px !important;
+    max-height: 42px !important;
+  }
+  .ms-viewer-canvas-stage {
+    padding: 5px !important;
+  }
+  .ms-layer-quickbar {
+    padding: 5px 8px !important;
+  }
+}
