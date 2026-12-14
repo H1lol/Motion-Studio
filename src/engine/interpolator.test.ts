@@ -63,7 +63,7 @@ test('hierarchy multiplies parent scale and opacity', () => {
 test('formatTimecode and snapTime behave at fps boundaries', () => {
   assert.equal(formatTimecode(0, 30), '00:00:00:00');
   assert.equal(formatTimecode(1, 30), '00:00:01:00');
-  assert.equal(snapTime(1.02, 30, [], true), 1 + 1 / 30);
+  assert.ok(Math.abs(snapTime(1.02, 30, [], true) - (1 + 1 / 30)) < 1e-9);
   assert.equal(snapTime(1.016, 30, [1.0], true, 0.05), 1.0);
 });
 
