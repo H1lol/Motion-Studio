@@ -252,12 +252,8 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
   // at a fixed vh limit.
   const fitScale = Math.min(
     1,
-    viewerStageSize.width > 0
-      ? Math.max(1, viewerStageSize.width - 16) / canvasW
-      : 1,
-    viewerStageSize.height > 0
-      ? Math.max(1, viewerStageSize.height - 16) / canvasH
-      : 1,
+    viewerStageSize.width > 0 ? viewerStageSize.width / canvasW : 1,
+    viewerStageSize.height > 0 ? viewerStageSize.height / canvasH : 1,
   );
   const displayScale = zoomMode === 'fit' ? fitScale : zoomMode;
   const displayCanvasWidth = Math.max(1, Math.round(canvasW * displayScale));
