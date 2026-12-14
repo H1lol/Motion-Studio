@@ -1,7 +1,9 @@
 import type {
+  AppliedEffect,
   ColorGradeSettings,
   GraphEdge,
   GraphNode,
+  LayerMask,
   LayerType,
   MediaAsset,
   MotionProject,
@@ -74,6 +76,41 @@ function validateMedia(value: unknown): value is MediaAsset[] {
     isFiniteNumber(asset.sizeBytes) &&
     asset.sizeBytes >= 0 &&
     typeof asset.addedAt === 'string',
+  );
+}
+
+function validateEffects(value: unknown): value is AppliedEffect[] {
+  if (!Array.isArray(value) || value.length > 500) return false;
+  return value.every((effect) =>
+    isRecord(effect) &&
+    isNonEmptyString(effect.id) &&
+    isNonEmptyString(effect.definitionId) &&
+    isNonEmptyString(effect.name) &&
+    typeof effect.enabled === 'boolean' &&
+    isRecord(effect.params) &&
+    Object.values(effect.params).every(isFiniteNumber),
+  );
+}
+
+function validateMasks(value: unknown): value is LayerMask[] {
+  if (!Array.isArray(value) || value.length > 500) return false;
+  return value.every((mask) =>
+    isRecord(mask) &&
+    isNonEmptyString(mask.id) &&
+    isNonEmptyString(mask.name) &&
+    ['rect', 'ellipse', 'bezier'].includes(String(mask.shape)) &&
+    isFiniteNumber(mask.feather) &&
+    mask.feather >= 0 &&
+    typeof mask.inverted === 'boolean' &&
+    typeof mask.enabled === 'boolean' &&
+    isFiniteNumber(mask.widthPct) &&
+    isFiniteNumber(mask.heightPct) &&
+    (mask.points === undefined ||
+      (Array.isArray(mask.points) &&
+        mask.points.length <= 10000 &&
+        mask.points.every((point) =>
+          isRecord(point) && isFiniteNumber(point.x) && isFiniteNumber(point.y),
+        ))),
   );
 }
 
@@ -201,10 +238,9 @@ export function validateImportedProject(value: unknown): ImportedProjectValidati
     if (!validateKeyframes(keyframes)) {
       return { ok: false, message: `Layer “${candidate.name}” has malformed keyframes.` };
     }
-    const effects = candidate.effects === undefined ? [] : candidate.effects;
-    const masks = candidate.masks === undefined ? [] : candidate.masks;
-    if (!Array.isArray(effects) || !effects.every(isRecord) ||
-        !Array.isArray(masks) || !masks.every(isRecord)) {
+    const effectsValue = candidate.effects === undefined ? [] : candidate.effects;
+    const masksValue = candidate.masks === undefined ? [] : candidate.masks;
+    if (!validateEffects(effectsValue) || !validateMasks(masksValue)) {
       return { ok: false, message: `Layer “${candidate.name}” has malformed effects or masks.` };
     }
     for (const key of ['visible', 'locked', 'solo', 'muted', 'is3D'] as const) {
@@ -223,8 +259,8 @@ export function validateImportedProject(value: unknown): ImportedProjectValidati
       duration: candidate.duration,
       transform,
       keyframes,
-      effects: effects as StudioLayer['effects'],
-      masks: masks as StudioLayer['masks'],
+      effects: effectsValue,
+      masks: masksValue,
     } as StudioLayer);
   }
 

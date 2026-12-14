@@ -290,3 +290,9 @@
 - Replaced the import handler's silent catch/minimal shape check with explicit file-read, abort, empty-file, invalid-JSON, schema-error, and success messages.
 - Added `src/engine/projectImport.ts`: validates composition dimensions/frame rate/duration, layer identity/timing/transforms/keyframes, media records, markers, graph nodes/edges, color grade, and color/audio enum settings. Missing optional fields from older files are filled from stable project defaults; malformed required data is rejected.
 - Added `src/engine/projectImport.test.ts` for valid imports, legacy defaults, malformed shells, invalid transforms/media, and resource bounds. P12-02 remains unchecked until exact-head CI passes.
+
+
+### 2026-12-14 — Project import validator type correction
+- Actions run #196 caught unsafe casts for effect and mask arrays during TypeScript typecheck; the native CMake/CTest job passed.
+- Replaced shallow object checks with field-level validators for AppliedEffect and LayerMask records, including finite numeric parameters, mask dimensions/flags, and bounded roto point arrays. The arrays now narrow to their exact schema types without an unsafe cast.
+- P12-02 remains unverified pending the next full exact-head CI run.
