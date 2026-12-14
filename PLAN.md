@@ -30,7 +30,7 @@
 ## Phase 2 — Composition viewer and direct manipulation
 - [x] P2-01 Separate essential viewer controls from secondary scopes/roto/alpha controls on small screens (advanced tools grouped in a dedicated mobile menu).
 - [x] P2-02 Add a deliberate viewer overflow/tool menu; anchor it as a fixed overlay so nested horizontal scrollers cannot clip it.
-- [ ] P2-03 Fit the composition canvas to the true available viewport dimensions.
+- [x] P2-03 Fit the composition canvas to the true available viewport dimensions.
 - [ ] P2-04 Keep canvas aspect ratio and transform handles correct across portrait, landscape, and square compositions.
 - [ ] P2-05 Prevent canvas clipping when layer quick actions expand.
 - [ ] P2-06 Improve direct touch hit areas for move, scale, rotate, and selection handles.
@@ -38,8 +38,8 @@
 - [x] P2-08 Extract and test responsive client-to-composition coordinate mapping, including offset and zero-size canvas edge cases.
 - [ ] P2-09 Make layer quick actions contextual and scrollable without hiding selected-layer identity.
 - [ ] P2-10 Add accessible labels, state descriptions, and visible focus to viewer controls.
-- [ ] P2-11 Close the mobile viewer overflow menu with Escape and restore focus to its trigger.
-- [ ] P2-12 Verify transform-handle hit targets at 50%, 75%, 100%, 125%, and 150% viewer zoom.
+- [x] P2-11 Close the mobile viewer overflow menu with Escape and restore focus to its trigger.
+- [x] P2-12 Verify transform-handle hit targets at 50%, 75%, 100%, 125%, and 150% viewer zoom.
 - [ ] P2-13 Add orientation-change and viewport-resize regression tests for composition aspect ratio and coordinate mapping.
 - [ ] P2-14 Test expanded contextual layer actions against canvas clipping and viewer resize.
 
