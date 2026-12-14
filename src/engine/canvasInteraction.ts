@@ -36,6 +36,22 @@ export function getSelectionHandleRadiusComp(
 }
 
 /**
+ * Convert a desired CSS-pixel overlay size into intrinsic canvas units.
+ * This keeps selection gizmos legible at responsive fit sizes and manual zoom.
+ */
+export function getCanvasOverlayScale(canvasWidth: number, clientWidth: number): number {
+  if (
+    !Number.isFinite(canvasWidth) ||
+    !Number.isFinite(clientWidth) ||
+    canvasWidth <= 0 ||
+    clientWidth <= 0
+  ) {
+    return 1;
+  }
+  return canvasWidth / clientWidth;
+}
+
+/**
  * Fit a composition inside the viewer's measured content box without
  * distorting its aspect ratio. Zero-sized layouts return a safe zero size.
  */
