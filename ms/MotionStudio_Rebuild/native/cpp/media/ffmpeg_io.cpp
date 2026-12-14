@@ -16,6 +16,18 @@ namespace fs = std::filesystem;
 
 namespace {
 
+std::string shell_quote(const std::string& value) {
+  std::string quoted;
+  quoted.reserve(value.size() + 2);
+  quoted.push_back('\'');
+  for (char ch : value) {
+    if (ch == '\'') quoted += "'\\''";
+    else quoted.push_back(ch);
+  }
+  quoted.push_back('\'');
+  return quoted;
+}
+
 std::string run_capture(const std::string& cmd, int& exit_code) {
   exit_code = -1;
   FILE* pipe = popen((cmd + " 2>/dev/null").c_str(), "r");
@@ -30,7 +42,7 @@ std::string run_capture(const std::string& cmd, int& exit_code) {
 
 bool cmd_exists(const std::string& bin) {
   int ec = 1;
-  run_capture("command -v " + bin, ec);
+  run_capture("command -v " + shell_quote(bin), ec);
   return ec == 0;
 }
 
@@ -78,8 +90,9 @@ MediaProbeResult ffmpeg_probe(const std::string& path, const FFmpegPaths& paths)
     return r;
   }
   std::ostringstream cmd;
-  cmd << paths.ffprobe << " -v quiet -print_format json -show_format -show_streams \""
-      << path << "\"";
+  cmd << shell_quote(paths.ffprobe)
+      << " -v quiet -print_format json -show_format -show_streams "
+      << shell_quote(path);
   int ec = 0;
   std::string json = run_capture(cmd.str(), ec);
   if (ec != 0 || json.empty()) {
@@ -144,6 +157,8 @@ Error ffmpeg_decode_frame(const std::string& path, double time_sec,
                           const FFmpegPaths& paths) {
   if (!ffmpeg_available(paths))
     return Error::make(ErrorCode::NotSupported, "ffmpeg not found");
+  if (!std::isfinite(time_sec) || time_sec < 0.0)
+    return Error::make(ErrorCode::InvalidArgument, "invalid decode time");
 
   // Probe size
   auto info = ffmpeg_probe(path, paths);
@@ -161,8 +176,8 @@ Error ffmpeg_decode_frame(const std::string& path, double time_sec,
   }
 
   std::ostringstream cmd;
-  cmd << paths.ffmpeg << " -v error -ss " << time_sec
-      << " -i \"" << path << "\""
+  cmd << shell_quote(paths.ffmpeg) << " -nostdin -v error -ss " << time_sec
+      << " -i " << shell_quote(path)
       << " -frames:v 1 -f rawvideo -pix_fmt rgba"
       << " -s " << w << "x" << h
       << " -";
@@ -191,16 +206,21 @@ Error ffmpeg_extract_sequence(const std::string& path, const std::string& out_di
                               int max_w, const FFmpegPaths& paths) {
   if (!ffmpeg_available(paths))
     return Error::make(ErrorCode::NotSupported, "ffmpeg not found");
-  fs::create_directories(out_dir);
+  if (!std::isfinite(start) || !std::isfinite(duration) || !std::isfinite(fps) ||
+      start < 0.0 || duration <= 0.0 || duration > 86400.0 || fps < 1.f || fps > 240.f)
+    return Error::make(ErrorCode::InvalidArgument, "invalid sequence extraction settings");
+  std::error_code fs_error;
+  fs::create_directories(out_dir, fs_error);
+  if (fs_error) return Error::make(ErrorCode::FilePermission, "cannot create sequence directory", fs_error.message());
   std::ostringstream scale;
   if (max_w > 0) scale << " -vf scale=" << max_w << ":-2";
   std::ostringstream cmd;
-  cmd << paths.ffmpeg << " -v error -y -ss " << start
-      << " -i \"" << path << "\""
+  cmd << shell_quote(paths.ffmpeg) << " -nostdin -v error -y -ss " << start
+      << " -i " << shell_quote(path)
       << " -t " << duration
       << " -r " << fps
       << scale.str()
-      << " \"" << out_dir << "/frame_%06d.ppm\"";
+      << " " << shell_quote(out_dir + "/frame_%06d.ppm");
   int ec = std::system(cmd.str().c_str());
   if (ec != 0) return Error::make(ErrorCode::MediaDecodeFailed, "extract sequence failed");
   return Error::success();
@@ -212,13 +232,15 @@ Error ffmpeg_encode_sequence(const std::string& pattern_or_dir,
                              const FFmpegPaths& paths) {
   if (!ffmpeg_available(paths))
     return Error::make(ErrorCode::NotSupported, "ffmpeg not found");
+  if (!std::isfinite(fps) || fps < 1.f || fps > 240.f || pattern_or_dir.empty() || out_mp4.empty())
+    return Error::make(ErrorCode::InvalidArgument, "invalid sequence encode settings");
   std::string pattern = pattern_or_dir;
   if (fs::is_directory(pattern_or_dir))
     pattern = pattern_or_dir + "/frame_%06d.ppm";
   std::ostringstream cmd;
-  cmd << paths.ffmpeg << " -v error -y -framerate " << fps
-      << " -i \"" << pattern << "\""
-      << " -c:v libx264 -pix_fmt yuv420p \"" << out_mp4 << "\"";
+  cmd << shell_quote(paths.ffmpeg) << " -nostdin -v error -y -framerate " << fps
+      << " -i " << shell_quote(pattern)
+      << " -c:v libx264 -pix_fmt yuv420p " << shell_quote(out_mp4);
   int ec = std::system(cmd.str().c_str());
   if (ec != 0) return Error::make(ErrorCode::Unknown, "encode failed", out_mp4);
   return Error::success();

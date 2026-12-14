@@ -8,6 +8,7 @@
 #include "ms_mask.hpp"
 #include "ms_proxy_registry.hpp"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -162,8 +163,12 @@ void TimelinePlayer::apply_clip_look(const ClipInfo& clip, TimeSec clip_local, I
                                      ImageBuffer& tmp) {
   // An empty stack used to copy the whole frame into a fresh buffer for no
   // reason; with no enabled effect there is nothing to do at all.
-  if (!clip.motion.effects.empty()) {
-    Error fx = EffectStack::apply(clip.motion.effects, buf, tmp, clip_local);
+  const bool has_enabled_effect = std::any_of(
+      clip.motion.effects.begin(), clip.motion.effects.end(),
+      [](const EffectOp& fx) { return fx.enabled; });
+  if (has_enabled_effect) {
+    Error fx = EffectStack::apply(clip.motion.effects, buf, tmp, clip_local,
+                                  &effect_scratch_[0], &effect_scratch_[1]);
     if (fx.ok() && tmp.valid()) buf.swap(tmp);
   }
 
@@ -267,13 +272,14 @@ void TimelinePlayer::render_clip_into(const ClipInfo& clip, TimeSec time, int W,
       animated = true;
       break;
     }
-    std::vector<Mask> evaluated;
+    evaluated_masks_.clear();
     if (animated) {
-      evaluated.reserve(clip.masks.size());
-      for (const auto& m : clip.masks) evaluated.push_back(m.at(local));
+      if (evaluated_masks_.capacity() < clip.masks.size())
+        evaluated_masks_.reserve(clip.masks.size());
+      for (const auto& m : clip.masks) evaluated_masks_.push_back(m.at(local));
     }
-    if (rasterize_masks(animated ? evaluated : clip.masks, W, H, mask_img).ok() &&
-        mask_img.valid())
+    const auto& masks = animated ? evaluated_masks_ : clip.masks;
+    if (rasterize_masks(masks, W, H, mask_img).ok() && mask_img.valid())
       apply_mask_inplace(frame, mask_img, MaskMode::Alpha);
   }
 
@@ -304,13 +310,19 @@ void TimelinePlayer::clip_transform(const ClipInfo& clip, TimeSec time, float* o
   // own range, so a parent that ends holds its last pose instead of snapping.
   if (clip.parent_id != 0 && session_) {
     float pdx = 0.f, pdy = 0.f, pscale = 1.f;
-    std::vector<ClipId> seen;
+    std::array<ClipId, 16> seen{};
+    size_t seen_count = 0;
     ClipId pid = clip.parent_id;
-    for (int depth = 0; depth < 16 && pid != 0; ++depth) {
+    for (size_t depth = 0; depth < seen.size() && pid != 0; ++depth) {
       bool loop = false;
-      for (ClipId s : seen) loop = loop || s == pid;
+      for (size_t i = 0; i < seen_count; ++i) {
+        if (seen[i] == pid) {
+          loop = true;
+          break;
+        }
+      }
       if (loop) break;
-      seen.push_back(pid);
+      seen[seen_count++] = pid;
       const ClipInfo* p = nullptr;
       for (const auto& tr : session_->tracks()) {
         for (const auto& pc : tr.clips) {

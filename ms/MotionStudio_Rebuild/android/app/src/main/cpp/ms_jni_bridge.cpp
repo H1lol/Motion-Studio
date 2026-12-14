@@ -4,6 +4,7 @@
 #include <android/bitmap.h>
 #include <android/log.h>
 #include <exception>
+#include <memory>
 #include <string>
 #include <vector>
 #include "bridge/ms_bridge.h"
@@ -38,6 +39,18 @@ jstring to_jstring(JNIEnv* env, const std::string& value) {
  * there turns "the app closed when I added a video" into a failed import the
  * Kotlin side already reports.
  */
+template <typename Fn, typename R>
+R guarded_or(const char* what, R fallback, Fn&& fn) {
+    try {
+        return fn();
+    } catch (const std::exception& e) {
+        LOGE("%s threw: %s", what, e.what());
+    } catch (...) {
+        LOGE("%s threw an unknown exception", what);
+    }
+    return fallback;
+}
+
 template <typename Fn>
 auto guarded(const char* what, Fn&& fn) -> decltype(fn()) {
     using R = decltype(fn());
@@ -51,20 +64,30 @@ auto guarded(const char* what, Fn&& fn) -> decltype(fn()) {
     return R{};
 }
 
+constexpr jint kMaxBridgeSampleBins = 16384;
+bool valid_float_output(JNIEnv* env, jfloatArray out, jint count) {
+    return out != nullptr && count >= 0 && count <= kMaxBridgeSampleBins &&
+           env->GetArrayLength(out) >= count;
+}
+
 } // namespace
 
 extern "C" {
 
 JNIEXPORT jboolean JNICALL
 Java_com_motionstudio_app_native_NativeEngine_nativeInit(JNIEnv*, jobject, jint width, jint height) {
-    return ms_engine_init(width, height) == 0 ? JNI_TRUE : JNI_FALSE;
+    return guarded("nativeInit", [=] {
+        return ms_engine_init(width, height) == 0 ? JNI_TRUE : JNI_FALSE;
+    });
 }
 
 JNIEXPORT jboolean JNICALL
 Java_com_motionstudio_app_native_NativeEngine_nativeNewProject(JNIEnv* env, jobject, jstring name,
                                                                jint width, jint height, jdouble fps) {
-    const std::string n = to_std(env, name);
-    return ms_project_new(n.c_str(), width, height, fps) == 0 ? JNI_TRUE : JNI_FALSE;
+    return guarded("nativeNewProject", [&] {
+        const std::string n = to_std(env, name);
+        return ms_project_new(n.c_str(), width, height, fps) == 0 ? JNI_TRUE : JNI_FALSE;
+    });
 }
 
 JNIEXPORT void JNICALL
@@ -74,29 +97,35 @@ Java_com_motionstudio_app_native_NativeEngine_nativeShutdown(JNIEnv*, jobject) {
 
 JNIEXPORT jboolean JNICALL
 Java_com_motionstudio_app_native_NativeEngine_nativeProjectLoad(JNIEnv* env, jobject, jstring json) {
-    const std::string j = to_std(env, json);
-    return ms_project_load(j.c_str()) == 0 ? JNI_TRUE : JNI_FALSE;
+    return guarded("nativeProjectLoad", [&] {
+        const std::string j = to_std(env, json);
+        return ms_project_load(j.c_str()) == 0 ? JNI_TRUE : JNI_FALSE;
+    });
 }
 
 JNIEXPORT jstring JNICALL
 Java_com_motionstudio_app_native_NativeEngine_nativeProjectToJson(JNIEnv* env, jobject) {
-    char* json = ms_project_to_json();
-    if (!json) return to_jstring(env, "{}");
-    std::string out(json);
-    ms_free_string(json);
-    return to_jstring(env, out);
+    return guarded("nativeProjectToJson", [&]() -> jstring {
+        std::unique_ptr<char, void (*)(char*)> json(ms_project_to_json(), ms_free_string);
+        if (!json) return to_jstring(env, "{}");
+        return to_jstring(env, std::string(json.get()));
+    });
 }
 
 JNIEXPORT jboolean JNICALL
 Java_com_motionstudio_app_native_NativeEngine_nativeSaveProject(JNIEnv* env, jobject, jstring path) {
-    const std::string p = to_std(env, path);
-    return ms_project_save(p.c_str()) == 0 ? JNI_TRUE : JNI_FALSE;
+    return guarded("nativeSaveProject", [&] {
+        const std::string p = to_std(env, path);
+        return ms_project_save(p.c_str()) == 0 ? JNI_TRUE : JNI_FALSE;
+    });
 }
 
 JNIEXPORT jboolean JNICALL
 Java_com_motionstudio_app_native_NativeEngine_nativeAutosaveProject(JNIEnv* env, jobject, jstring path) {
-    const std::string p = to_std(env, path);
-    return ms_project_autosave(p.c_str()) == 0 ? JNI_TRUE : JNI_FALSE;
+    return guarded("nativeAutosaveProject", [&] {
+        const std::string p = to_std(env, path);
+        return ms_project_autosave(p.c_str()) == 0 ? JNI_TRUE : JNI_FALSE;
+    });
 }
 
 JNIEXPORT void JNICALL
@@ -272,9 +301,11 @@ JNIEXPORT jboolean JNICALL
 Java_com_motionstudio_app_native_NativeEngine_nativeReadAudioPcm(JNIEnv* env, jobject,
                                                                  jfloatArray buffer, jint frames,
                                                                  jint channels) {
-    if (!buffer || frames <= 0 || channels <= 0) return JNI_FALSE;
+    if (!buffer || frames <= 0 || frames > 1048576 || channels <= 0 || channels > 8)
+        return JNI_FALSE;
     const jsize len = env->GetArrayLength(buffer);
-    if (len < frames * channels) return JNI_FALSE;
+    const jlong required = static_cast<jlong>(frames) * static_cast<jlong>(channels);
+    if (required > static_cast<jlong>(len)) return JNI_FALSE;
     jfloat* data = env->GetFloatArrayElements(buffer, nullptr);
     if (!data) return JNI_FALSE;
     const int rc = ms_audio_read_pcm(reinterpret_cast<float*>(data), frames, channels);
@@ -305,7 +336,7 @@ Java_com_motionstudio_app_native_NativeEngine_nativeAudioFxCount(JNIEnv*, jobjec
 
 JNIEXPORT jint JNICALL
 Java_com_motionstudio_app_native_NativeEngine_nativeAudioFxAdd(JNIEnv*, jobject, jint kind) {
-    return ms_audio_fx_add(kind);
+    return guarded_or("nativeAudioFxAdd", -1, [=] { return ms_audio_fx_add(kind); });
 }
 
 JNIEXPORT jboolean JNICALL
@@ -503,7 +534,7 @@ JNIEXPORT jboolean JNICALL
 Java_com_motionstudio_app_native_NativeEngine_nativeAudioKeyframeSample(
         JNIEnv* env, jobject, jint track, jint clip, jint prop, jdouble t0, jdouble t1,
         jfloatArray out, jint bins) {
-    if (!out || bins < 2 || env->GetArrayLength(out) < bins) return JNI_FALSE;
+    if (!valid_float_output(env, out, bins) || bins < 2) return JNI_FALSE;
     std::vector<float> tmp(static_cast<size_t>(bins), 0.f);
     if (ms_audio_keyframe_sample(track, clip, prop, t0, t1, tmp.data(), bins) != 0)
         return JNI_FALSE;
@@ -564,8 +595,9 @@ Java_com_motionstudio_app_native_NativeEngine_nativeGradeGet(JNIEnv* env, jobjec
 
 JNIEXPORT jboolean JNICALL
 Java_com_motionstudio_app_native_NativeEngine_nativeScopesHistogram(JNIEnv* env, jobject, jintArray out, jint bins) {
-    if (!out || bins <= 0) return JNI_FALSE;
-    if (env->GetArrayLength(out) < bins * 4) return JNI_FALSE;
+    if (!out || bins <= 0 || bins > kMaxBridgeSampleBins) return JNI_FALSE;
+    const jlong required = static_cast<jlong>(bins) * 4;
+    if (required > static_cast<jlong>(env->GetArrayLength(out))) return JNI_FALSE;
     jint* buf = env->GetIntArrayElements(out, nullptr);
     if (!buf) return JNI_FALSE;
     const bool ok = ms_scopes_histogram(buf, bins) == 0;
@@ -632,7 +664,7 @@ Java_com_motionstudio_app_native_NativeEngine_nativeCompEdgeAt(JNIEnv* env, jobj
 JNIEXPORT jint JNICALL
 Java_com_motionstudio_app_native_NativeEngine_nativeCompAddNode(JNIEnv*, jobject, jint op,
                                                                 jfloat x, jfloat y) {
-    return ms_comp_add_node(op, x, y);
+    return guarded("nativeCompAddNode", [=] { return ms_comp_add_node(op, x, y); });
 }
 
 JNIEXPORT jboolean JNICALL
@@ -970,7 +1002,7 @@ JNIEXPORT jboolean JNICALL
 Java_com_motionstudio_app_native_NativeEngine_nativeMaskKeyframeSample(
         JNIEnv* env, jobject, jint track, jint clip, jint mask, jint prop, jdouble t0,
         jdouble t1, jfloatArray out, jint bins) {
-    if (!out || bins < 2 || env->GetArrayLength(out) < bins) return JNI_FALSE;
+    if (!valid_float_output(env, out, bins) || bins < 2) return JNI_FALSE;
     std::vector<float> tmp(static_cast<size_t>(bins), 0.f);
     if (ms_mask_keyframe_sample(track, clip, mask, prop, t0, t1, tmp.data(), bins) != 0)
         return JNI_FALSE;
@@ -1121,7 +1153,7 @@ Java_com_motionstudio_app_native_NativeEngine_nativeKeyframeSample(JNIEnv* env, 
                                                                  jint prop, jdouble t0,
                                                                  jdouble t1, jfloatArray out,
                                                                  jint bins) {
-    if (!out || bins < 2 || env->GetArrayLength(out) < bins) return JNI_FALSE;
+    if (!valid_float_output(env, out, bins) || bins < 2) return JNI_FALSE;
     std::vector<float> scratch(static_cast<size_t>(bins), 0.f);
     if (ms_keyframe_sample(track, clip, prop, t0, t1, scratch.data(), bins) != 0)
         return JNI_FALSE;
@@ -1171,8 +1203,11 @@ Java_com_motionstudio_app_native_NativeEngine_nativeTrackFlags(JNIEnv*, jobject,
 JNIEXPORT jint JNICALL
 Java_com_motionstudio_app_native_NativeEngine_nativeEffectAdd(JNIEnv* env, jobject, jint track, jint clip, jstring base_id) {
     const char* utf = base_id ? env->GetStringUTFChars(base_id, nullptr) : nullptr;
-    const int index = ms_effect_add(track, clip, utf);
-    if (utf) env->ReleaseStringUTFChars(base_id, utf);
+    if (!utf) return -1;
+    const int index = guarded_or("nativeEffectAdd", -1, [&] {
+        return ms_effect_add(track, clip, utf);
+    });
+    env->ReleaseStringUTFChars(base_id, utf);
     return index;
 }
 
@@ -1262,7 +1297,7 @@ JNIEXPORT jboolean JNICALL
 Java_com_motionstudio_app_native_NativeEngine_nativeEffectKeyframeSample(
     JNIEnv* env, jobject, jint track, jint clip, jint index, jstring param, jdouble t0,
     jdouble t1, jfloatArray out, jint bins) {
-    if (!param || !out || bins < 2 || env->GetArrayLength(out) < bins) return JNI_FALSE;
+    if (!param || !valid_float_output(env, out, bins) || bins < 2) return JNI_FALSE;
     const char* utf = env->GetStringUTFChars(param, nullptr);
     std::vector<float> scratch(static_cast<size_t>(bins), 0.f);
     const bool ok =

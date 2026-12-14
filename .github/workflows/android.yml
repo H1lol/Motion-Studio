@@ -29,12 +29,15 @@ on:
 permissions:
   contents: write
 
+# Keep the newest build for a branch; queued builds for older commits are stale.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  # Desktop golden / unit suite. Keep visible, but do not block the APK when
-  # pixel goldens drift during engine work.
+  # Native engine tests are a required release gate for the Android app.
   native-tests:
     runs-on: ubuntu-latest
-    continue-on-error: true
     defaults:
       run:
         working-directory: ms/MotionStudio_Rebuild/native/cpp
@@ -103,6 +106,14 @@ jobs:
         working-directory: .
         run: npm install --no-audit --no-fund
 
+      - name: TypeScript typecheck
+        working-directory: .
+        run: npm run lint
+
+      - name: Web UI unit tests
+        working-directory: .
+        run: npm test
+
       - name: Unit tests
         run: ./gradlew :app:testDebugUnitTest --stacktrace
 
@@ -117,6 +128,7 @@ jobs:
           mkdir -p out
           cp app/build/outputs/apk/debug/*.apk "out/MotionStudio-${GITHUB_SHA::7}-debug.apk"
           cp app/build/outputs/apk/debug/*.apk "out/MotionStudio-debug.apk"
+          cp app/build/outputs/apk/release/*.apk "out/MotionStudio-release.apk"
           ls -lh out
 
       - name: Upload APK

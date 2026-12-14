@@ -7,6 +7,7 @@
 #include <cstring>
 #include <sstream>
 #include <algorithm>
+#include <limits>
 #include <filesystem>
 #include <sys/wait.h>
 
@@ -17,6 +18,19 @@ namespace {
 
 // Field-by-field so a document change is detected without touching padding, and
 // so an untouched chain keeps its reverb/delay tails running across blocks.
+// Quote shell arguments so imported media paths cannot execute substitutions.
+std::string shell_quote_audio(const std::string& value) {
+  std::string quoted;
+  quoted.reserve(value.size() + 2);
+  quoted.push_back('\'');
+  for (char ch : value) {
+    if (ch == '\'') quoted += "'\\''";
+    else quoted.push_back(ch);
+  }
+  quoted.push_back('\'');
+  return quoted;
+}
+
 bool same_fx(const AudioFxParams& a, const AudioFxParams& b) {
   return a.kind == b.kind && a.enabled == b.enabled && a.wet == b.wet &&
          a.gain_db == b.gain_db && a.low_gain_db == b.low_gain_db &&
@@ -69,39 +83,24 @@ void AudioDecoderFFmpeg::close() {
 Error AudioDecoderFFmpeg::decode_window(double start, double duration, AudioBuffer& dst) {
   if (!open_ || path_.empty())
     return Error::make(ErrorCode::NotInitialized, "audio decoder closed");
-#if defined(__ANDROID__)
-  // Android has no ffmpeg binary: decode through the platform extractor and
-  // slice the window out of the decoded PCM.
-  {
-    AudioBuffer all;
-    const int rate = info_.sample_rate > 0 ? info_.sample_rate : 48000;
-    const int ch_req = info_.channels > 0 ? info_.channels : 2;
-    Error ae = android_decode_audio(path_, all, rate, ch_req, start + duration + 1.0);
-    if (!ae.ok()) return ae;
-    const int ch = std::max(1, all.channels);
-    const size_t s0 = static_cast<size_t>(std::max(0.0, start) * all.sample_rate) *
-                      static_cast<size_t>(ch);
-    const size_t frames = static_cast<size_t>(std::max(0.0, duration) * all.sample_rate);
-    dst.sample_rate = all.sample_rate;
-    dst.channels = ch;
-    dst.samples.assign(frames * static_cast<size_t>(ch), 0.f);
-    for (size_t i = 0; i < dst.samples.size(); ++i) {
-      const size_t src = s0 + i;
-      if (src < all.samples.size()) dst.samples[i] = all.samples[src];
-    }
-    return Error::success();
+  if (!std::isfinite(start) || !std::isfinite(duration) || start < 0.0 ||
+      duration <= 0.0 || duration > 600.0) {
+    return Error::make(ErrorCode::InvalidArgument, "audio decode window");
   }
+#if defined(__ANDROID__)
+  // Decode only the requested media interval. Seeking the extractor first
+  // prevents a late timeline clip from retaining every sample before its in.
+  const int android_rate = info_.sample_rate > 0 ? info_.sample_rate : 48000;
+  const int android_channels = info_.channels > 0 ? info_.channels : 2;
+  return android_decode_audio(path_, dst, android_rate, android_channels, duration, start);
 #endif
   if (!ffmpeg_available(paths_))
     return Error::make(ErrorCode::NotSupported, "ffmpeg not found");
-  if (duration <= 0)
-    return Error::make(ErrorCode::InvalidArgument, "duration");
-
   int rate = info_.sample_rate;
   int ch = info_.channels;
   std::ostringstream cmd;
-  cmd << paths_.ffmpeg << " -v error -ss " << start
-      << " -i \"" << path_ << "\""
+  cmd << shell_quote_audio(paths_.ffmpeg) << " -nostdin -v error -ss " << start
+      << " -i " << shell_quote_audio(path_)
       << " -t " << duration
       << " -vn -ac " << ch << " -ar " << rate
       << " -f f32le -";
@@ -137,8 +136,10 @@ Error AudioDecoderFFmpeg::decode_all(double max_seconds) {
   if (dur <= 0) dur = 1.0;
   Error e = decode_window(0, dur, pcm_);
   if (!e.ok()) return e;
+  if (pcm_.sample_rate > 0) info_.sample_rate = pcm_.sample_rate;
+  if (pcm_.channels > 0) info_.channels = pcm_.channels;
   info_.total_samples = pcm_.samples.size() / std::max(1, pcm_.channels);
-  info_.duration = static_cast<double>(info_.total_samples) / info_.sample_rate;
+  info_.duration = static_cast<double>(info_.total_samples) / std::max(1, info_.sample_rate);
   return Error::success();
 }
 
@@ -245,6 +246,8 @@ Error TimelineAudioPlayback::prepare() {
   if (!session_) return Error::make(ErrorCode::NotInitialized, "no session");
   fps_ = session_->meta().fps > 1 ? session_->meta().fps : 24.f;
   decoders_.clear();
+  decoder_last_use_.clear();
+  decoder_use_clock_ = 0;
   // The mix runs at a fixed 48 kHz here; tell the meter so its K-weighting is
   // computed for the rate the samples actually arrive at.
   meter_.set_sample_rate(48000);
@@ -276,6 +279,52 @@ Error TimelineAudioPlayback::seek(TimeSec t) {
 
 void TimelineAudioPlayback::advance(double dt) {
   if (playing_) time_ += dt;
+}
+
+void TimelineAudioPlayback::touch_decoder(const std::string& path) {
+  if (decoder_use_clock_ == std::numeric_limits<uint64_t>::max()) {
+    // Avoid a wrap that would make new entries look older than every prior one.
+    uint64_t oldest = 0;
+    for (auto& entry : decoder_last_use_) entry.second = ++oldest;
+    decoder_use_clock_ = oldest;
+  }
+  decoder_last_use_[path] = ++decoder_use_clock_;
+}
+
+void TimelineAudioPlayback::trim_decoder_cache() {
+  size_t total_bytes = 0;
+  for (const auto& entry : decoders_) {
+    if (!entry.second) continue;
+    const size_t sample_count = entry.second->buffer().samples.size();
+    const size_t bytes = sample_count > std::numeric_limits<size_t>::max() / sizeof(float)
+        ? std::numeric_limits<size_t>::max()
+        : sample_count * sizeof(float);
+    total_bytes = bytes > std::numeric_limits<size_t>::max() - total_bytes
+        ? std::numeric_limits<size_t>::max()
+        : total_bytes + bytes;
+  }
+
+  while (total_bytes > kMaxCachedAudioBytes || decoders_.size() > kMaxCachedAudioDecoders) {
+    auto oldest = decoders_.end();
+    uint64_t oldest_use = std::numeric_limits<uint64_t>::max();
+    for (auto it = decoders_.begin(); it != decoders_.end(); ++it) {
+      const auto use = decoder_last_use_.find(it->first);
+      const uint64_t stamp = use == decoder_last_use_.end() ? 0 : use->second;
+      if (stamp < oldest_use) {
+        oldest_use = stamp;
+        oldest = it;
+      }
+    }
+    if (oldest == decoders_.end()) break;
+
+    if (oldest->second) {
+      const size_t sample_count = oldest->second->buffer().samples.size();
+      const size_t bytes = sample_count * sizeof(float);
+      total_bytes = bytes > total_bytes ? 0 : total_bytes - bytes;
+    }
+    decoder_last_use_.erase(oldest->first);
+    decoders_.erase(oldest);
+  }
 }
 
 void TimelineAudioPlayback::sync_track_chains() {
@@ -354,10 +403,11 @@ Error TimelineAudioPlayback::read_pcm(float* interleaved, int frames, int channe
       if (it == decoders_.end()) {
         auto dec = std::make_unique<AudioDecoderFFmpeg>(paths_);
         if (!dec->open(mi->path).ok()) continue;
-        // decode full short media for simplicity
+        // Decode a bounded playback window; older entries are evicted after this block.
         if (!dec->decode_all(120.0).ok()) continue;
         it = decoders_.emplace(mi->path, std::move(dec)).first;
       }
+      touch_decoder(mi->path);
       const AudioBuffer& pcm = it->second->buffer();
       int src_ch = pcm.channels > 0 ? pcm.channels : 2;
       int src_rate = pcm.sample_rate > 0 ? pcm.sample_rate : 48000;
@@ -418,6 +468,7 @@ Error TimelineAudioPlayback::read_pcm(float* interleaved, int frames, int channe
   Error mixed = effects_.process(interleaved, static_cast<std::size_t>(frames), rate, ch);
   // Meter what the listener actually hears: post-fader, post-insert.
   if (mixed.ok()) meter_.process(interleaved, static_cast<std::size_t>(frames), ch);
+  trim_decoder_cache();
   return mixed;
 }
 
@@ -439,6 +490,7 @@ Error TimelineAudioPlayback::clip_peaks(const ClipInfo& clip, int bins, std::vec
     if (!e.ok()) return e;
     it = decoders_.emplace(mi->path, std::move(dec)).first;
   }
+  touch_decoder(mi->path);
 
   const AudioBuffer& pcm = it->second->buffer();
   const int src_ch = pcm.channels > 0 ? pcm.channels : 2;
@@ -466,6 +518,7 @@ Error TimelineAudioPlayback::clip_peaks(const ClipInfo& clip, int bins, std::vec
     }
     out[static_cast<size_t>(b)] = std::clamp(peak, 0.f, 1.f);
   }
+  trim_decoder_cache();
   return Error::success();
 }
 

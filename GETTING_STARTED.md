@@ -61,11 +61,13 @@ npm run dev
 npm run build   # also synced into the APK by Gradle
 ```
 
-## Recent work (2026-12-02)
+## Recent work (2026-12-12)
 
-- YCbCr chroma key + spill, unsharp mask, poster edge, light leak
+- **No auto-seeded sample projects** — home opens empty; templates are opt-in only
+- Denser NLE chrome across home, nodes, export, color, audio, settings, shortcuts
+- Node compositor expanded: Keying, Stylize, Glow, Utility operators (Nuke-style density)
+- YCbCr chroma key + spill, unsharp mask, poster edge, light leak (engine)
 - Full WebView bridge: PNG frames + MediaCodec export + share
-- Editing surface: undo/redo, effects, clips on the bridge
 - CI keeps shipping a debug APK even when native goldens drift
 
 ## License

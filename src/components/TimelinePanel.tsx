@@ -242,6 +242,8 @@ interface ClipDragState {
   moved: boolean;
   sourceIndex: number;
   dropIndex: number | null;
+  snapTargets: number[];
+  rowMidpoints: Array<{ index: number; y: number }>;
 }
 
 export const TimelinePanel: React.FC<TimelinePanelProps> = ({
@@ -310,6 +312,9 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
     moved: boolean;
   } | null>(null);
   const scrubRef = useRef(false);
+  const scrubSnapTargetsRef = useRef<number[]>([]);
+  const pointerMoveFrameRef = useRef<number | null>(null);
+  const pendingPointerRef = useRef<{ clientX: number; clientY: number } | null>(null);
 
   const selectedLayer = project.layers.find((l) => l.id === selectedLayerId) ?? project.layers[0] ?? null;
   const labelWidth = LABEL_WIDTH;
@@ -363,13 +368,28 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
       if (l.id === excludeLayerId) return;
       targets.push(l.startTime, round2(l.startTime + l.duration));
     });
-    return targets;
+    return targets.filter(Number.isFinite).sort((a, b) => a - b);
   };
 
+  // Targets are sorted once at gesture start. Binary search avoids scanning
+  // every clip edge on every pointermove in large timelines.
   const findSnap = (px: number, targets: number[]): SnapHit | null => {
+    if (targets.length === 0) return null;
     const pps = Math.max(0.01, liveRef.current.pxPerSecond);
+    const targetTime = px / pps;
+    let low = 0;
+    let high = targets.length;
+    while (low < high) {
+      const mid = (low + high) >>> 1;
+      if (targets[mid] < targetTime) low = mid + 1;
+      else high = mid;
+    }
+
     let best: SnapHit | null = null;
-    for (const target of targets) {
+    const from = Math.max(0, low - 1);
+    const to = Math.min(targets.length - 1, low + 1);
+    for (let i = from; i <= to; i++) {
+      const target = targets[i];
       const dist = Math.abs(target * pps - px);
       if (dist <= SNAP_PX && (!best || dist < best.dist)) {
         best = { time: target, dist };
@@ -378,20 +398,33 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
     return best;
   };
 
-  const resolveDropIndex = (clientY: number): number => {
+  // DOM layout is measured once at drag start. The row positions stay fixed
+  // until pointer-up, so the drop target can also be found by binary search.
+  const captureRowMidpoints = (): Array<{ index: number; y: number }> => {
     const rows = trackRowsRef.current?.querySelectorAll<HTMLElement>('[data-track-index]');
-    if (!rows || rows.length === 0) return 0;
-    const list = Array.from(rows);
-    for (const row of list) {
+    if (!rows || rows.length === 0) return [];
+    return Array.from(rows).map((row) => {
       const rect = row.getBoundingClientRect();
-      if (clientY < rect.top + rect.height / 2) {
-        return Number(row.dataset.trackIndex);
-      }
-    }
-    return Number(list[list.length - 1].dataset.trackIndex);
+      return { index: Number(row.dataset.trackIndex), y: rect.top + rect.height / 2 };
+    });
   };
 
-  const applyClipDrag = (e: PointerEvent) => {
+  const resolveDropIndex = (
+    clientY: number,
+    rows: Array<{ index: number; y: number }>,
+  ): number => {
+    if (rows.length === 0) return 0;
+    let low = 0;
+    let high = rows.length;
+    while (low < high) {
+      const mid = (low + high) >>> 1;
+      if (clientY < rows[mid].y) high = mid;
+      else low = mid + 1;
+    }
+    return rows[Math.min(low, rows.length - 1)].index;
+  };
+
+  const applyClipDrag = (e: Pick<PointerEvent, 'clientX' | 'clientY'>) => {
     const drag = clipDragRef.current;
     if (!drag) return;
     const live = liveRef.current;
@@ -399,7 +432,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
     const dx = e.clientX - drag.startClientX;
     if (!drag.moved && Math.hypot(dx, e.clientY - drag.startClientY) < 3) return;
     drag.moved = true;
-    const targets = live.snapEnabled ? collectSnapTargets(drag.layerId, true) : [];
+    const targets = drag.snapTargets;
     const origEnd = drag.origStart + drag.origDuration;
 
     if (drag.mode === 'move') {
@@ -426,7 +459,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
       }
       setSnapGuide(guide);
       if (onReorderLayer) {
-        const target = resolveDropIndex(e.clientY);
+        const target = resolveDropIndex(e.clientY, drag.rowMidpoints);
         drag.dropIndex = target;
         setDropIndex(target !== drag.sourceIndex ? target : null);
       }
@@ -488,7 +521,10 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
     let time = contentX / Math.max(0.01, live.pxPerSecond);
     let guide: number | null = null;
     if (live.snapEnabled) {
-      const hit = findSnap(contentX, collectSnapTargets());
+      const targets = scrubSnapTargetsRef.current.length
+        ? scrubSnapTargetsRef.current
+        : collectSnapTargets();
+      const hit = findSnap(contentX, targets);
       if (hit) {
         time = hit.time;
         guide = hit.time;
@@ -499,7 +535,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
     callbacksRef.current.onSeek(clamp(time, 0, live.duration));
   };
 
-  const applyGainDrag = (e: PointerEvent) => {
+  const applyGainDrag = (e: Pick<PointerEvent, 'clientY'>) => {
     const drag = gainDragRef.current;
     if (!drag) return;
     const dy = e.clientY - drag.startY;
@@ -515,6 +551,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
     clipDragRef.current = null;
     gainDragRef.current = null;
     scrubRef.current = false;
+    scrubSnapTargetsRef.current = [];
     setSnapGuide(null);
     setDropIndex(null);
     if (
@@ -530,22 +567,49 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
   };
 
   useEffect(() => {
-    const onMove = (e: PointerEvent) => {
+    const flushPendingMove = () => {
+      const position = pendingPointerRef.current;
+      pendingPointerRef.current = null;
+      if (!position) return;
       if (gainDragRef.current) {
-        e.preventDefault();
-        applyGainDrag(e);
+        applyGainDrag(position);
       } else if (clipDragRef.current) {
-        e.preventDefault();
-        applyClipDrag(e);
+        applyClipDrag(position);
       } else if (scrubRef.current) {
-        scrubToClientX(e.clientX);
+        scrubToClientX(position.clientX);
       }
     };
-    const onUp = () => finishPointerInteraction();
+    const cancelQueuedMove = () => {
+      if (pointerMoveFrameRef.current !== null) {
+        cancelAnimationFrame(pointerMoveFrameRef.current);
+        pointerMoveFrameRef.current = null;
+      }
+    };
+    const onMove = (e: PointerEvent) => {
+      if (!gainDragRef.current && !clipDragRef.current && !scrubRef.current) return;
+      if (gainDragRef.current || clipDragRef.current) e.preventDefault();
+      pendingPointerRef.current = { clientX: e.clientX, clientY: e.clientY };
+      if (pointerMoveFrameRef.current !== null) return;
+      pointerMoveFrameRef.current = requestAnimationFrame(() => {
+        pointerMoveFrameRef.current = null;
+        flushPendingMove();
+      });
+    };
+    const onUp = (e: PointerEvent) => {
+      if (gainDragRef.current || clipDragRef.current || scrubRef.current) {
+        // Pointer-up can be the final position event; include it before commit.
+        pendingPointerRef.current = { clientX: e.clientX, clientY: e.clientY };
+      }
+      cancelQueuedMove();
+      flushPendingMove();
+      finishPointerInteraction();
+    };
     window.addEventListener('pointermove', onMove, { passive: false });
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onUp);
     return () => {
+      cancelQueuedMove();
+      pendingPointerRef.current = null;
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
@@ -620,6 +684,8 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
       moved: false,
       sourceIndex: index,
       dropIndex: null,
+      snapTargets: liveRef.current.snapEnabled ? collectSnapTargets(layer.id, true) : [],
+      rowMidpoints: onReorderLayer ? captureRowMidpoints() : [],
     };
   };
 
@@ -627,6 +693,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
     if (e.button !== 0) return;
     e.preventDefault();
     scrubRef.current = true;
+    scrubSnapTargetsRef.current = liveRef.current.snapEnabled ? collectSnapTargets() : [];
     scrubToClientX(e.clientX);
   };
 

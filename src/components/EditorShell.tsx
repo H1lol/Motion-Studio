@@ -8,6 +8,7 @@ import {
   ImagePlus,
   Keyboard,
   Layers,
+  MoreHorizontal,
   MousePointer,
   Redo2,
   Save,
@@ -59,12 +60,36 @@ import {
 import { CompositionViewer } from './CompositionViewer';
 import { TimelinePanel, type TimelineObjectKind } from './TimelinePanel';
 import { InspectorPanel } from './InspectorPanel';
-import { NodesWorkspace } from './NodesWorkspace';
-import { Stage3DWorkspace } from './Stage3DWorkspace';
-import { ColorWorkspace } from './ColorWorkspace';
-import { AudioWorkspace } from './AudioWorkspace';
-import { ScriptWorkspace } from './ScriptWorkspace';
-import { ExportWorkspace } from './ExportWorkspace';
+// Heavy workspaces load on demand so a phone does not download three.js,
+// the node graph and the exporter before the first frame is shown.
+const NodesWorkspace = React.lazy(() =>
+  import('./NodesWorkspace').then((m) => ({ default: m.NodesWorkspace })),
+);
+const Stage3DWorkspace = React.lazy(() =>
+  import('./Stage3DWorkspace').then((m) => ({ default: m.Stage3DWorkspace })),
+);
+const ColorWorkspace = React.lazy(() =>
+  import('./ColorWorkspace').then((m) => ({ default: m.ColorWorkspace })),
+);
+const AudioWorkspace = React.lazy(() =>
+  import('./AudioWorkspace').then((m) => ({ default: m.AudioWorkspace })),
+);
+const ScriptWorkspace = React.lazy(() =>
+  import('./ScriptWorkspace').then((m) => ({ default: m.ScriptWorkspace })),
+);
+const ExportWorkspace = React.lazy(() =>
+  import('./ExportWorkspace').then((m) => ({ default: m.ExportWorkspace })),
+);
+
+const WorkspaceLoading: React.FC = () => (
+  <div
+    className="flex flex-1 min-h-[160px] items-center justify-center text-[11px]"
+    style={{ color: 'var(--ms-text-dim)' }}
+    role="status"
+  >
+    Loading workspace…
+  </div>
+);
 import { CommandPalette, type PaletteCommand } from './CommandPalette';
 import { SnapshotsModal } from './SnapshotsModal';
 import { ShortcutsModal } from './ShortcutsModal';
@@ -137,6 +162,28 @@ export const EditorShell: React.FC<EditorShellProps> = ({
 }) => {
   const [workspace, setWorkspace] = useState<WorkspaceId>('Edit');
   const lastWorkspaceRef = useRef<WorkspaceId>('Edit');
+  const workspaceBarRef = useRef<HTMLDivElement | null>(null);
+  const [moreOpen, setMoreOpen] = useState(false);
+
+  // Keep the active mobile tab fully visible in the scrolling workspace bar.
+  useEffect(() => {
+    const scroller = workspaceBarRef.current;
+    if (!scroller) return;
+    const active = scroller.querySelector<HTMLButtonElement>('button[aria-current="true"]');
+    if (!active) return;
+    const target =
+      active.offsetLeft - (scroller.clientWidth - active.offsetWidth) / 2;
+    scroller.scrollTo({ left: Math.max(0, target), behavior: 'smooth' });
+  }, [workspace]);
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMoreOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [moreOpen]);
   const [currentTime, setCurrentTime] = useState(1.2);
   const [isPlaying, setIsPlaying] = useState(false);
   const [playbackRate, setPlaybackRate] = useState(1);
@@ -208,38 +255,51 @@ export const EditorShell: React.FC<EditorShellProps> = ({
     );
   }, [isPlaying, currentTime, project]);
 
-  // Playback animation loop, limited to the work area when one is set.
+  // Playback animation loop, limited to the work area and the project's
+  // frame rate. Accumulate real elapsed time between updates so 24/30 fps
+  // projects do not trigger redundant 60 Hz React renders on mobile.
   useEffect(() => {
     if (!isPlaying) return;
     let raf = 0;
     let last = performance.now();
+    let accumulated = 0;
+    const targetFps = Math.min(60, Math.max(1, Number.isFinite(project.fps) ? project.fps : 30));
+    const frameDuration = 1 / targetFps;
     const { start: rangeStart, end: rangeEnd } = getPlaybackBounds(project);
 
     const step = (now: number) => {
-      const dt = Math.min(0.1, (now - last) / 1000) * playbackRate;
+      const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)) * playbackRate;
       last = now;
-      setCurrentTime((prev) => {
-        if (dt >= 0 && (prev < rangeStart - 0.001 || prev >= rangeEnd - 0.001)) {
-          return rangeStart;
-        }
-        const next = prev + dt;
-        if (next >= rangeEnd) {
-          if (loop) return rangeStart;
-          setIsPlaying(false);
-          return rangeEnd;
-        }
-        if (next < rangeStart) {
-          if (loop) return rangeEnd - 0.001;
-          setIsPlaying(false);
-          return rangeStart;
-        }
-        return next;
-      });
+      accumulated += dt;
+
+      if (accumulated >= frameDuration) {
+        // Advance by whole project frames and retain the fractional remainder.
+        const frameAdvance = Math.floor(accumulated / frameDuration) * frameDuration;
+        accumulated -= frameAdvance;
+        setCurrentTime((prev) => {
+          if (prev < rangeStart - 0.001 || prev >= rangeEnd - 0.001) {
+            return rangeStart;
+          }
+          const next = prev + frameAdvance;
+          if (next >= rangeEnd) {
+            if (loop) return rangeStart;
+            setIsPlaying(false);
+            return rangeEnd;
+          }
+          if (next < rangeStart) {
+            if (loop) return rangeEnd - 0.001;
+            setIsPlaying(false);
+            return rangeStart;
+          }
+          return next;
+        });
+      }
+
       raf = requestAnimationFrame(step);
     };
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
-  }, [isPlaying, loop, playbackRate, project.duration, project.inPoint, project.outPoint]);
+  }, [isPlaying, loop, playbackRate, project.duration, project.fps, project.inPoint, project.outPoint]);
 
   // Clean up any in-flight export creep timers and audio on unmount
   useEffect(() => {
@@ -1296,7 +1356,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
 
   return (
     <div
-      className="h-screen flex flex-col overflow-hidden"
+      className="ms-editor-shell h-screen flex flex-col overflow-hidden"
       style={{
         backgroundColor: 'var(--ms-bg)',
         color: 'var(--ms-text)',
@@ -1442,6 +1502,60 @@ export const EditorShell: React.FC<EditorShellProps> = ({
           >
             <Settings className="w-4 h-4" />
           </button>
+          <div className="relative sm:hidden">
+            <button
+              type="button"
+              onClick={() => setMoreOpen((v) => !v)}
+              aria-label="More actions"
+              aria-expanded={moreOpen}
+              className="p-1.5 rounded-[2px] border cursor-pointer"
+              style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
+            >
+              <MoreHorizontal className="w-4 h-4" />
+            </button>
+            {moreOpen && (
+              <>
+                <div
+                  className="fixed inset-0 z-40"
+                  aria-hidden="true"
+                  onClick={() => setMoreOpen(false)}
+                />
+                <div
+                  role="menu"
+                  aria-label="Editor actions"
+                  className="absolute right-0 top-full mt-1 z-50 w-52 rounded-[10px] border p-1.5 shadow-xl"
+                  style={{
+                    backgroundColor: 'var(--ms-panel)',
+                    borderColor: 'var(--ms-border)',
+                    boxShadow: 'var(--ms-shadow-elevated)',
+                  }}
+                >
+                  {[
+                    { label: 'Save now', run: onSave },
+                    { label: 'Composition settings', run: () => setCompositionSettingsOpen(true) },
+                    { label: 'Version snapshots', run: () => setSnapshotsOpen(true) },
+                    { label: 'Command palette', run: () => setPaletteOpen(true) },
+                    { label: 'Keyboard shortcuts', run: () => setShortcutsOpen(true) },
+                    { label: 'Studio settings', run: onOpenSettings },
+                  ].map((item) => (
+                    <button
+                      key={item.label}
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMoreOpen(false);
+                        item.run();
+                      }}
+                      className="w-full text-left px-2.5 py-2 rounded-[6px] text-[12px] cursor-pointer hover:bg-white/5"
+                      style={{ color: 'var(--ms-text)' }}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
           <button
             type="button"
             onClick={() =>
@@ -1466,14 +1580,15 @@ export const EditorShell: React.FC<EditorShellProps> = ({
 
       {/* Scrollable Compact Workspace Bar (Mobile / Tablet / Narrow Desktop) */}
       <div
-        className="xl:hidden flex items-center justify-between gap-2 px-3 py-1.5 border-b shrink-0"
+        className="ms-workspace-bar xl:hidden flex items-center justify-between gap-2 px-3 py-1.5 border-b shrink-0"
         style={{ backgroundColor: 'var(--ms-panel-alt)', borderColor: 'var(--ms-border)' }}
       >
-        <div className="flex items-center gap-1 overflow-x-auto">
+        <div ref={workspaceBarRef} className="flex items-center gap-1 overflow-x-auto">
           {WORKSPACES.map((ws) => (
             <button
               key={`mob_${ws}`}
               type="button"
+              aria-current={workspace === ws ? 'true' : undefined}
               onClick={() => switchWorkspace(ws)}
               className="px-2.5 py-1 rounded-[2px] text-[11px] font-medium cursor-pointer whitespace-nowrap shrink-0"
               style={{
@@ -1518,6 +1633,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
 
       {/* Main Editor Area */}
       {workspace === 'Export' ? (
+        <React.Suspense fallback={<WorkspaceLoading />}>
         <ExportWorkspace
           project={project}
           renderQueue={renderQueue}
@@ -1532,9 +1648,10 @@ export const EditorShell: React.FC<EditorShellProps> = ({
           webmExport={webmExport}
           onDownloadProjectJson={downloadProjectJson}
         />
+        </React.Suspense>
       ) : (
-        <div className="flex-1 min-h-0 flex flex-col">
-          <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
+        <div className="ms-editor-main flex-1 min-h-0 flex flex-col">
+          <div className="ms-editor-stage flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
             {/* Left Vertical Tool Rail (Desktop) */}
             <div
               className="hidden md:flex flex-col items-center gap-1.5 py-2.5 w-12 border-r shrink-0"
@@ -1637,7 +1754,8 @@ export const EditorShell: React.FC<EditorShellProps> = ({
             </div>
 
             {/* Center Viewport: Script, Nodes, 3D Stage, or Composition Viewer */}
-            <div className={`${mobilePane === 'viewer' || workspace === 'Script' || workspace === 'Nodes' ? 'flex' : 'hidden lg:flex'} flex-1 min-h-0 min-w-0 flex-col`}>
+            <div className={`ms-editor-viewport ${mobilePane === 'viewer' || workspace === 'Script' || workspace === 'Nodes' ? 'flex' : 'hidden lg:flex'} flex-1 min-h-0 min-w-0 flex-col`}>
+              <React.Suspense fallback={<WorkspaceLoading />}>
               {workspace === 'Script' ? (
                 <ScriptWorkspace
                   project={project}
@@ -1722,11 +1840,12 @@ export const EditorShell: React.FC<EditorShellProps> = ({
                   onNativeFrameData={handleNativeFrameData}
                 />
               )}
+              </React.Suspense>
             </div>
 
             {/* Right Inspector / Effects / Media Dock */}
             {workspace !== 'Script' && workspace !== 'Nodes' && (
-              <div className={`${mobilePane === 'inspector' ? 'flex flex-1 min-h-0' : 'hidden lg:flex'} lg:flex-none`}>
+              <div className={`ms-inspector-dock ${mobilePane === 'inspector' ? 'flex flex-1 min-h-0' : 'hidden lg:flex'} lg:flex-none`}>
                 <InspectorPanel
                   project={project}
                   settings={settings}
@@ -1815,6 +1934,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
 
           {/* Bottom Dock: Color, Audio, or Timeline */}
           {workspace === 'Color' ? (
+            <React.Suspense fallback={<WorkspaceLoading />}>
             <ColorWorkspace
               project={project}
               currentTime={currentTime}
@@ -1823,7 +1943,9 @@ export const EditorShell: React.FC<EditorShellProps> = ({
                 onChangeProject({ ...project, updatedAt: 'Just now', colorGrade })
               }
             />
+            </React.Suspense>
           ) : workspace === 'Audio' ? (
+            <React.Suspense fallback={<WorkspaceLoading />}>
             <AudioWorkspace
               project={project}
               currentTime={currentTime}
@@ -1831,8 +1953,10 @@ export const EditorShell: React.FC<EditorShellProps> = ({
               onUpdateMasterGain={(masterGainDb) =>
                 onChangeProject({ ...project, masterGainDb })
               }
-              onUpdateLayer={(id, patch) => updateLayer(id, patch)}
+                            onUpdateLayer={(id, patch) => updateLayer(id, patch)}
+
             />
+            </React.Suspense>
           ) : (
             <TimelinePanel
               project={project}

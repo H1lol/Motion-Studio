@@ -1729,10 +1729,10 @@ bool Engine::clip_speed(TrackId track, ClipId clip, float* out) const {
 namespace {
 
 /** Bilinear RGBA8 resize used to normalise comp sources to the cook size. */
-void scale_rgba(const ImageBuffer& src, int w, int h, ImageBuffer& out) {
-    if (!src.valid() || w <= 0 || h <= 0) return;
-    if (src.width() == w && src.height() == h) { out.copy_from(src); return; }
-    if (!out.allocate(w, h, PixelFormat::RGBA8)) return;
+bool scale_rgba(const ImageBuffer& src, int w, int h, ImageBuffer& out) {
+    if (!src.valid() || w <= 0 || h <= 0) return false;
+    if (src.width() == w && src.height() == h) return out.copy_from(src);
+    if (!out.allocate(w, h, PixelFormat::RGBA8)) return false;
     const int sw = src.width(), sh = src.height();
     const float sx = static_cast<float>(sw) / static_cast<float>(w);
     const float sy = static_cast<float>(sh) / static_cast<float>(h);
@@ -1756,6 +1756,7 @@ void scale_rgba(const ImageBuffer& src, int w, int h, ImageBuffer& out) {
             }
         }
     }
+    return true;
 }
 
 } // namespace
@@ -1771,13 +1772,15 @@ Error Engine::read_comp_source(const GraphNode& node, double time_sec, int w, in
         const uint64_t revision = impl_->revision.load();
         if (impl_->comp_sequence.valid() && impl_->comp_sequence_frame == frame &&
             impl_->comp_sequence_rev == revision) {
-            scale_rgba(impl_->comp_sequence, w, h, out);
-            return out.valid() ? Error::success() : Error::make(ErrorCode::OutOfMemory, "comp read output");
+            if (!scale_rgba(impl_->comp_sequence, w, h, out))
+                return Error::make(ErrorCode::OutOfMemory, "comp read output");
+            return Error::success();
         }
         ImageBuffer sequence;
         Error e = player_->render_frame(time_sec, sequence);
         if (!e.ok() || !sequence.valid()) return e.ok() ? Error::make(ErrorCode::MediaDecodeFailed, "empty sequence frame") : e;
-        scale_rgba(sequence, w, h, out);
+        if (!scale_rgba(sequence, w, h, out))
+            return Error::make(ErrorCode::OutOfMemory, "comp read output");
         return Error::success();
     }
 
@@ -1805,8 +1808,9 @@ Error Engine::read_comp_source(const GraphNode& node, double time_sec, int w, in
     int64_t pts = 0;
     Error e = dec->read_video(frame, pts);
     if (!e.ok() || !frame.valid()) return Error::make(ErrorCode::MediaDecodeFailed, "comp read decoded no frame");
-    scale_rgba(frame, w, h, out);
-    return out.valid() ? Error::success() : Error::make(ErrorCode::OutOfMemory, "comp read output");
+    if (!scale_rgba(frame, w, h, out))
+        return Error::make(ErrorCode::OutOfMemory, "comp read output");
+    return Error::success();
 }
 
 bool Engine::comp_rendered() const {

@@ -11,13 +11,17 @@ import android.view.KeyEvent
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.WebResourceResponse
+import android.webkit.WebChromeClient
+import android.webkit.ValueCallback
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.core.content.FileProvider
 import com.motionstudio.app.export.BridgeExporter
 import com.motionstudio.app.export.ExportSettings
 import com.motionstudio.app.native.NativeEngine
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -34,6 +38,10 @@ import org.json.JSONObject
 class MainActivity : Activity() {
 
     private lateinit var webView: WebView
+    // Android WebView does not open <input type="file"> without a WebChromeClient.
+    // Keep the callback until the system document picker returns a URI selection.
+    private var pendingFileChooser: ValueCallback<Array<Uri>>? = null
+    private val fileChooserRequestCode = 0x4D53
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -46,11 +54,42 @@ class MainActivity : Activity() {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.allowFileAccess = false
-            settings.allowContentAccess = false
+            // SAF-selected content:// URIs are needed by WebView's file input.
+            // Local bundled assets remain origin-locked by AssetClient below.
+            settings.allowContentAccess = true
+            settings.allowFileAccessFromFileURLs = false
+            settings.allowUniversalAccessFromFileURLs = false
+            settings.javaScriptCanOpenWindowsAutomatically = false
+            settings.setSupportMultipleWindows(false)
+            settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             settings.mediaPlaybackRequiresUserGesture = false
-            settings.domStorageEnabled = true
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                settings.safeBrowsingEnabled = true
+            }
             addJavascriptInterface(EngineBridge(), "MotionStudioNative")
             webViewClient = AssetClient()
+            webChromeClient = object : WebChromeClient() {
+                override fun onShowFileChooser(
+                    view: WebView,
+                    filePathCallback: ValueCallback<Array<Uri>>,
+                    fileChooserParams: FileChooserParams,
+                ): Boolean {
+                    // A second picker request must not strand the previous callback.
+                    pendingFileChooser?.onReceiveValue(null)
+                    pendingFileChooser = filePathCallback
+                    return try {
+                        startActivityForResult(
+                            fileChooserParams.createIntent(),
+                            fileChooserRequestCode,
+                        )
+                        true
+                    } catch (_: Exception) {
+                        pendingFileChooser = null
+                        filePathCallback.onReceiveValue(null)
+                        false
+                    }
+                }
+            }
         }
         setContentView(webView)
         if (savedInstanceState == null) {
@@ -58,6 +97,20 @@ class MainActivity : Activity() {
         } else {
             webView.restoreState(savedInstanceState)
         }
+    }
+
+    @Deprecated("Deprecated in Android API; retained for WebView file chooser compatibility")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != fileChooserRequestCode) return
+        val callback = pendingFileChooser ?: return
+        pendingFileChooser = null
+        val results = if (resultCode == RESULT_OK) {
+            WebChromeClient.FileChooserParams.parseResult(resultCode, data)
+        } else {
+            null
+        }
+        callback.onReceiveValue(results)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -74,6 +127,8 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        pendingFileChooser?.onReceiveValue(null)
+        pendingFileChooser = null
         try {
             if (NativeEngine.available) NativeEngine.nativeShutdown()
         } catch (_: Throwable) {
@@ -236,6 +291,16 @@ class MainActivity : Activity() {
                 }
                 val w = size[0]
                 val h = size[1]
+                // PNG capture temporarily holds the native frame, Bitmap,
+                // compressed bytes and base64 string. Bound allocation first.
+                val frameBytes = w.toLong() * h.toLong() * 4L
+                val maxFrameBytes = 48L * 1024L * 1024L
+                if (w > 8192 || h > 8192 || frameBytes <= 0L || frameBytes > maxFrameBytes) {
+                    return JSONObject()
+                        .put("ok", false)
+                        .put("error", "Preview frame is too large for safe PNG capture. Lower preview resolution and try again.")
+                        .toString()
+                }
                 val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
                 try {
                     if (!NativeEngine.nativeCopyFrame(bitmap)) {
@@ -491,17 +556,51 @@ class MainActivity : Activity() {
     }
 
     private inner class AssetClient : WebViewClient() {
+        private fun isAppOrigin(uri: Uri): Boolean =
+            uri.scheme == "https" && uri.host == HOST && (uri.port == -1 || uri.port == 443)
+
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+            // The JavaScript bridge is privileged. Never let a link or redirect
+            // navigate this WebView onto a page outside the bundled app origin.
+            return !isAppOrigin(request.url)
+        }
+
         override fun shouldInterceptRequest(
             view: WebView,
             request: WebResourceRequest,
         ): WebResourceResponse? {
-            if (request.url.host != HOST) return null
+            if (!isAppOrigin(request.url)) {
+                // JavaScript interfaces are visible to frames too; block remote
+                // scripts, frames, fonts and other cross-origin subresources.
+                return WebResourceResponse(
+                    "text/plain",
+                    "utf-8",
+                    403,
+                    "Blocked by Motion Studio",
+                    emptyMap(),
+                    ByteArrayInputStream(ByteArray(0)),
+                )
+            }
             return openAsset(request.url.path.orEmpty())
         }
     }
 
     private fun openAsset(path: String): WebResourceResponse? {
         val name = path.removePrefix("/").ifEmpty { INDEX }
+        // Uri.path is already percent-decoded. Reject traversal segments before
+        // joining a request path to the bundled asset directory.
+        val segments = name.split('/')
+        if (name.startsWith('/') || '\\' in name ||
+            segments.any { it == "." || it == ".." || it.isEmpty() }) {
+            return WebResourceResponse(
+                "text/plain",
+                "utf-8",
+                400,
+                "Invalid asset path",
+                emptyMap(),
+                ByteArrayInputStream(ByteArray(0)),
+            )
+        }
         return try {
             val mime = mimeOf(name)
             WebResourceResponse(mime, if (mime.startsWith("text/")) "utf-8" else null, assets.open("web/$name"))

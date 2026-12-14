@@ -5,47 +5,52 @@
   :root,
   [data-theme="motion-dark"] {
     /* Neutral graphite chrome — reads like an NLE, not a web dashboard. */
-    --ms-bg: #0f0f11;
-    --ms-panel: #16161a;
-    --ms-panel-alt: #1b1b20;
-    --ms-surface: #25252b;
-    --ms-border: #2a2a31;
-    --ms-border-strong: #3b3b45;
-    --ms-text: #e7e7ea;
-    --ms-text-muted: #9a9aa4;
-    --ms-text-dim: #6d6d78;
+    --ms-bg: #0e0e10;
+    --ms-panel: #151519;
+    --ms-panel-alt: #1a1a1f;
+    --ms-surface: #24242a;
+    --ms-border: #2a2a32;
+    --ms-border-strong: #3c3c46;
+    --ms-text: #e8e8ec;
+    --ms-text-muted: #9a9aa5;
+    --ms-text-dim: #6a6a76;
     --ms-accent: #8b7cf6;
     --ms-accent-strong: #6d5ce7;
     --ms-accent-fg: #0b0914;
-    --ms-scrim: rgba(0, 0, 0, 0.62);
+    --ms-scrim: rgba(0, 0, 0, 0.64);
     --ms-selection: #4d7cff;
     --ms-viewer-bg: #08080a;
-    --ms-checker-a: #141418;
-    --ms-checker-b: #1b1b21;
-    /* Density scale: 22px controls, 24px rows, 2px radii. */
+    --ms-checker-a: #131317;
+    --ms-checker-b: #1a1a20;
+    --ms-playhead: #f0a020;
+    --ms-port: #5a8cff;
+    /* Density scale: compact controls, tight radii. */
     --ms-ctl-h: 22px;
     --ms-row-h: 24px;
     --ms-radius: 2px;
+    --ms-shadow-elevated: 0 12px 32px rgba(0, 0, 0, 0.45);
   }
 
   [data-theme="dark"] {
-    --ms-bg: #101013;
-    --ms-panel: #17171b;
-    --ms-panel-alt: #1c1c21;
-    --ms-surface: #26262c;
-    --ms-border: #2b2b32;
-    --ms-border-strong: #3d3d47;
-    --ms-text: #e9e9ec;
-    --ms-text-muted: #9ea0a8;
-    --ms-text-dim: #70707b;
+    --ms-bg: #0f0f12;
+    --ms-panel: #16161a;
+    --ms-panel-alt: #1b1b20;
+    --ms-surface: #25252b;
+    --ms-border: #2b2b33;
+    --ms-border-strong: #3e3e48;
+    --ms-text: #e9e9ed;
+    --ms-text-muted: #9e9ea8;
+    --ms-text-dim: #6e6e7a;
     --ms-accent: #8b7cf6;
     --ms-accent-strong: #6d5ce7;
     --ms-accent-fg: #0b0914;
-    --ms-scrim: rgba(0, 0, 0, 0.62);
+    --ms-scrim: rgba(0, 0, 0, 0.64);
     --ms-selection: #4d7cff;
     --ms-viewer-bg: #08080a;
-    --ms-checker-a: #151519;
-    --ms-checker-b: #1d1d23;
+    --ms-checker-a: #141418;
+    --ms-checker-b: #1c1c22;
+    --ms-playhead: #f0a020;
+    --ms-port: #5a8cff;
   }
 
   [data-theme="light"] {
@@ -66,6 +71,9 @@
     --ms-viewer-bg: #dfe2e8;
     --ms-checker-a: #d8dae1;
     --ms-checker-b: #e7e9ee;
+    --ms-playhead: #c87800;
+    --ms-port: #2563eb;
+    --ms-shadow-elevated: 0 12px 28px rgba(20, 24, 40, 0.12);
   }
 
   [data-theme="high-contrast"] {
@@ -86,6 +94,8 @@
     --ms-viewer-bg: #000000;
     --ms-checker-a: #101014;
     --ms-checker-b: #1e1e25;
+    --ms-playhead: #ffb020;
+    --ms-port: #7aa2ff;
   }
 
   html,
@@ -101,7 +111,6 @@
     line-height: 1.35;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
-    /* Phone first: no rubber-band page, no double-tap zoom, no grey flashes. */
     overscroll-behavior: none;
     -webkit-tap-highlight-color: transparent;
     -webkit-text-size-adjust: 100%;
@@ -116,7 +125,7 @@
   h3,
   .font-display {
     font-family: "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
-    letter-spacing: -0.01em;
+    letter-spacing: -0.015em;
   }
 
   .font-mono,
@@ -130,17 +139,17 @@
   }
 
   :focus-visible {
-    outline: 1px solid var(--ms-selection);
+    outline: 1.5px solid var(--ms-selection);
     outline-offset: 1px;
   }
 
   ::selection {
-    background: color-mix(in srgb, var(--ms-selection) 35%, transparent);
+    background: color-mix(in srgb, var(--ms-selection) 38%, transparent);
   }
 }
 
 @layer components {
-  /* Compact panel section header: uppercase 10px, 24px tall, hairline rule. */
+  /* Compact panel section header */
   .ms-label {
     font-size: 10px;
     font-weight: 600;
@@ -149,6 +158,16 @@
     color: var(--ms-text-dim);
   }
 
+  .ms-panel-header {
+    display: flex;
+    align-items: center;
+    height: 28px;
+    padding: 0 8px;
+    border-bottom: 1px solid var(--ms-border);
+    background: var(--ms-panel-alt);
+    gap: 6px;
+    flex-shrink: 0;
+  }
 
   .ms-btn {
     display: inline-flex;
@@ -165,11 +184,16 @@
     font-weight: 500;
     white-space: nowrap;
     cursor: pointer;
-    transition: background-color 90ms linear, color 90ms linear, border-color 90ms linear;
+    transition:
+      background-color 80ms linear,
+      color 80ms linear,
+      border-color 80ms linear,
+      box-shadow 80ms linear;
   }
   .ms-btn:hover {
     background: var(--ms-surface);
     color: var(--ms-text);
+    border-color: var(--ms-border-strong);
   }
   .ms-btn[aria-pressed="true"],
   .ms-btn.is-active {
@@ -200,7 +224,6 @@
     background: var(--ms-surface);
   }
 
-
   .ms-tab {
     height: 24px;
     padding: 0 9px;
@@ -212,6 +235,7 @@
     font-weight: 500;
     white-space: nowrap;
     cursor: pointer;
+    transition: color 80ms linear, border-color 80ms linear;
   }
   .ms-tab:hover {
     color: var(--ms-text);
@@ -221,15 +245,35 @@
     border-bottom-color: var(--ms-accent);
   }
 
-
-
-  /* Theme-aware modal scrim: 62% black on dark, a light neutral veil on light. */
   .ms-scrim {
     background-color: var(--ms-scrim);
   }
 
+  /* Node graph ports */
+  .ms-port {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--ms-port);
+    border: 1px solid color-mix(in srgb, var(--ms-port) 40%, #000);
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+  }
 
-  /* Flat, neutral range inputs — no glossy violet track. */
+  /* Timeline playhead */
+  .ms-playhead {
+    width: 1px;
+    background: var(--ms-playhead);
+    box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.4);
+  }
+  .ms-playhead-head {
+    width: 9px;
+    height: 9px;
+    margin-left: -4px;
+    background: var(--ms-playhead);
+    clip-path: polygon(50% 100%, 0 0, 100% 0);
+  }
+
+  /* Flat range inputs */
   input[type="range"] {
     -webkit-appearance: none;
     appearance: none;
@@ -269,6 +313,11 @@
   input[type="range"].accent-violet-500 {
     accent-color: var(--ms-accent);
   }
+
+  /* Elevated panel / menu */
+  .ms-elevated {
+    box-shadow: var(--ms-shadow-elevated);
+  }
 }
 
 .ms-checkerboard {
@@ -282,10 +331,7 @@
   background-position: 0 0, 0 10px, 10px -10px, -10px 0;
 }
 
-/* -------------------------------------------------------------------------
- * Phone layout (19.5:9 and similar tall screens, 360-430 CSS px wide).
- * Bigger tap targets, safe-area insets and no desktop-only hover effects.
- * ---------------------------------------------------------------------- */
+/* Phone layout */
 @media (max-width: 640px) {
   :root {
     --ms-ctl-h: 32px;
@@ -311,6 +357,11 @@
     font-size: 12px;
   }
 
+  .ms-panel-header {
+    height: 36px;
+    padding: 0 10px;
+  }
+
   input[type="range"] {
     height: 26px;
   }
@@ -333,7 +384,6 @@
   }
 }
 
-/* Folded phone timeline: keep the action bar, hide the tracks and the ruler. */
 .ms-timeline-collapsed > *:not(:first-child) {
   display: none;
 }
@@ -359,4 +409,69 @@
 ::-webkit-scrollbar-thumb:hover {
   background: #4a4a56;
   background-clip: content-box;
+}
+
+
+/* Motion Studio workstation visual system */
+.ms-editor-shell,.ms-home-shell{background:radial-gradient(ellipse at 50% -20%,rgba(139,119,255,.09),transparent 48%),var(--ms-bg)!important}
+.ms-editor-shell header{min-height:52px}
+.ms-editor-shell button,.ms-home-shell button{transition:background-color .14s ease,border-color .14s ease,color .14s ease,transform .14s ease,box-shadow .14s ease}
+.ms-editor-shell button:active,.ms-home-shell button:active{transform:scale(.975)}
+.ms-editor-shell .ms-btn{border-radius:9px;min-height:36px;padding-inline:12px}
+.ms-editor-shell .ms-tab{height:40px;padding-inline:14px;font-size:12px;letter-spacing:.01em}
+.ms-editor-shell .ms-tab.is-active{color:var(--ms-accent);border-bottom:2px solid var(--ms-accent)}
+.ms-workspace-bar{min-height:46px;padding:4px 10px!important;background:color-mix(in srgb,var(--ms-panel-alt) 96%,transparent)!important;backdrop-filter:blur(18px)}
+.ms-workspace-bar>div:first-child{gap:4px}
+.ms-workspace-bar>div:first-child button{min-height:34px;border-radius:8px;padding-inline:13px!important;font-size:12px!important}
+.ms-editor-main,.ms-editor-stage{min-height:0}
+.ms-editor-viewport{background:#080a10;min-width:0}
+.ms-inspector-dock{background:linear-gradient(180deg,var(--ms-panel),var(--ms-panel-alt))!important;border-color:var(--ms-border)!important}
+.ms-inspector-dock input,.ms-inspector-dock select,.ms-inspector-dock textarea{border-radius:8px!important;min-height:38px}
+.ms-editor-main>:last-child{min-height:0;background:var(--ms-panel);border-top:1px solid var(--ms-border)}
+.ms-editor-shell .ms-btn:not(.ms-btn--accent){background:#171e2a;border-color:#303b4e;color:#c2ccdc}
+.ms-editor-shell .ms-btn--accent{background:linear-gradient(135deg,#b3a4ff,#8f7cf1);border-color:transparent;box-shadow:0 5px 18px rgba(139,119,255,.2)}
+.ms-home-shell header{min-height:58px!important;padding-inline:18px!important;background:color-mix(in srgb,var(--ms-panel) 94%,transparent)!important;backdrop-filter:blur(18px)}
+.ms-home-shell header img{width:30px!important;height:30px!important;border-radius:8px!important}
+.ms-home-shell h1{letter-spacing:-.04em;line-height:1.08}
+.ms-home-shell input{min-height:44px;border-radius:10px!important;padding-inline:14px!important}
+.ms-home-shell input[aria-label="Filter recent projects"]{padding-left:34px!important}
+.ms-home-shell [class*="rounded-[4px]"]{border-radius:14px!important}
+@media(max-width:640px){
+ html,body,#root{font-size:14px}
+ .ms-editor-shell{height:100dvh!important}
+ .ms-editor-shell>header{min-height:54px!important;padding-inline:10px!important;gap:8px;background:var(--ms-panel)!important}
+ .ms-editor-shell>header button{min-width:38px;min-height:38px;border-radius:10px!important}
+ .ms-editor-shell>header .ms-btn--accent{min-width:44px}
+ .ms-workspace-bar{min-height:46px;overflow:hidden;gap:6px}
+ .ms-workspace-bar>div:first-child{flex:1;min-width:0;overflow-x:auto;scrollbar-width:none}
+ .ms-workspace-bar>div:first-child button{flex:0 0 auto;min-height:36px;padding-inline:12px!important}
+ .ms-workspace-bar>div:last-child{display:none!important}
+ .ms-editor-main{display:flex;flex:1 1 auto;min-height:0}
+ .ms-editor-stage{display:flex;flex:1 1 auto;min-height:0;overflow:hidden}
+ .ms-editor-viewport{flex:1 1 auto;min-height:180px;overflow:hidden;background:radial-gradient(ellipse at center,var(--ms-panel-alt) 0%,var(--ms-viewer-bg) 72%)}
+ .ms-inspector-dock{flex:1 1 auto!important;min-height:0;overflow:hidden;border-top:1px solid #303a4b!important}
+ .ms-inspector-dock>div:first-child{min-height:46px;padding-inline:8px}
+ .ms-inspector-dock .ms-tab{min-height:42px}
+ .ms-editor-main>:last-child{flex:0 0 clamp(218px,34dvh,330px);max-height:40dvh;min-height:218px;overflow:hidden;display:flex;flex-direction:column}
+ .ms-editor-main>:last-child>*{flex:1 1 auto;min-height:0}
+ .ms-editor-shell .ms-btn{min-height:38px;border-radius:10px}
+ .ms-editor-shell input,.ms-editor-shell select{min-height:38px}
+ .ms-home-shell header{min-height:58px!important}
+ .ms-home-shell h1{font-size:clamp(28px,7vw,38px)!important}
+ .ms-home-shell button{min-height:42px}
+ .ms-home-shell input{min-height:46px}
+}
+@media(min-width:641px){.ms-editor-stage{background:#0b0f17}.ms-editor-viewport{border-right:1px solid var(--ms-border)}}
+
+@media(max-width:640px){
+ .ms-workspace-bar>div:last-child{
+   display:flex!important; flex:0 0 auto; align-items:center;
+   padding:3px; border-radius:10px; gap:2px;
+   background:#0d121b!important; border:1px solid #293447!important;
+ }
+ .ms-workspace-bar>div:last-child button{
+   min-height:32px; padding:0 9px!important; border-radius:7px!important;
+   font-size:11px!important; white-space:nowrap;
+ }
+ .ms-workspace-bar>div:first-child{max-width:calc(100% - 112px)}
 }

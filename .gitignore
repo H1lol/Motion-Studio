@@ -1,1 +1,9 @@
 artifacts/
+node_modules/
+dist/
+build/
+shots/
+shot-*.png
+ready-check*.png
+tmp/
+*.log

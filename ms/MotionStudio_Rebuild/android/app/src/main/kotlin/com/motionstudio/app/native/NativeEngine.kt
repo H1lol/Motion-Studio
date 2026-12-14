@@ -225,6 +225,8 @@ object NativeEngine {
     // ---- Comp network (node graph) ----
     external fun nativeCompNodeCount(): Int
     external fun nativeCompNodeAt(index: Int, out: IntArray): Boolean
+    /** Precise floating-point layout coordinates for the node at [index]. */
+    external fun nativeCompNodePos(index: Int): FloatArray?
     external fun nativeCompEdgeCount(): Int
     external fun nativeCompEdgeAt(index: Int, out: IntArray): Boolean
     external fun nativeCompAddNode(op: Int, x: Float, y: Float): Int

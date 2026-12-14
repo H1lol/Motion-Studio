@@ -11,15 +11,15 @@ interface SettingsModalProps {
 }
 
 const THEMES: { id: StudioTheme; label: string; desc: string }[] = [
-  { id: 'motion-dark', label: 'Motion Dark', desc: 'Deep charcoal with violet accent' },
-  { id: 'dark', label: 'Dark Slate', desc: 'Neutral cool graphite surfaces' },
-  { id: 'light', label: 'Studio Light', desc: 'High-clarity daylight workspace' },
-  { id: 'high-contrast', label: 'High Contrast', desc: 'Pure black with crisp borders' },
+  { id: 'motion-dark', label: 'Motion Dark', desc: 'Graphite NLE chrome' },
+  { id: 'dark', label: 'Dark Slate', desc: 'Cool neutral panels' },
+  { id: 'light', label: 'Studio Light', desc: 'Daylight clarity' },
+  { id: 'high-contrast', label: 'High Contrast', desc: 'Pure black / crisp' },
 ];
 
 const ACCENTS = [
-  { label: 'Motion Violet', value: '#a78bfa' },
-  { label: 'Cobalt Blue', value: '#60a5fa' },
+  { label: 'Violet', value: '#a78bfa' },
+  { label: 'Cobalt', value: '#60a5fa' },
   { label: 'Emerald', value: '#34d399' },
   { label: 'Amber', value: '#fbbf24' },
 ];
@@ -56,10 +56,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="settings-title"
-      className="fixed inset-0 z-50 flex items-center justify-center ms-scrim p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center ms-scrim p-3"
     >
       <div
-        className="w-full max-w-2xl rounded-[3px] border shadow-2xl overflow-hidden flex flex-col max-h-[85vh]"
+        className="w-full max-w-xl rounded-[2px] border shadow-2xl overflow-hidden flex flex-col max-h-[85vh]"
         style={{
           backgroundColor: 'var(--ms-panel)',
           borderColor: 'var(--ms-border-strong)',
@@ -67,31 +67,31 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         }}
       >
         <div
-          className="flex items-center justify-between px-5 py-4 border-b"
+          className="flex items-center justify-between px-3.5 h-9 border-b"
           style={{ borderColor: 'var(--ms-border)' }}
         >
-          <h2 id="settings-title" className="font-display text-[13px] font-semibold">
-            Studio Settings
+          <h2 id="settings-title" className="font-display text-[12px] font-semibold">
+            Settings
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close settings"
-            className="p-1.5 rounded-[2px] hover:bg-white/5 cursor-pointer"
+            className="p-1 rounded-[2px] hover:bg-white/5 cursor-pointer"
           >
-            <X className="w-4 h-4" />
+            <X className="w-3.5 h-3.5" />
           </button>
         </div>
 
         <div className="flex flex-1 min-h-0 flex-col sm:flex-row">
           <nav
-            className="sm:w-44 border-b sm:border-b-0 sm:border-r p-2 flex sm:flex-col gap-1 shrink-0 overflow-x-auto"
+            className="sm:w-36 border-b sm:border-b-0 sm:border-r p-1.5 flex sm:flex-col gap-0.5 shrink-0 overflow-x-auto"
             style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
           >
             {(
               [
                 ['appearance', 'Appearance'],
-                ['editor', 'Timeline & Snap'],
+                ['editor', 'Editor'],
                 ['plugins', 'Effect Packs'],
                 ['about', 'About'],
               ] as const
@@ -100,7 +100,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 key={id}
                 type="button"
                 onClick={() => setTab(id)}
-                className="px-3 py-2 rounded-[3px] text-left text-[11px] font-medium whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                className="px-2.5 py-1.5 rounded-[2px] text-left text-[11px] font-medium whitespace-nowrap shrink-0 cursor-pointer"
                 style={{
                   backgroundColor: tab === id ? 'var(--ms-surface)' : 'transparent',
                   color: tab === id ? 'var(--ms-accent)' : 'var(--ms-text-muted)',
@@ -111,14 +111,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             ))}
           </nav>
 
-          <div className="flex-1 p-3.5 overflow-y-auto flex flex-col gap-5">
+          <div className="flex-1 p-3 overflow-y-auto flex flex-col gap-4">
             {tab === 'appearance' && (
               <>
                 <div>
-                  <h3 className="ms-label mb-3" style={{ color: 'var(--ms-text-muted)' }}>
-                    Theme Preset
-                  </h3>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <h3 className="ms-label mb-2">Theme</h3>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                     {THEMES.map((t) => {
                       const active = settings.theme === t.id;
                       return (
@@ -126,14 +124,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           key={t.id}
                           type="button"
                           onClick={() => onUpdate({ ...settings, theme: t.id })}
-                          className="p-3 rounded-[3px] border text-left cursor-pointer transition-colors"
+                          className="p-2 rounded-[2px] border text-left cursor-pointer"
                           style={{
                             backgroundColor: active ? 'var(--ms-surface)' : 'var(--ms-panel-alt)',
                             borderColor: active ? 'var(--ms-accent)' : 'var(--ms-border)',
                           }}
                         >
-                          <div className="text-[12px] font-medium">{t.label}</div>
-                          <div className="text-[11px] mt-0.5" style={{ color: 'var(--ms-text-muted)' }}>
+                          <div className="text-[11px] font-medium">{t.label}</div>
+                          <div className="text-[10px]" style={{ color: 'var(--ms-text-muted)' }}>
                             {t.desc}
                           </div>
                         </button>
@@ -143,10 +141,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
 
                 <div>
-                  <h3 className="ms-label mb-3" style={{ color: 'var(--ms-text-muted)' }}>
-                    Accent Color
-                  </h3>
-                  <div className="flex flex-wrap gap-2.5">
+                  <h3 className="ms-label mb-2">Accent</h3>
+                  <div className="flex flex-wrap gap-1.5">
                     {ACCENTS.map((a) => {
                       const active = settings.accentColor === a.value;
                       return (
@@ -154,14 +150,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           key={a.value}
                           type="button"
                           onClick={() => onUpdate({ ...settings, accentColor: a.value })}
-                          className="inline-flex items-center gap-2 px-3 py-1.5 rounded-[3px] border text-[11px] font-medium cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-2 py-1 rounded-[2px] border text-[11px] font-medium cursor-pointer"
                           style={{
                             borderColor: active ? a.value : 'var(--ms-border)',
                             backgroundColor: 'var(--ms-panel-alt)',
                           }}
                         >
                           <span
-                            className="w-3 h-3 rounded-full shrink-0"
+                            className="w-2.5 h-2.5 rounded-full shrink-0"
                             style={{ backgroundColor: a.value }}
                           />
                           <span>{a.label}</span>
@@ -174,58 +170,61 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             )}
 
             {tab === 'editor' && (
-              <div className="flex flex-col gap-3">
-                <label className="flex items-center justify-between p-3 rounded-[3px] border cursor-pointer" style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}>
-                  <div>
-                    <div className="text-[12px] font-medium">Default Timeline Snapping</div>
-                    <div className="text-[11px]" style={{ color: 'var(--ms-text-muted)' }}>
-                      Snap playhead and clips to markers and frame boundaries
+              <div className="flex flex-col gap-2">
+                {(
+                  [
+                    [
+                      'defaultSnap',
+                      'Timeline Snap',
+                      'Snap playhead and clips to markers / frames',
+                    ],
+                    [
+                      'showSafeAreas',
+                      'Broadcast Safe Areas',
+                      '90% action / 80% title guides in viewer',
+                    ],
+                    [
+                      'autosaveEnabled',
+                      'Autosave',
+                      'Persist edits to local storage',
+                    ],
+                  ] as const
+                ).map(([key, title, desc]) => (
+                  <label
+                    key={key}
+                    className="flex items-center justify-between p-2.5 rounded-[2px] border cursor-pointer gap-3"
+                    style={{
+                      borderColor: 'var(--ms-border)',
+                      backgroundColor: 'var(--ms-panel-alt)',
+                    }}
+                  >
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-medium">{title}</div>
+                      <div className="text-[10px]" style={{ color: 'var(--ms-text-muted)' }}>
+                        {desc}
+                      </div>
                     </div>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={settings.defaultSnap}
-                    onChange={(e) => onUpdate({ ...settings, defaultSnap: e.target.checked })}
-                    className="w-4 h-4 accent-violet-500"
-                  />
-                </label>
+                    <input
+                      type="checkbox"
+                      checked={settings[key]}
+                      onChange={(e) => onUpdate({ ...settings, [key]: e.target.checked })}
+                      className="w-3.5 h-3.5 accent-violet-500 shrink-0"
+                    />
+                  </label>
+                ))}
 
-                <label className="flex items-center justify-between p-3 rounded-[3px] border cursor-pointer" style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}>
-                  <div>
-                    <div className="text-[12px] font-medium">Show Broadcast Safe Areas</div>
-                    <div className="text-[11px]" style={{ color: 'var(--ms-text-muted)' }}>
-                      Overlay 90% action and 80% title safe guides in viewer
-                    </div>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={settings.showSafeAreas}
-                    onChange={(e) => onUpdate({ ...settings, showSafeAreas: e.target.checked })}
-                    className="w-4 h-4 accent-violet-500"
-                  />
-                </label>
-
-                <label className="flex items-center justify-between p-3 rounded-[3px] border cursor-pointer" style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}>
-                  <div>
-                    <div className="text-[12px] font-medium">Local Browser Autosave</div>
-                    <div className="text-[11px]" style={{ color: 'var(--ms-text-muted)' }}>
-                      Persist project edits and layer keyframes automatically
-                    </div>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={settings.autosaveEnabled}
-                    onChange={(e) => onUpdate({ ...settings, autosaveEnabled: e.target.checked })}
-                    className="w-4 h-4 accent-violet-500"
-                  />
-                </label>
-
-                <div className="p-3 rounded-[3px] border flex flex-col gap-2" style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}>
+                <div
+                  className="p-2.5 rounded-[2px] border flex flex-col gap-1.5"
+                  style={{
+                    borderColor: 'var(--ms-border)',
+                    backgroundColor: 'var(--ms-panel-alt)',
+                  }}
+                >
                   <div className="flex items-center justify-between gap-2">
                     <div>
-                      <div className="text-[12px] font-medium">Hotkey Keymap Preset</div>
-                      <div className="text-[11px]" style={{ color: 'var(--ms-text-muted)' }}>
-                        Switch between Studio, After Effects, Nuke, or Blender navigation
+                      <div className="text-[11px] font-medium">Hotkey Preset</div>
+                      <div className="text-[10px]" style={{ color: 'var(--ms-text-muted)' }}>
+                        AE / Nuke / Blender navigation maps
                       </div>
                     </div>
                     <select
@@ -237,73 +236,95 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           hotkeyPreset: e.target.value as StudioSettings['hotkeyPreset'],
                         })
                       }
-                      className="px-2.5 py-1.5 rounded-[2px] border text-[11px]"
-                      style={{ backgroundColor: 'var(--ms-panel)', borderColor: 'var(--ms-border)' }}
+                      className="px-2 py-1 rounded-[2px] border text-[11px]"
+                      style={{
+                        backgroundColor: 'var(--ms-panel)',
+                        borderColor: 'var(--ms-border)',
+                      }}
                     >
-                      <option value="default">MotionStudio Default</option>
+                      <option value="default">MotionStudio</option>
                       <option value="after-effects">After Effects</option>
-                      <option value="nuke">Nuke Node</option>
-                      <option value="blender">Blender 3D</option>
+                      <option value="nuke">Nuke</option>
+                      <option value="blender">Blender</option>
                     </select>
                   </div>
-                  <div className="text-[11px] font-mono pt-1" style={{ color: 'var(--ms-text-dim)' }}>
-                    Space Play/Pause · Ctrl/Cmd+K Command Palette · S Split Clip · M Marker · Ctrl/Cmd+Z Undo · ? All Shortcuts
+                  <div
+                    className="text-[10px] font-mono pt-1 border-t"
+                    style={{ borderColor: 'var(--ms-border)', color: 'var(--ms-text-dim)' }}
+                  >
+                    Space · ⌘K · S split · M marker · ⌘Z · ? shortcuts
                   </div>
                 </div>
               </div>
             )}
 
             {tab === 'plugins' && (
-              <div className="flex flex-col gap-2.5">
-                <p className="text-[11px]" style={{ color: 'var(--ms-text-muted)' }}>
-                  Built-in offline effects and community packs from H1lol/ms-effects catalog.
+              <div className="flex flex-col gap-1.5">
+                <p className="text-[10px]" style={{ color: 'var(--ms-text-muted)' }}>
+                  Built-in offline effects + community packs.
                 </p>
                 {EFFECTS_CATALOG.filter((fx) => !fx.builtin).map((fx) => {
                   const installed = settings.installedPackIds.includes(fx.id);
                   return (
                     <div
                       key={fx.id}
-                      className="flex items-center justify-between p-3 rounded-[3px] border"
-                      style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
+                      className="flex items-center justify-between p-2 rounded-[2px] border gap-2"
+                      style={{
+                        borderColor: 'var(--ms-border)',
+                        backgroundColor: 'var(--ms-panel-alt)',
+                      }}
                     >
-                      <div>
-                        <div className="text-[12px] font-medium">{fx.name}</div>
-                        <div className="text-[11px]" style={{ color: 'var(--ms-text-muted)' }}>
+                      <div className="min-w-0">
+                        <div className="text-[11px] font-medium truncate">{fx.name}</div>
+                        <div className="text-[10px]" style={{ color: 'var(--ms-text-muted)' }}>
                           {fx.category} · {fx.packName}
                         </div>
                       </div>
                       <button
                         type="button"
                         onClick={() => togglePack(fx.id)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[2px] text-[11px] font-medium border cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-[2px] text-[10px] font-medium border cursor-pointer shrink-0"
                         style={{
                           borderColor: installed ? 'var(--ms-accent)' : 'var(--ms-border)',
                           color: installed ? 'var(--ms-accent)' : 'var(--ms-text)',
                         }}
                       >
-                        {installed ? <Check className="w-3.5 h-3.5" /> : <Download className="w-3.5 h-3.5" />}
-                        <span>{installed ? 'Installed' : 'Install Pack'}</span>
+                        {installed ? (
+                          <Check className="w-3 h-3" />
+                        ) : (
+                          <Download className="w-3 h-3" />
+                        )}
+                        <span>{installed ? 'On' : 'Install'}</span>
                       </button>
                     </div>
                   );
                 })}
+                {EFFECTS_CATALOG.filter((fx) => !fx.builtin).length === 0 && (
+                  <p className="text-[11px]" style={{ color: 'var(--ms-text-dim)' }}>
+                    All effects are built-in. Community packs appear here when available.
+                  </p>
+                )}
               </div>
             )}
 
             {tab === 'about' && (
-              <div className="flex items-start gap-4">
+              <div className="flex items-start gap-3">
                 <img
                   src="/branding/ic_motion_studio_logo.png"
                   alt="MotionStudio mark"
-                  className="w-14 h-14 rounded-[3px] shrink-0"
+                  className="w-12 h-12 rounded-[2px] shrink-0"
                 />
-                <div className="text-[12px] leading-relaxed">
-                  <div className="font-display font-bold text-[13px]">MotionStudio 2026.0.0-alpha</div>
+                <div className="text-[11px] leading-relaxed">
+                  <div className="font-display font-bold text-[12px]">MotionStudio</div>
                   <p className="mt-1" style={{ color: 'var(--ms-text-muted)' }}>
-                    Open-source non-linear video editing, keyframe motion graphics, node compositing, and 3D stage workspace.
+                    Frame-accurate NLE · node compositor · keyframe motion · color · 3D stage ·
+                    procedural script — built to compete with desktop compositing stacks.
                   </p>
-                  <p className="mt-2 text-[11px] font-mono" style={{ color: 'var(--ms-text-dim)' }}>
-                    License: GPL-3.0 · Web Studio Runtime
+                  <p
+                    className="mt-2 text-[10px] font-mono"
+                    style={{ color: 'var(--ms-text-dim)' }}
+                  >
+                    2026.0 · GPL-3.0 · C++ engine + Web UI
                   </p>
                 </div>
               </div>

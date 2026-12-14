@@ -18,9 +18,10 @@ android/
         │   │   └── ms_jni_bridge.cpp   JNI over the C ABI
         │   ├── assets/web/          Generated: Vite build of the web UI (see below)
         │   └── kotlin/com/motionstudio/app/
-        │       ├── MainActivity.kt     WebView shell (the app's only screen)
+        │       ├── MainActivity.kt     WebView shell + MotionStudioNative JS bridge
         │       ├── native/NativeEngine.kt
         │       ├── editor/EditorEngine.kt, TimelineRuler.kt
+        │       ├── export/BridgeExporter.kt   MediaCodec MP4 from bridge
         │       ├── audio/NativeAudioPlayer.kt   AudioTrack <- engine PCM
         │       ├── data/ProjectStore.kt, SettingsStore.kt
         │       └── model/ProjectDoc.kt
@@ -33,9 +34,10 @@ android/
   compositing, audio mix and master chain live in the engine. Kotlin re-parses
   the JSON for drawing only and never writes its own schema.
 - **Kotlin owns the device.** Lifecycle, Storage Access Framework imports,
-  `AudioTrack` output, file storage, preferences.
+  `AudioTrack` output, file storage, preferences, MediaCodec export, share sheet.
 - **One bridge.** Every engine call goes through `NativeEngine` (JNI) →
-  `native/cpp/bridge/ms_bridge.h`.
+  `native/cpp/bridge/ms_bridge.h`, exposed to the WebView as
+  `window.MotionStudioNative`.
 
 ## Build
 
@@ -70,14 +72,22 @@ so the desktop test binaries are not built for Android.
 Working: `MainActivity` opens a WebView over the web UI bundled in `assets/web`
 (the Vite build of the TypeScript/Tailwind app), served from an https origin
 that is answered out of the APK — no network needed, no `file://` module
-restrictions. The engine still builds and loads over JNI; the Kotlin stores,
-preview-quality selection, timeline ruler math and `AudioTrack` player are
-covered by JVM unit tests.
+restrictions. The engine builds and loads over JNI.
 
-Not working in the APK: the UI's `fetch('/api/engine/...')` calls target the Node
-dev server (`server.ts`), which is not bundled, so those requests fail and the
-UI runs without the HTTP engine path. Google Fonts links in `index.html` need
-network too and silently fall back to system fonts offline.
+**Device path is the JS bridge**, not HTTP:
+
+- `window.MotionStudioNative.health / init / loadProject / seek / play / pause`
+- `renderFrame` / `renderFramePng` for preview frames
+- `export` → MediaCodec MP4 via `BridgeExporter`
+- `shareExport` → system share sheet (FileProvider)
+- undo/redo, effectAdd / effectSetParam / effectRemove, importMedia / addClip
+
+`nativeClient.ts` prefers the bridge when present and falls back to
+`/api/engine/*` only for desktop Node. The APK does **not** need the Node
+dev server.
+
+Google Fonts links in `index.html` need network and fall back to system fonts
+offline.
 
 ## The bundled UI (`assets/web`)
 
@@ -96,6 +106,5 @@ step with the TypeScript sources at the repository root
 So changing the UI needs no manual copy step: rebuild the APK. To refresh the
 bundle without assembling, run `./gradlew :app:syncWebUi` in `android/`.
 
-Not wired to the device yet: hardware video decode (imports are probed/decoded
-through the engine's CLI paths) and video encoding (the native export path
-shells out to `ffmpeg`, which is not bundled with the APK).
+Still evolving: hardware video decode for large imports, longer export caps,
+and golden-image CI re-baseline.

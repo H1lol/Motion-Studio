@@ -116,7 +116,16 @@ public:
   explicit TimelineAudioPlayback(ProjectSession* session = nullptr,
                                  FFmpegPaths paths = {});
 
-  void set_session(ProjectSession* s) { session_ = s; }
+  void set_session(ProjectSession* s) {
+    if (session_ == s) return;
+    session_ = s;
+    decoders_.clear();
+    decoder_last_use_.clear();
+    decoder_use_clock_ = 0;
+    track_chains_.clear();
+    track_scratch_.clear();
+    meter_.reset();
+  }
   Error prepare();
   Error play();
   void pause();
@@ -149,14 +158,20 @@ private:
    * the delay lines and reverb tails on every audio callback.
    */
   void sync_track_chains();
+  void touch_decoder(const std::string& path);
+  void trim_decoder_cache();
 
   ProjectSession* session_ = nullptr;
   FFmpegPaths paths_;
   TimeSec time_ = 0;
   bool playing_ = false;
   float fps_ = 24.f;
-  // cache path -> decoder
+  // Path -> decoded media; LRU accounting bounds long-session PCM retention.
   std::unordered_map<std::string, std::unique_ptr<AudioDecoderFFmpeg>> decoders_;
+  std::unordered_map<std::string, uint64_t> decoder_last_use_;
+  uint64_t decoder_use_clock_ = 0;
+  static constexpr size_t kMaxCachedAudioBytes = 128u * 1024u * 1024u;
+  static constexpr size_t kMaxCachedAudioDecoders = 8;
   // One stateful chain per track that carries inserts, keyed by track id.
   std::unordered_map<TrackId, AudioEffectChain> track_chains_;
   // Scratch mix for a track with inserts, reused between blocks.

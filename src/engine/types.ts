@@ -195,10 +195,23 @@ export interface MediaAsset {
   proxyEnabled?: boolean;
 }
 
+/** Node categories aligned with Nuke/Houdini-style graph operators. */
+export type GraphNodeCategory =
+  | 'Input'
+  | 'Color'
+  | 'Blur'
+  | 'Keying'
+  | 'Stylize'
+  | 'Glow'
+  | 'Merge'
+  | 'Transform'
+  | 'Utility'
+  | 'Output';
+
 export interface GraphNode {
   id: string;
   title: string;
-  category: 'Input' | 'Color' | 'Blur' | 'Merge' | 'Transform' | 'Output';
+  category: GraphNodeCategory;
   x: number;
   y: number;
   bypassed: boolean;

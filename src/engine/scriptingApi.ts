@@ -48,6 +48,49 @@ ms.setGrade({ contrast: 114, saturation: 112, lutId: "teal_orange", lutIntensity
 ms.addCaption(0.5, 3.2, "MOTION STUDIO · PROCEDURAL PIPELINE");
 ms.log("Applied Teal & Orange LUT + caption cue");`,
   },
+  {
+    id: 'light-leak-stack',
+    title: 'Light Leak + Grain Stack',
+    code: `// Stylize the top layer with a warm leak and film grain
+const layers = ms.listLayers();
+if (layers[0]) {
+  ms.addEffect(layers[0].id, "org.motionstudio.light_leak");
+  ms.addEffect(layers[0].id, "org.motionstudio.noise");
+  ms.log("Light leak + grain on", layers[0].name);
+} else {
+  const id = ms.addLayer("shape", { name: "Leak Plate", shapeKind: "rounded", width: 960, height: 540, fillColor: "#1a1430" });
+  ms.addEffect(id, "org.motionstudio.light_leak");
+  ms.addEffect(id, "org.motionstudio.noise");
+  ms.log("Created plate with light leak + grain");
+}`,
+  },
+  {
+    id: 'chroma-ready',
+    title: 'Chroma Key Ready Plate',
+    code: `// Green solid + chroma key effect preconfigured for spill kill
+const id = ms.addLayer("shape", {
+  name: "Key Plate",
+  shapeKind: "rect",
+  width: 1920,
+  height: 1080,
+  fillColor: "#19c95a",
+});
+ms.addEffect(id, "org.motionstudio.chromakey");
+ms.log("Chroma key plate ready — adjust Key RGB / Spill in Effects");`,
+  },
+  {
+    id: 'title-cascade',
+    title: 'Staggered Title Cascade',
+    code: `// Three title lines with staggered opacity expressions
+const lines = ["MOTION", "STUDIO", "2026"];
+for (let i = 0; i < lines.length; i++) {
+  const id = ms.addLayer("text", { name: "Line " + (i + 1), text: lines[i], fillColor: "#f4f4ff" });
+  ms.setTransform(id, { y: -48 + i * 56, scale: 110 - i * 8 });
+  ms.setExpression(id, "opacity", "clamp((time - " + (0.2 * i) + ") * 120, 0, 100)");
+  ms.setExpression(id, "y", "(" + (-48 + i * 56) + ") + sin((time - " + (0.15 * i) + ") * 2) * 6");
+}
+ms.log("Cascade titles with staggered fade/float");`,
+  },
 ];
 
 export function runStudioScript(

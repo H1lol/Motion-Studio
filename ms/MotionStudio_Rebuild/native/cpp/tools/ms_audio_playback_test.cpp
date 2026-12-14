@@ -3,8 +3,10 @@
 #include <iostream>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <vector>
 #include <cmath>
+#include <limits>
 
 static int g_fail = 0;
 #define CHECK(c, m) do { if (!(c)) { std::cerr << "FAIL: " << m << "\n"; ++g_fail; } \
@@ -66,6 +68,19 @@ int main() {
   AudioBuffer win;
   CHECK(d2.decode_window(0.1, 0.2, win).ok(), "decode_window");
   CHECK(win.samples.size() > 100, "window samples");
+  CHECK(!d2.decode_window(-0.1, 0.2, win).ok(), "negative audio window start rejected");
+  CHECK(!d2.decode_window(0.0, std::numeric_limits<double>::infinity(), win).ok(),
+        "non-finite audio window duration rejected");
+
+  // Malicious-looking filenames must remain literal shell arguments.
+  const std::string marker = "/tmp/ms_aud/audio_path_injection";
+  const std::string tricky = "/tmp/ms_aud/$(touch /tmp/ms_aud/audio_path_injection).wav";
+  { std::ofstream markerInput(tricky); markerInput << "not audio"; }
+  AudioDecoderFFmpeg safePathDecoder;
+  CHECK(safePathDecoder.open(tricky).ok(), "open media path with shell metacharacters");
+  AudioBuffer ignoredWindow;
+  (void)safePathDecoder.decode_window(0.0, 0.1, ignoredWindow);
+  CHECK(!fs::exists(marker), "audio decoder shell-quotes imported media paths");
 
   // Timeline audio
   ProjectSession session;
