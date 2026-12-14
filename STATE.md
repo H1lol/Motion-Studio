@@ -296,3 +296,8 @@
 - Actions run #196 caught unsafe casts for effect and mask arrays during TypeScript typecheck; the native CMake/CTest job passed.
 - Replaced shallow object checks with field-level validators for AppliedEffect and LayerMask records, including finite numeric parameters, mask dimensions/flags, and bounded roto point arrays. The arrays now narrow to their exact schema types without an unsafe cast.
 - P12-02 remains unverified pending the next full exact-head CI run.
+
+
+### 2026-12-14 — Import validator schema regression coverage
+- Actions run #197 passed the corrected validator implementation on `4c8f939b93070502af06d2181caf602395bb4f3f`: both jobs succeeded, including native CMake/CTest, TypeScript, Web UI tests, Android unit tests, debug/release APK builds, and APK upload (42,947,909 bytes).
+- Added explicit test cases for valid effect/mask payloads, malformed numeric effect parameters, unsupported mask shapes, and non-finite roto points. These tests are included in the next exact-head CI run before P12-02 is marked complete.

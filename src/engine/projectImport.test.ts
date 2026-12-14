@@ -65,6 +65,49 @@ test('validateImportedProject rejects malformed layers, transforms, and media re
   assert.equal(validateImportedProject({ ...source, media: [{ id: 'media' }] }).ok, false);
 });
 
+test('validateImportedProject validates effect parameters, mask properties, and roto points', () => {
+  const source = validProject();
+  const layer = source.layers[0];
+  const validEffect = {
+    id: 'fx_blur_1',
+    definitionId: 'blur',
+    name: 'Blur',
+    enabled: true,
+    params: { radius: 12 },
+  };
+  const validMask = {
+    id: 'mask_roto_1',
+    name: 'Roto',
+    shape: 'bezier',
+    feather: 2,
+    inverted: false,
+    enabled: true,
+    widthPct: 100,
+    heightPct: 100,
+    points: [{ x: -0.5, y: 0.25 }],
+  };
+  const validLayer = { ...layer, effects: [validEffect], masks: [validMask] };
+  assert.equal(validateImportedProject({ ...source, layers: [validLayer] }).ok, true);
+
+  const invalidEffect = { ...validEffect, params: { radius: 'heavy' } };
+  assert.equal(
+    validateImportedProject({ ...source, layers: [{ ...layer, effects: [invalidEffect] }] }).ok,
+    false,
+  );
+
+  const invalidMaskShape = { ...validMask, shape: 'polygon' };
+  assert.equal(
+    validateImportedProject({ ...source, layers: [{ ...layer, masks: [invalidMaskShape] }] }).ok,
+    false,
+  );
+
+  const invalidRotoPoint = { ...validMask, points: [{ x: Number.NaN, y: 0 }] };
+  assert.equal(
+    validateImportedProject({ ...source, layers: [{ ...layer, masks: [invalidRotoPoint] }] }).ok,
+    false,
+  );
+});
+
 test('validateImportedProject rejects unsupported frame rates, oversized arrays, and malformed node links', () => {
   const source = validProject();
   assert.equal(validateImportedProject({ ...source, fps: 300 }).ok, false);
