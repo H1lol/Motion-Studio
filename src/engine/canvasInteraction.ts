@@ -35,6 +35,32 @@ export function getSelectionHandleRadiusComp(
   return (compositionWidth / viewportWidth) * targetScreenRadius;
 }
 
+/**
+ * Fit a composition inside the viewer's measured content box without
+ * distorting its aspect ratio. Zero-sized layouts return a safe zero size.
+ */
+export function fitCompositionToViewport(
+  compositionWidth: number,
+  compositionHeight: number,
+  viewportWidth: number,
+  viewportHeight: number,
+): { width: number; height: number } {
+  if (
+    ![compositionWidth, compositionHeight, viewportWidth, viewportHeight].every(Number.isFinite) ||
+    compositionWidth <= 0 ||
+    compositionHeight <= 0 ||
+    viewportWidth <= 0 ||
+    viewportHeight <= 0
+  ) {
+    return { width: 0, height: 0 };
+  }
+  const scale = Math.min(viewportWidth / compositionWidth, viewportHeight / compositionHeight);
+  return {
+    width: Math.floor(compositionWidth * scale),
+    height: Math.floor(compositionHeight * scale),
+  };
+}
+
 /** Map a browser client point into centered composition coordinates. */
 export function clientPointToComposition(
   clientX: number,
