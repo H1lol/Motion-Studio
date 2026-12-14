@@ -532,3 +532,8 @@
 - Removed unused native-export timer/cancellation refs after removing unsupported controls.
 - Queue rows now show an actual Rendering/Completed/Failed state rather than a fabricated percentage. Retry is available only after a confirmed failure. The current synchronous native WebView export still requires the app to remain open; true asynchronous progress and cancellation require a separate bridge redesign.
 - P12-20 remains pending exact-head CI and Android in-device responsiveness validation.
+
+
+### 2026-12-14 — Native export cancellation teardown ordering
+- The Activity now waits briefly for the export worker to run its encoder/muxer cleanup before calling native engine shutdown. If the worker does not stop within the bounded wait, native shutdown is skipped rather than racing a still-active encoder.
+- The export row reports a background interruption explicitly and offers Retry only after the bridge has returned. Exact-head CI and device validation remain outstanding.
