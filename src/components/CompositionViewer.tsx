@@ -44,6 +44,7 @@ import {
   computeScaledTransform,
   getLayerBaseBounds,
   getSelectionHandleRadiusComp,
+  fitCompositionToViewport,
   getLayersAtPoint,
   hitTestLayerAtPoint,
   hitTestSelectionHandles,
@@ -113,6 +114,8 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
   onNativeFrameData,
 }) => {
   const [zoomMode, setZoomMode] = useState<'fit' | 0.5 | 1>('fit');
+  const [viewerContentSize, setViewerContentSize] = useState({ width: 0, height: 0 });
+  const viewerStageRef = useRef<HTMLDivElement | null>(null);
   const [checkerVisible, setCheckerVisible] = useState(true);
   const [channel, setChannel] = useState<ViewerChannel>('rgba');
   const [abWipeEnabled, setAbWipeEnabled] = useState(false);
@@ -205,6 +208,31 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
 
   const drawCanvasRef = useRef<() => void>(() => {});
 
+  useEffect(() => {
+    const stage = viewerStageRef.current;
+    if (!stage) return;
+
+    const measureContentBox = () => {
+      const styles = window.getComputedStyle(stage);
+      const horizontalPadding = Number.parseFloat(styles.paddingLeft) + Number.parseFloat(styles.paddingRight);
+      const verticalPadding = Number.parseFloat(styles.paddingTop) + Number.parseFloat(styles.paddingBottom);
+      const width = Math.max(0, stage.clientWidth - horizontalPadding);
+      const height = Math.max(0, stage.clientHeight - verticalPadding);
+      setViewerContentSize((current) =>
+        current.width === width && current.height === height ? current : { width, height },
+      );
+    };
+
+    measureContentBox();
+    const observer = new ResizeObserver(measureContentBox);
+    observer.observe(stage);
+    window.addEventListener('resize', measureContentBox);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', measureContentBox);
+    };
+  }, []);
+
   // Preload image media assets into HTMLImageElement cache
   useEffect(() => {
     for (const asset of project.media) {
@@ -222,6 +250,15 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
   const aspect = project.width / project.height;
   const canvasW = aspect >= 1 ? 720 : Math.round(480 * aspect);
   const canvasH = aspect >= 1 ? Math.round(720 / aspect) : 480;
+  const fittedCanvasSize = fitCompositionToViewport(
+    project.width,
+    project.height,
+    viewerContentSize.width,
+    viewerContentSize.height,
+  );
+  const displayCanvasSize = zoomMode === 'fit'
+    ? fittedCanvasSize
+    : { width: canvasW, height: canvasH };
 
   const fxScratchRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -1356,7 +1393,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
       </div>
 
       {/* Canvas Viewport Stage */}
-      <div className="ms-viewer-canvas-stage relative flex-1 min-h-0 flex items-center justify-center p-4 overflow-auto">
+      <div ref={viewerStageRef} className="ms-viewer-canvas-stage relative flex-1 min-h-0 flex items-center justify-center p-4 overflow-auto">
         <div
           className={`ms-composition-frame relative rounded-[2px] border shadow-xl overflow-hidden flex items-center justify-center ${
             checkerVisible ? 'ms-checkerboard' : ''
@@ -1378,8 +1415,12 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
             onLostPointerCapture={handleCanvasLostPointerCapture}
             onDoubleClick={handleCanvasDoubleClick}
             onPointerLeave={() => setPixelProbe(null)}
-            style={{ cursor: hoverCursor }}
-            className="block max-w-full max-h-[38vh] lg:max-h-[44vh] w-auto h-auto"
+            style={{
+              cursor: hoverCursor,
+              width: displayCanvasSize.width > 0 ? `${displayCanvasSize.width}px` : undefined,
+              height: displayCanvasSize.height > 0 ? `${displayCanvasSize.height}px` : undefined,
+            }}
+            className="block max-w-full max-h-full w-auto h-auto"
           />
 
           {inlineTextLayer && (
