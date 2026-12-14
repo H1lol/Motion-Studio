@@ -208,13 +208,13 @@ export function App() {
   useEffect(() => {
     if (!projectStoreReady) return;
     const saveWhenHidden = () => {
-      if (!document.hidden) return;
+      if (!document.hidden || !settings.autosaveEnabled) return;
       const latest = projectsRef.current;
       if (latest !== lastPersistedProjectsRef.current) void persistProjectSnapshot(latest);
     };
     document.addEventListener('visibilitychange', saveWhenHidden);
     return () => document.removeEventListener('visibilitychange', saveWhenHidden);
-  }, [projectStoreReady]);
+  }, [projectStoreReady, settings.autosaveEnabled]);
 
   const activeProject = projects.find((p) => p.id === activeProjectId) ?? null;
 
