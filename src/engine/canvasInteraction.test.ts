@@ -5,6 +5,7 @@ import {
   computeScaledTransform,
   computeTimelineTickStep,
   generateTimelineTicks,
+  getSelectionHandleRadiusComp,
   getLayersAtPoint,
   hitTestLayerAtPoint,
   hitTestSelectionHandles,
@@ -40,6 +41,28 @@ test('hitTestLayerAtPoint detects rotated layer and cycles overlapping stack', (
   const hitEdge = hitTestLayerAtPoint(stack, 1, 130, 0);
   assert.equal(hitEdge?.id, 'lyr_bottom');
   assert.equal(getLayersAtPoint(stack, 1, 800, 800).length, 0);
+});
+
+test('selection handle hit radius stays constant on screen across viewer zoom levels', () => {
+  const compositionWidth = 1920;
+  const targetScreenRadius = 18;
+  const zoomLevels = [0.5, 0.75, 1, 1.25, 1.5];
+
+  for (const zoom of zoomLevels) {
+    const viewportWidth = compositionWidth * zoom;
+    const radiusComp = getSelectionHandleRadiusComp(compositionWidth, viewportWidth, targetScreenRadius);
+    const effectiveScreenRadius = radiusComp * viewportWidth / compositionWidth;
+    assert.ok(
+      Math.abs(effectiveScreenRadius - targetScreenRadius) < 1e-9,
+      `expected ${zoom * 100}% zoom to preserve an ${targetScreenRadius}px screen-space radius`,
+    );
+  }
+});
+
+test('selection handle radius safely falls back for invalid viewport geometry', () => {
+  assert.equal(getSelectionHandleRadiusComp(1920, 0), 38);
+  assert.equal(getSelectionHandleRadiusComp(0, 960), 38);
+  assert.equal(getSelectionHandleRadiusComp(1920, 960, Number.NaN), 38);
 });
 
 test('hitTestSelectionHandles detects corner scale, top rotate lollipop, and center move', () => {
