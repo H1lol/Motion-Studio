@@ -339,3 +339,9 @@
 - `CompositionViewer.handleCanvasPointerMove` previously called `getImageData(1×1)` on every pointer move across all devices, even though its pixel readout is only visible at the 2xl breakpoint.
 - Added `shouldSamplePixelProbe` and gated the readback to viewport widths ≥1536 CSS px with mouse/pen input. Guarded collapsed/zero canvas geometry before division/readback.
 - Added regression tests for compact/common phones, tablet width, desktop mouse/pen, touch on large viewports, below-breakpoint desktop, and invalid viewport width. P12-13 remains pending exact-head CI.
+
+
+### 2026-12-14 — Pixel-probe performance fix verified
+- Completed P12-13 on exact head `eb3be5b7d35c5609d7cdfef6d76b19097ffa1326`; Actions run [#204](https://github.com/H1lol/Motion-Studio/actions/runs/49233992636) passed both `native-tests` and `build`.
+- Regression coverage verifies the pixel sampler is disabled for compact/common phones, tablets, touch pointers, invalid viewport widths, and below-breakpoint desktop widths; it remains available for mouse/pen on wide desktop viewports.
+- Native CMake/build/CTest and full TypeScript/web/Android/debug/release APK workflow succeeded. This removes a 1×1 `getImageData` readback from ordinary phone touch moves, a hot path that did not provide visible UI on those devices.

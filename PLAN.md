@@ -187,7 +187,7 @@ Only mark bugs complete when reproduced or covered by a regression test. Add new
 - [ ] P12-12 Add boundary tests for timeline operations, project import/export round-trips, and malformed project recovery.
 
 
-- [ ] P12-13 Skip hidden pixel-probe canvas readbacks on phones and touch-driven pointer moves; verify breakpoint/input gating with regression tests.
+- [x] P12-13 Skip hidden pixel-probe canvas readbacks on phones and touch-driven pointer moves; verified by viewport/input regression tests and Actions run #204.
 
 ## Phase 13 — Edit surface implementation units
 These are finer-grained delivery units under P11-06/P11-08/P11-09; completing one does not imply the entire parent workspace is finished.
