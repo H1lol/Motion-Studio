@@ -406,3 +406,10 @@
 - CompositionViewer stores the source document ID in transform-drag snapshots and restores original transform/keyframes if its workspace unmounts mid-gesture, without creating a new history entry or applying the rollback to another project.
 - NodesWorkspace stores the source document ID and uses refs to the latest project/update callback to restore the node's original position on unmount, preventing stale-closure writes.
 - Added regression assertion that owner unmount is a rollback event. P12-06 remains pending exact-head CI.
+
+
+### 2026-12-14 — Gesture teardown rollback verified
+- Completed P12-06 on exact head `97bab6da4a9edc6c0f8d5d9760fbe471c94a7ae5`; Actions run [#214](https://github.com/H1lol/Motion-Studio/actions/runs/49238145250) passed both native-tests and build jobs.
+- Verification: CMake configure/build/CTest, strict TypeScript, Web UI tests including unmount pointer-action coverage, Android unit tests, debug/release APK builds, and `MotionStudio-debug-apk` upload (42,955,637 bytes).
+- Timeline's global pointer lifecycle cancels queued frame work and rolls back clip/gain/scrub edits if the panel unmounts mid-gesture. Viewer transform drags restore the captured transform/keyframes only when the same project is still active. Node graph drags restore the captured node position through latest document/callback refs.
+- Normal pointer-up still commits; pointer-cancel, unexpected capture loss, and owner unmount roll back.
