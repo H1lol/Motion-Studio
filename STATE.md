@@ -352,3 +352,10 @@
 - Replaced the compressed 28–30px phone control targets with 40–44px controls, consistent surface styling, visible active states, and a viewport-positioned advanced-tools surface that respects the app's mobile header/workspace/viewer offsets.
 - Tightened the viewer stage to remain scroll-contained and avoid unnecessary overflow while preserving the aspect-ratio/backing-store renderer.
 - P13-02 remains pending exact-head CI; manual Android viewport validation is still required.
+
+
+### 2026-12-14 — Composition Viewer controls verified
+- Completed P13-02 on exact head `be7ca87fa53916c596307a66c34c6c65597ba958`; Actions run [#206](https://github.com/H1lol/Motion-Studio/actions/runs/49235089407) passed both native-tests and build jobs.
+- Verification: native CMake configure/build/CTest; TypeScript typecheck; Web UI tests; Android unit tests; debug/release APK builds; `MotionStudio-debug-apk` upload (42,952,866 bytes).
+- Viewer now has a distinct Viewer identity and composition-dimensions pill, a labelled toolbar, more legible channel/zoom controls, a clearer Tools overflow for advanced controls, larger touch targets, and a viewport-fixed mobile overflow surface that respects safe-area/header offsets.
+- The viewer maintains its existing composition rendering and aspect-ratio/backing-store logic. Physical Android viewport checks remain part of final device validation.
