@@ -180,3 +180,9 @@
 
 - Follow-up type-safety refinement: the summary trigger ref is explicitly typed as `HTMLSummaryElement` so its React ref matches the native summary element contract. This is included in commit `b201998b9d7c9bd52902ed92717fda3043e52948`.
 - The workflow defines `workflow_dispatch`, but the connected GitHub actions tools available in this session expose read/re-run operations and no dispatch operation. The GitHub Contents API commits did not create a new Actions run; do not treat the older #164 result as validation of this change. Trigger the workflow manually from the Actions page or validate on the next PR synchronize event before checking P2-11 complete.
+
+
+### 2026-12-14 — CI regression diagnosis and correction
+- GitHub Actions run #168 failed in TypeScript typecheck: the configured DOM library does not declare `HTMLSummaryElement` (`TS2552`). Native C++ tests passed; downstream web tests and APK builds were skipped after typecheck failed.
+- Corrected the summary trigger ref back to the supported `HTMLElement` type in commit `dfd74e9b5b4028c4944a09f4ea4736196cbfc2ab`. This removes the unsupported DOM type. P2-11 remains unverified until the new CI run passes.
+- P2-12 inspection found the viewer currently clamps the composition-space handle radius to 30 px at all zoom levels. This defeats the inverse-zoom scaling at higher zoom. Next change will extract the radius calculation into a tested helper and validate the effective screen-space radius at 50%, 75%, 100%, 125%, and 150% zoom.
