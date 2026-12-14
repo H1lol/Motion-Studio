@@ -315,9 +315,15 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
   const scrubSnapTargetsRef = useRef<number[]>([]);
   const pointerMoveFrameRef = useRef<number | null>(null);
   const pendingPointerRef = useRef<{ clientX: number; clientY: number } | null>(null);
+  const activePointerIdRef = useRef<number | null>(null);
 
   const selectedLayer = project.layers.find((l) => l.id === selectedLayerId) ?? project.layers[0] ?? null;
-  const labelWidth = LABEL_WIDTH;
+  // Keep the layer-name gutter compact on phones so the timeline itself remains
+  // usable. A fixed 232px gutter left less than half the screen for the clips.
+  const labelWidth =
+    viewportWidth > 0 && viewportWidth < 560
+      ? clamp(viewportWidth * 0.32, 112, 136)
+      : LABEL_WIDTH;
 
   const pxPerSecond =
     (Math.max(160, (viewportWidth || 720) - labelWidth) * zoom) / Math.max(0.1, viewDuration);
@@ -401,7 +407,9 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
   // DOM layout is measured once at drag start. The row positions stay fixed
   // until pointer-up, so the drop target can also be found by binary search.
   const captureRowMidpoints = (): Array<{ index: number; y: number }> => {
-    const rows = trackRowsRef.current?.querySelectorAll<HTMLElement>('[data-track-index]');
+    // Expanded keyframe property lanes share their parent's index. They are not
+    // independent layers and must never become vertical reorder targets.
+    const rows = trackRowsRef.current?.querySelectorAll<HTMLElement>('[data-track-primary="true"]');
     if (!rows || rows.length === 0) return [];
     return Array.from(rows).map((row) => {
       const rect = row.getBoundingClientRect();
@@ -546,15 +554,17 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
     callbacksRef.current.onUpdateLayer(drag.layerId, { audioGainDb: nextGain }, false);
   };
 
-  const finishPointerInteraction = () => {
+  const finishPointerInteraction = (commitDrop = true) => {
     const drag = clipDragRef.current;
     clipDragRef.current = null;
+    activePointerIdRef.current = null;
     gainDragRef.current = null;
     scrubRef.current = false;
     scrubSnapTargetsRef.current = [];
     setSnapGuide(null);
     setDropIndex(null);
     if (
+      commitDrop &&
       drag &&
       drag.moved &&
       drag.mode === 'move' &&
@@ -586,6 +596,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
       }
     };
     const onMove = (e: PointerEvent) => {
+      if (activePointerIdRef.current !== e.pointerId) return;
       if (!gainDragRef.current && !clipDragRef.current && !scrubRef.current) return;
       if (gainDragRef.current || clipDragRef.current) e.preventDefault();
       pendingPointerRef.current = { clientX: e.clientX, clientY: e.clientY };
@@ -596,6 +607,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
       });
     };
     const onUp = (e: PointerEvent) => {
+      if (activePointerIdRef.current !== e.pointerId) return;
       if (gainDragRef.current || clipDragRef.current || scrubRef.current) {
         // Pointer-up can be the final position event; include it before commit.
         pendingPointerRef.current = { clientX: e.clientX, clientY: e.clientY };
@@ -604,15 +616,22 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
       flushPendingMove();
       finishPointerInteraction();
     };
+    const onCancel = (e: PointerEvent) => {
+      if (activePointerIdRef.current !== e.pointerId) return;
+      cancelQueuedMove();
+      pendingPointerRef.current = null;
+      finishPointerInteraction(false);
+    };
     window.addEventListener('pointermove', onMove, { passive: false });
     window.addEventListener('pointerup', onUp);
-    window.addEventListener('pointercancel', onUp);
+    window.addEventListener('pointercancel', onCancel);
     return () => {
       cancelQueuedMove();
       pendingPointerRef.current = null;
+      activePointerIdRef.current = null;
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onUp);
+      window.removeEventListener('pointercancel', onCancel);
     };
     // The handlers read everything from refs, so they only need to mount once.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -674,6 +693,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
     e.stopPropagation();
     onSelectLayer(layer.id);
     if (layer.locked) return;
+    activePointerIdRef.current = e.pointerId;
     clipDragRef.current = {
       layerId: layer.id,
       mode,
@@ -692,6 +712,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
   const startScrub = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
     e.preventDefault();
+    activePointerIdRef.current = e.pointerId;
     scrubRef.current = true;
     scrubSnapTargetsRef.current = liveRef.current.snapEnabled ? collectSnapTargets() : [];
     scrubToClientX(e.clientX);
@@ -705,6 +726,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
     // The band the handle slides in: its height spans the full -24..+12 dB range,
     // so the handle stays under the pointer while dragging.
     const bandEl = (e.currentTarget as HTMLElement).parentElement;
+    activePointerIdRef.current = e.pointerId;
     gainDragRef.current = {
       layerId: layer.id,
       startY: e.clientY,
@@ -1472,6 +1494,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                     width: trackWidth,
                     borderColor: 'var(--ms-border)',
                     backgroundColor: 'var(--ms-panel-alt)',
+                    touchAction: 'none',
                   }}
                   onPointerDown={startScrub}
                 >
@@ -1657,7 +1680,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
 
                   return (
                     <React.Fragment key={layer.id}>
-                      <div className="flex" data-track-index={index} style={{ height: ROW_HEIGHT }}>
+                      <div className="flex" data-track-index={index} data-track-primary="true" style={{ height: ROW_HEIGHT }}>
                         <div
                           className="group sticky left-0 z-30 shrink-0 flex items-center gap-1 px-1.5 border-r border-b"
                           style={{
@@ -1771,6 +1794,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                                 : 'inset 0 1px 0 rgba(255,255,255,0.07)',
                               opacity: layer.visible ? 1 : 0.45,
                               zIndex: isSelected ? 12 : 10,
+                              touchAction: 'none',
                             }}
                           >
                             <div
@@ -1890,6 +1914,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                                       backgroundColor: '#ffffff',
                                       borderColor: 'rgba(0,0,0,0.6)',
                                       zIndex: 14,
+                                      touchAction: 'none',
                                     }}
                                   />
                                 </div>
@@ -1903,7 +1928,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                               className={`absolute left-0 top-0 bottom-0 w-2.5 cursor-ew-resize flex items-center justify-center ${
                                 isSelected ? '' : 'opacity-0 group-hover:opacity-100'
                               }`}
-                              style={{ backgroundColor: 'rgba(0,0,0,0.22)', opacity: isSelected ? 1 : undefined }}
+                              style={{ backgroundColor: 'rgba(0,0,0,0.22)', opacity: isSelected ? 1 : undefined, touchAction: 'none' }}
                             >
                               <span className="w-[2px] h-3.5 rounded-full bg-white/90" />
                             </div>
@@ -1913,7 +1938,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                               className={`absolute right-0 top-0 bottom-0 w-2.5 cursor-ew-resize flex items-center justify-center ${
                                 isSelected ? '' : 'opacity-0 group-hover:opacity-100'
                               }`}
-                              style={{ backgroundColor: 'rgba(0,0,0,0.22)', opacity: isSelected ? 1 : undefined }}
+                              style={{ backgroundColor: 'rgba(0,0,0,0.22)', opacity: isSelected ? 1 : undefined, touchAction: 'none' }}
                             >
                               <span className="w-[2px] h-3.5 rounded-full bg-white/90" />
                             </div>
