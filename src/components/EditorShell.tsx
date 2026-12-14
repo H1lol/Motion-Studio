@@ -1654,7 +1654,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
           <div className="ms-editor-stage flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
             {/* Left Vertical Tool Rail (Desktop) */}
             <div
-              className="hidden md:flex flex-col items-center gap-1.5 py-2.5 w-12 border-r shrink-0"
+              className="hidden lg:flex flex-col items-center gap-1.5 py-2.5 w-12 border-r shrink-0"
               style={{ backgroundColor: 'var(--ms-panel)', borderColor: 'var(--ms-border)' }}
             >
               <button

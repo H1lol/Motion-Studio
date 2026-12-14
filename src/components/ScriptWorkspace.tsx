@@ -37,7 +37,7 @@ export const ScriptWorkspace: React.FC<ScriptWorkspaceProps> = ({
       style={{ backgroundColor: 'var(--ms-viewer-bg)' }}
     >
       <div
-        className="flex items-center justify-between gap-2 px-2 h-7 border-b shrink-0 overflow-x-auto"
+        className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-2 py-1 border-b shrink-0"
         style={{ backgroundColor: 'var(--ms-panel)', borderColor: 'var(--ms-border)' }}
       >
         <div className="flex items-center gap-1.5 text-[11px] font-semibold whitespace-nowrap">
