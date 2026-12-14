@@ -174,7 +174,7 @@ A task is complete only when its code/documentation change is committed separate
 Only mark bugs complete when reproduced or covered by a regression test. Add newly confirmed defects before fixing them.
 
 - [x] P12-01 Fix Home multi-file media import: the input accepts multiple files but the handler currently processes only the first file; regression-tested and verified in Actions run #186.
-- [ ] P12-02 Make project import validation visible and recoverable; malformed JSON and incompatible project shapes must not fail silently.
+- [x] P12-02 Make project import validation visible and recoverable; malformed JSON and incompatible project shapes are rejected with clear, dismissible feedback, while older optional fields receive safe defaults.
 - [ ] P12-03 Make save/autosave failures observable and test storage quota / unavailable storage behavior.
 - [ ] P12-04 Audit project/layer/node selection for stale IDs after project changes, deletion, and workspace remounts.
 - [ ] P12-05 Audit data-URL media storage, memory pressure, and cache cleanup on Android.

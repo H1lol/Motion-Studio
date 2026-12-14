@@ -301,3 +301,10 @@
 ### 2026-12-14 — Import validator schema regression coverage
 - Actions run #197 passed the corrected validator implementation on `4c8f939b93070502af06d2181caf602395bb4f3f`: both jobs succeeded, including native CMake/CTest, TypeScript, Web UI tests, Android unit tests, debug/release APK builds, and APK upload (42,947,909 bytes).
 - Added explicit test cases for valid effect/mask payloads, malformed numeric effect parameters, unsupported mask shapes, and non-finite roto points. These tests are included in the next exact-head CI run before P12-02 is marked complete.
+
+
+### 2026-12-14 — Project import validation verified
+- Completed P12-02 on exact head `70588855d9c987c1633b9ef35cc003f7fabcc991`; Actions run [#198](https://github.com/H1lol/Motion-Studio/actions/runs/49231775217) passed both jobs.
+- Verified native CMake configure/build/CTest, strict TypeScript typecheck, Web UI unit tests (including valid/invalid effect and mask payloads), Android unit tests, debug APK, release APK, and `MotionStudio-debug-apk` artifact upload (42,947,907 bytes).
+- Import now handles read errors, abort, empty files, invalid JSON, and invalid project schema with recoverable user feedback. Required project fields, layers, transforms, keyframes, media, markers, graph, effects, masks, color and audio settings are checked. Older files may omit optional values that can be safely supplied from defaults.
+- CI verifies code paths and build output, not arbitrary third-party project compatibility or physical Android storage behavior; those remain final device/audit checks.
