@@ -316,6 +316,7 @@ export function App() {
           onSave={handleSaveManual}
           onBackHome={() => setActiveProjectId(null)}
           onOpenSettings={() => setSettingsOpen(true)}
+          onImportFeedback={setAppFeedback}
         />
       ) : (
         <StarterHome

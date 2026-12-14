@@ -47,6 +47,8 @@ import { createUniqueId } from '../engine/uniqueId';
 import { resolveMobilePaneAfterWorkspaceChange } from '../engine/workspaceNavigation';
 import { getPlaybackBounds, rippleDeleteLayer as rippleDeleteLayers } from '../engine/timelineOps';
 import { probeMediaDuration } from '../engine/mediaProbe';
+import { inferMediaKind } from '../engine/mediaImport';
+import { resolveDocumentVisibilityAction } from '../engine/documentLifecycle';
 import { evaluateLayerTransform } from '../engine/interpolator';
 import {
   exportViaNativeEngine,
@@ -92,6 +94,7 @@ interface EditorShellProps {
   onSave: () => void;
   onBackHome: () => void;
   onOpenSettings: () => void;
+  onImportFeedback?: (message: string) => void;
 }
 
 const WORKSPACES: WorkspaceId[] = [
@@ -144,6 +147,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
   onSave,
   onBackHome,
   onOpenSettings,
+  onImportFeedback,
 }) => {
   const [workspace, setWorkspace] = useState<WorkspaceId>('Edit');
   const lastWorkspaceRef = useRef<WorkspaceId>('Edit');
@@ -219,6 +223,9 @@ export const EditorShell: React.FC<EditorShellProps> = ({
   const layerClipboardRef = useRef<StudioLayer | null>(null);
   const exportTimersRef = useRef<Map<string, number>>(new Map());
   const webmAbortRef = useRef(false);
+  const webmRecorderRef = useRef<MediaRecorder | null>(null);
+  const webmRafRef = useRef<number | null>(null);
+  const webmStopResolveRef = useRef<(() => void) | null>(null);
   // While a WebM recording runs, the mix must play even though the transport is
   // not "playing" in the usual sense.
   const webmRecordingAudioRef = useRef(false);
@@ -252,6 +259,44 @@ export const EditorShell: React.FC<EditorShellProps> = ({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [workspace]);
+
+  // Android may suspend animation frames when the app is backgrounded. Stop
+  // transport/audio immediately and resolve an active recorder's frame loop;
+  // otherwise playback can continue out of view or WebM export can wait forever.
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      const action = resolveDocumentVisibilityAction(
+        document.hidden,
+        isPlaying,
+        webmRecordingAudioRef.current,
+      );
+      if (!action.pausePlayback && !action.cancelWebmRecording) return;
+
+      if (action.pausePlayback) setIsPlaying(false);
+      studioAudioEngine.stopAll();
+
+      if (action.cancelWebmRecording) {
+        webmAbortRef.current = true;
+        if (webmRafRef.current !== null) {
+          cancelAnimationFrame(webmRafRef.current);
+          webmRafRef.current = null;
+        }
+        webmStopResolveRef.current?.();
+        const recorder = webmRecorderRef.current;
+        if (recorder && recorder.state !== 'inactive') {
+          try {
+            recorder.stop();
+          } catch {
+            // The recorder may have already stopped as part of browser teardown.
+          }
+        }
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    handleVisibilityChange();
+    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+  }, [isPlaying]);
 
   // Sync audio playback with transport. This runs every frame so clips start
   // and stop on their own boundaries and seeks re-align the media.
@@ -314,6 +359,15 @@ export const EditorShell: React.FC<EditorShellProps> = ({
     const timers = exportTimersRef.current;
     return () => {
       studioAudioEngine.stopAll();
+      webmAbortRef.current = true;
+      webmStopResolveRef.current?.();
+      if (webmRafRef.current !== null) cancelAnimationFrame(webmRafRef.current);
+      const recorder = webmRecorderRef.current;
+      if (recorder && recorder.state !== 'inactive') {
+        try { recorder.stop(); } catch { /* Browser teardown may already stop it. */ }
+      }
+      webmRecorderRef.current = null;
+      studioAudioEngine.stopExportCapture();
       for (const id of timers.values()) {
         window.clearInterval(id);
       }
@@ -877,22 +931,41 @@ export const EditorShell: React.FC<EditorShellProps> = ({
   }, [onUndo, onRedo, selectedLayer, currentTime, project]);
 
   const handleImportMedia = async (files: FileList) => {
-    // Import one file at a time and carry the updated project forward, so
-    // multi-file drops do not overwrite each other.
+    // Read one item at a time to avoid decoding several large files at once.
     let working = project;
+    let importedCount = 0;
+    let unsupportedCount = 0;
+    let unreadableCount = 0;
+
     for (const file of Array.from(files)) {
-      const dataUrl = await new Promise<string>((resolve) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result || ''));
-        reader.onerror = () => resolve('');
-        reader.readAsDataURL(file);
-      });
-      if (!dataUrl) continue;
-      const kind: MediaAsset['kind'] = file.type.startsWith('video/')
-        ? 'video'
-        : file.type.startsWith('audio/')
-          ? 'audio'
-          : 'image';
+      const kind = inferMediaKind(file.type, file.name);
+      if (!kind) {
+        unsupportedCount += 1;
+        continue;
+      }
+      if (file.size <= 0) {
+        unreadableCount += 1;
+        continue;
+      }
+
+      let dataUrl = '';
+      try {
+        dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => {
+            const result = reader.result;
+            if (typeof result === 'string' && result.length > 0) resolve(result);
+            else reject(new Error('The selected file returned no media data.'));
+          };
+          reader.onerror = () => reject(reader.error ?? new Error('The selected file could not be read.'));
+          reader.onabort = () => reject(new Error('The selected file read was cancelled.'));
+          reader.readAsDataURL(file);
+        });
+      } catch {
+        unreadableCount += 1;
+        continue;
+      }
+
       const duration = kind === 'image' ? null : await probeMediaDuration(dataUrl, kind);
       const asset: MediaAsset = {
         id: createUniqueId('med'),
@@ -917,8 +990,22 @@ export const EditorShell: React.FC<EditorShellProps> = ({
       };
       onChangeProject(working);
       setSelectedLayerId(layer.id);
+      importedCount += 1;
     }
-    setInspectorTab('media');
+
+    if (importedCount > 0) setInspectorTab('media');
+    const skipped = unsupportedCount + unreadableCount;
+    if (importedCount === 0) {
+      onImportFeedback?.(
+        `No media was imported. ${unsupportedCount} unsupported and ${unreadableCount} unreadable or empty file(s).`,
+      );
+    } else if (skipped > 0) {
+      onImportFeedback?.(
+        `Imported ${importedCount} media file(s). Skipped ${unsupportedCount} unsupported and ${unreadableCount} unreadable or empty file(s).`,
+      );
+    } else {
+      onImportFeedback?.(`Imported ${importedCount} media file(s) into the current project.`);
+    }
   };
 
   const handleNativeFrameData = (data: NativeRenderResponse) => {
@@ -1050,8 +1137,12 @@ export const EditorShell: React.FC<EditorShellProps> = ({
         videoBitsPerSecond: estimateVideoBitrate(canvas.width, canvas.height, fps),
         ...(withAudio ? { audioBitsPerSecond: estimateAudioBitrate() } : {}),
       });
+      webmRecorderRef.current = recorder;
       const stopped = new Promise<void>((resolve) => {
-        recorder.onstop = () => resolve();
+        recorder.onstop = () => {
+          if (webmRecorderRef.current === recorder) webmRecorderRef.current = null;
+          resolve();
+        };
       });
       recorder.ondataavailable = (event) => {
         if (event.data.size > 0) chunks.push(event.data);
@@ -1061,8 +1152,10 @@ export const EditorShell: React.FC<EditorShellProps> = ({
 
       const wallStart = performance.now();
       await new Promise<void>((resolve) => {
+        webmStopResolveRef.current = resolve;
         const tick = () => {
-          if (webmAbortRef.current) {
+          webmRafRef.current = null;
+          if (webmAbortRef.current || document.hidden) {
             resolve();
             return;
           }
@@ -1072,18 +1165,26 @@ export const EditorShell: React.FC<EditorShellProps> = ({
             status: 'recording',
             progress: Math.min(100, Math.round((elapsed / duration) * 100)),
           });
-          if (elapsed >= duration) resolve();
-          else requestAnimationFrame(tick);
+          if (elapsed >= duration) {
+            resolve();
+          } else {
+            webmRafRef.current = requestAnimationFrame(tick);
+          }
         };
-        requestAnimationFrame(tick);
+        webmRafRef.current = requestAnimationFrame(tick);
       });
+      webmStopResolveRef.current = null;
+      if (webmRafRef.current !== null) {
+        cancelAnimationFrame(webmRafRef.current);
+        webmRafRef.current = null;
+      }
 
       // Stop the mix before the last settle, so the tail carries no blip.
       webmRecordingAudioRef.current = false;
       studioAudioEngine.stopAll();
       setCurrentTime(start);
       await new Promise((resolve) => setTimeout(resolve, 150));
-      recorder.stop();
+      if (recorder.state !== 'inactive') recorder.stop();
       await stopped;
 
       if (webmAbortRef.current || chunks.length === 0) {
@@ -1117,6 +1218,20 @@ export const EditorShell: React.FC<EditorShellProps> = ({
     } catch {
       setWebmExport({ status: 'failed', progress: 0, message: 'Recording failed in this browser.' });
     } finally {
+      webmStopResolveRef.current = null;
+      if (webmRafRef.current !== null) {
+        cancelAnimationFrame(webmRafRef.current);
+        webmRafRef.current = null;
+      }
+      const activeRecorder = webmRecorderRef.current;
+      if (activeRecorder && activeRecorder.state !== 'inactive') {
+        try {
+          activeRecorder.stop();
+        } catch {
+          // Ignore a recorder that has already transitioned to inactive.
+        }
+      }
+      webmRecorderRef.current = null;
       studioAudioEngine.stopExportCapture();
       webmRecordingAudioRef.current = false;
       studioAudioEngine.stopAll();

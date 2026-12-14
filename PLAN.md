@@ -189,6 +189,8 @@ Only mark bugs complete when reproduced or covered by a regression test. Add new
 
 - [x] P12-13 Skip hidden pixel-probe canvas readbacks on phones and touch-driven pointer moves; verified by viewport/input regression tests and Actions run #204.
 
+- [ ] P12-15 Pause transport/audio and cancel WebM recording when Android backgrounds the editor; test lifecycle policy and recorder cleanup.
+
 ## Phase 13 — Edit surface implementation units
 These are finer-grained delivery units under P11-06/P11-08/P11-09; completing one does not imply the entire parent workspace is finished.
 
