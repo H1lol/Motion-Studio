@@ -6,6 +6,7 @@ import {
   computeTimelineTickStep,
   generateTimelineTicks,
   getSelectionHandleRadiusComp,
+  getCanvasOverlayScale,
   fitCompositionToViewport,
   getLayersAtPoint,
   hitTestLayerAtPoint,
@@ -17,6 +18,32 @@ test('fitCompositionToViewport preserves aspect ratio and uses the available con
   assert.deepEqual(fitCompositionToViewport(1920, 1080, 360, 500), { width: 360, height: 202 });
   assert.deepEqual(fitCompositionToViewport(1080, 1920, 400, 600), { width: 337, height: 600 });
   assert.deepEqual(fitCompositionToViewport(1000, 1000, 300, 180), { width: 180, height: 180 });
+});
+
+test('selection gizmo dimensions stay constant in CSS pixels for portrait, landscape, and square fits', () => {
+  const cases = [
+    { composition: [1920, 1080], viewport: [360, 500] },
+    { composition: [1080, 1920], viewport: [400, 600] },
+    { composition: [1000, 1000], viewport: [300, 180] },
+  ] as const;
+
+  for (const item of cases) {
+    const fitted = fitCompositionToViewport(
+      item.composition[0],
+      item.composition[1],
+      item.viewport[0],
+      item.viewport[1],
+    );
+    const scale = getCanvasOverlayScale(fitted.width, fitted.width / 2);
+    assert.equal(5.5 / scale, 2.75, 'a 5.5 CSS-pixel handle radius remains 5.5 CSS pixels');
+  }
+});
+
+test('getCanvasOverlayScale safely handles unavailable canvas geometry', () => {
+  assert.equal(getCanvasOverlayScale(720, 360), 2);
+  assert.equal(getCanvasOverlayScale(0, 360), 1);
+  assert.equal(getCanvasOverlayScale(720, 0), 1);
+  assert.equal(getCanvasOverlayScale(Number.NaN, 360), 1);
 });
 
 test('fitCompositionToViewport safely handles zero and invalid geometry', () => {
