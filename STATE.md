@@ -238,3 +238,9 @@
 - Preserved the existing callbacks and project model. Project deletion now requires an explicit confirmation; rename/duplicate/download remain available from a contextual menu. Blob URL cleanup is deferred until the browser has consumed the download.
 - Added a dedicated responsive `ms-hub-*` style layer for phone-first spacing, touch targets, home cards, menus, empty states, and confirmation surfaces.
 - P11-04 remains unchecked until CI completes on the exact pushed commit. No visual device screenshots are available from the current GitHub-only environment.
+
+
+### 2026-12-14 — Project Hub preview polish
+- Added lazy-loaded image covers from the project's existing imported image media so recents have a meaningful visual preview without introducing a new thumbnail pipeline.
+- Corrected invalid CSS font shorthand in the Hub menu and rename field to explicit inherited font-family plus size/weight.
+- This polish is part of P11-04 and must pass its own exact-head CI run before the Project Hub is marked complete.

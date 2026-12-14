@@ -287,7 +287,20 @@ export const StarterHome: React.FC<StarterHomeProps> = ({
                         aria-label={`Open project ${project.name}`}
                       >
                         <div className="ms-hub-preview-frame" style={{ aspectRatio: ratio }}>
-                          <Film className="h-5 w-5" />
+                          {(() => {
+                            const cover = project.media.find((asset) => asset.kind === 'image');
+                            return cover ? (
+                              <img
+                                src={cover.dataUrl}
+                                alt=""
+                                loading="lazy"
+                                decoding="async"
+                                className="ms-hub-project-cover"
+                              />
+                            ) : (
+                              <Film className="h-5 w-5" />
+                            );
+                          })()}
                           <span>{getProjectRatioLabel(project)}</span>
                         </div>
                         <span className="ms-hub-preview-resolution">

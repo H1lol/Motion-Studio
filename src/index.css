@@ -1044,14 +1044,14 @@
 .ms-hub-menu button{
   width:100%;min-height:42px;display:flex;align-items:center;gap:10px;padding:0 10px;
   border:0;border-radius:8px;background:transparent;color:var(--ms-text);
-  font:600 12px inherit;text-align:left;cursor:pointer;
+  font-family:inherit;font-size:12px;font-weight:600;text-align:left;cursor:pointer;
 }
 .ms-hub-menu button:hover{background:var(--ms-surface)}
 .ms-hub-menu button.is-destructive{color:#ff8797}
 .ms-hub-menu-divider{height:1px;margin:5px 4px;background:var(--ms-border)}
 .ms-hub-rename-input{
   width:100%;min-height:38px;padding:0 8px;border:1px solid var(--ms-accent);border-radius:8px;
-  background:var(--ms-surface);color:var(--ms-text);font:600 12px inherit;
+  background:var(--ms-surface);color:var(--ms-text);font-family:inherit;font-size:12px;font-weight:600;
 }
 .ms-hub-empty{
   min-height:260px;display:flex;flex-direction:column;align-items:center;justify-content:center;
@@ -1128,4 +1128,10 @@
 }
 @media(hover:none){
   .ms-hub-action:hover,.ms-hub-project-card:hover,.ms-hub-template-card:hover{transform:none}
+}
+
+
+.ms-hub-project-cover{
+  width:100%;height:100%;display:block;object-fit:cover;
+  border-radius:4px;
 }
