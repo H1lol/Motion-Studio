@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  ChevronRight,
   Copy,
   Download,
   Film,
@@ -30,6 +31,20 @@ interface StarterHomeProps {
   onOpenSettings: () => void;
 }
 
+type HomeSection = 'projects' | 'templates';
+
+function getProjectRatioLabel(project: MotionProject): string {
+  if (!Number.isFinite(project.width) || !Number.isFinite(project.height) || project.height <= 0) {
+    return 'Custom';
+  }
+  const ratio = project.width / project.height;
+  if (Math.abs(ratio - 16 / 9) < 0.04) return '16:9';
+  if (Math.abs(ratio - 9 / 16) < 0.04) return '9:16';
+  if (Math.abs(ratio - 1) < 0.04) return '1:1';
+  if (Math.abs(ratio - 4 / 5) < 0.04) return '4:5';
+  return 'Custom';
+}
+
 export const StarterHome: React.FC<StarterHomeProps> = ({
   projects,
   onOpenProject,
@@ -44,550 +59,435 @@ export const StarterHome: React.FC<StarterHomeProps> = ({
 }) => {
   const projectFileRef = useRef<HTMLInputElement>(null);
   const mediaFileRef = useRef<HTMLInputElement>(null);
+  const menuContainerRef = useRef<HTMLDivElement | null>(null);
+  const [section, setSection] = useState<HomeSection>('projects');
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
+  const [deleteCandidate, setDeleteCandidate] = useState<MotionProject | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
 
-  // Close overflow menu on outside click / Escape
   useEffect(() => {
-    if (!menuOpenId) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMenuOpenId(null);
-    };
-    const onPointer = () => setMenuOpenId(null);
-    window.addEventListener('keydown', onKey);
-    // Defer so the opening click does not immediately close
-    const t = window.setTimeout(() => window.addEventListener('pointerdown', onPointer), 0);
-    return () => {
-      window.clearTimeout(t);
-      window.removeEventListener('keydown', onKey);
-      window.removeEventListener('pointerdown', onPointer);
-    };
-  }, [menuOpenId]);
+    if (!menuOpenId && !deleteCandidate) return;
 
-  const startRename = (proj: MotionProject) => {
-    setRenamingId(proj.id);
-    setRenameValue(proj.name);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setMenuOpenId(null);
+      setDeleteCandidate(null);
+    };
+    const onPointerDown = (event: PointerEvent) => {
+      if (menuContainerRef.current?.contains(event.target as Node)) return;
+      setMenuOpenId(null);
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('pointerdown', onPointerDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('pointerdown', onPointerDown);
+    };
+  }, [menuOpenId, deleteCandidate]);
+
+  const startRename = (project: MotionProject) => {
+    setRenamingId(project.id);
+    setRenameValue(project.name);
     setMenuOpenId(null);
   };
 
   const commitRename = (id: string) => {
-    if (renameValue.trim()) {
-      onRenameProject(id, renameValue.trim());
-    }
+    const nextName = renameValue.trim();
+    if (nextName) onRenameProject(id, nextName);
     setRenamingId(null);
   };
 
-  const downloadProject = (proj: MotionProject) => {
-    const slug = proj.name.toLowerCase().replace(/[^a-z0-9]+/g, '_') || 'project';
-    const blob = new Blob([JSON.stringify(proj, null, 2)], { type: 'application/json' });
+  const downloadProject = (project: MotionProject) => {
+    const slug = project.name.toLowerCase().replace(/[^a-z0-9]+/g, '_') || 'project';
+    const blob = new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${slug}.motionproj.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `${slug}.motionproj.json`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    // Let the browser finish consuming the blob URL before releasing it.
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     setMenuOpenId(null);
   };
 
-  const filtered = projects.filter(
-    (proj) =>
-      !searchQuery.trim() ||
-      proj.name.toLowerCase().includes(searchQuery.trim().toLowerCase()),
+  const filteredProjects = projects.filter((project) =>
+    !searchQuery.trim() ||
+    project.name.toLowerCase().includes(searchQuery.trim().toLowerCase()),
   );
 
+  const confirmDelete = () => {
+    if (!deleteCandidate) return;
+    onDeleteProject(deleteCandidate.id);
+    setDeleteCandidate(null);
+  };
+
   return (
-    <div
-      className="ms-home-shell min-h-screen flex flex-col"
-      style={{
-        backgroundColor: 'var(--ms-bg)',
-        color: 'var(--ms-text)',
-        minHeight: '100dvh',
-        paddingBottom: 'env(safe-area-inset-bottom)',
-      }}
-    >
-      {/* Top chrome — brand + settings */}
-      <header
-        className="flex items-center justify-between gap-6 px-4 min-h-11 border-b shrink-0"
-        style={{
-          backgroundColor: 'var(--ms-panel)',
-          borderColor: 'var(--ms-border)',
-          paddingTop: 'env(safe-area-inset-top)',
-        }}
-      >
-        <div className="flex items-center gap-2.5 shrink-0">
+    <div className="ms-home-shell ms-hub-shell flex min-h-screen flex-col">
+      <header className="ms-hub-header flex shrink-0 items-center justify-between gap-3 border-b px-4">
+        <div className="ms-hub-brand flex min-w-0 items-center gap-3">
           <img
             src="/branding/ic_motion_studio_logo.png"
-            alt=""
-            className="w-6 h-6 rounded-[2px] object-cover shrink-0"
+            alt="Motion Studio"
+            className="h-8 w-8 shrink-0 rounded-lg object-cover"
           />
-          <span className="font-display text-[13px] font-bold tracking-tight whitespace-nowrap">
-            MotionStudio
-          </span>
-          <span
-            className="hidden sm:inline text-[10px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded-[2px] border"
-            style={{
-              color: 'var(--ms-text-dim)',
-              borderColor: 'var(--ms-border)',
-              backgroundColor: 'var(--ms-panel-alt)',
-            }}
-          >
-            NLE
-          </span>
+          <div className="min-w-0">
+            <div className="font-display text-[13px] font-bold tracking-[0.12em]">MOTION STUDIO</div>
+            <div className="text-[10px] tracking-wide" style={{ color: 'var(--ms-text-dim)' }}>
+              MOBILE CREATIVE WORKSPACE
+            </div>
+          </div>
         </div>
-
         <button
           type="button"
           onClick={onOpenSettings}
-          aria-label="Open Settings"
-          className="ms-btn"
+          aria-label="Open settings"
+          className="ms-hub-icon-button"
         >
-          <Settings className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">Settings</span>
+          <Settings className="h-5 w-5" />
         </button>
       </header>
 
-      <main className="ms-home-main flex-1 w-full max-w-[1440px] mx-auto px-4 py-5 flex flex-col gap-5">
-        {/* Hero + primary actions */}
-        <section
-          className="ms-home-hero flex flex-col gap-4 pb-5 border-b"
-          style={{ borderColor: 'var(--ms-border)' }}
-        >
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-            <div className="max-w-xl">
-              <h1 className="font-display text-[22px] md:text-[26px] font-bold tracking-tight text-balance leading-tight">
-                Frame-accurate motion graphics
-              </h1>
-              <p
-                className="mt-1.5 text-[12px] leading-relaxed max-w-md"
-                style={{ color: 'var(--ms-text-muted)' }}
-              >
-                Multi-layer keyframes, node compositing, color scopes, 3D stage,
-                scripting, and hardware-accelerated export — one workspace.
-              </p>
-            </div>
-
-            <div className="ms-home-actions flex flex-wrap items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={onNewProject}
-                className="ms-btn ms-btn--accent h-8 px-3"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>New Project</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => projectFileRef.current?.click()}
-                className="ms-btn h-8 px-3"
-              >
-                <FolderOpen className="w-3.5 h-3.5" />
-                <span>Open</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => mediaFileRef.current?.click()}
-                className="ms-btn h-8 px-3"
-              >
-                <Upload className="w-3.5 h-3.5" />
-                <span>Import Media</span>
-              </button>
-
-              <input
-                ref={projectFileRef}
-                type="file"
-                accept=".json,.msproj"
-                className="hidden"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file) onImportProjectFile(file);
-                  e.target.value = '';
-                }}
-              />
-              <input
-                ref={mediaFileRef}
-                type="file"
-                accept="image/*,video/*,audio/*"
-                multiple
-                className="hidden"
-                onChange={(e) => {
-                  if (e.target.files && e.target.files.length > 0) {
-                    onImportMediaDirect(e.target.files);
-                  }
-                  e.target.value = '';
-                }}
-              />
-            </div>
+      <main className="ms-hub-main mx-auto flex w-full flex-1 flex-col">
+        <section className="ms-hub-intro">
+          <div className="min-w-0">
+            <p className="ms-hub-eyebrow">YOUR CREATIVE SPACE</p>
+            <h1 className="font-display">What are we making?</h1>
+            <p className="ms-hub-subtitle">Pick up where you left off or start something new.</p>
           </div>
 
-          {onCreateTemplate && (
-            <div className="flex flex-col gap-2">
-              <span className="ms-label">Starter compositions</span>
-              <div className="ms-template-grid grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2">
-                {STARTER_TEMPLATES.map((tpl) => (
-                  <button
-                    key={tpl.id}
-                    type="button"
-                    onClick={() => onCreateTemplate(tpl.id)}
-                    aria-label={`Create ${tpl.name} composition`}
-                    className="group flex items-center gap-2.5 p-2.5 rounded-[3px] border text-left cursor-pointer transition-colors"
-                    style={{
-                      backgroundColor: 'var(--ms-panel)',
-                      borderColor: 'var(--ms-border)',
-                    }}
-                    onMouseEnter={(e) => {
-                      e.currentTarget.style.borderColor = 'var(--ms-border-strong)';
-                      e.currentTarget.style.backgroundColor = 'var(--ms-panel-alt)';
-                    }}
-                    onMouseLeave={(e) => {
-                      e.currentTarget.style.borderColor = 'var(--ms-border)';
-                      e.currentTarget.style.backgroundColor = 'var(--ms-panel)';
-                    }}
-                  >
-                    <span
-                      className="shrink-0 rounded-[2px] border flex items-center justify-center font-mono text-[9px] tabular-nums"
-                      style={{
-                        width: 36,
-                        height: 36,
-                        borderColor: 'var(--ms-border-strong)',
-                        backgroundColor: 'var(--ms-surface)',
-                        color: 'var(--ms-text-muted)',
-                      }}
-                    >
-                      {tpl.width > tpl.height ? '16:9' : tpl.width === tpl.height ? '1:1' : '9:16'}
-                    </span>
-                    <span className="min-w-0 flex flex-col gap-0.5">
-                      <span className="text-[12px] font-medium truncate">{tpl.name}</span>
-                      <span
-                        className="text-[10px] truncate leading-snug"
-                        style={{ color: 'var(--ms-text-muted)' }}
+          <div className="ms-hub-primary-actions">
+            <button type="button" onClick={onNewProject} className="ms-hub-action ms-hub-action-primary">
+              <Plus className="h-5 w-5" />
+              <span>New project</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => projectFileRef.current?.click()}
+              className="ms-hub-action"
+            >
+              <FolderOpen className="h-4 w-4" />
+              <span>Open project</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => mediaFileRef.current?.click()}
+              className="ms-hub-action"
+            >
+              <Upload className="h-4 w-4" />
+              <span>Import media</span>
+            </button>
+            <input
+              ref={projectFileRef}
+              type="file"
+              accept=".json,.msproj"
+              className="hidden"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                if (file) onImportProjectFile(file);
+                event.target.value = '';
+              }}
+            />
+            <input
+              ref={mediaFileRef}
+              type="file"
+              accept="image/*,video/*,audio/*"
+              multiple
+              className="hidden"
+              onChange={(event) => {
+                if (event.target.files && event.target.files.length > 0) {
+                  onImportMediaDirect(event.target.files);
+                }
+                event.target.value = '';
+              }}
+            />
+          </div>
+        </section>
+
+        <nav className="ms-hub-section-nav" aria-label="Project hub sections" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={section === 'projects'}
+            className={section === 'projects' ? 'is-active' : ''}
+            onClick={() => setSection('projects')}
+          >
+            Projects <span>{projects.length}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={section === 'templates'}
+            className={section === 'templates' ? 'is-active' : ''}
+            onClick={() => setSection('templates')}
+          >
+            Templates <span>{STARTER_TEMPLATES.length}</span>
+          </button>
+        </nav>
+
+        {section === 'projects' ? (
+          <section className="ms-hub-content" aria-label="Recent projects">
+            <div className="ms-hub-list-heading">
+              <div>
+                <h2>Recent projects</h2>
+                <p>Continue editing your latest work.</p>
+              </div>
+              <label className="ms-hub-search">
+                <Search className="h-4 w-4 shrink-0" />
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(event) => setSearchQuery(event.target.value)}
+                  placeholder="Search projects"
+                  aria-label="Search projects"
+                />
+              </label>
+            </div>
+
+            {filteredProjects.length === 0 ? (
+              <div className="ms-hub-empty">
+                <div className="ms-hub-empty-icon">
+                  {projects.length === 0 ? <Film className="h-7 w-7" /> : <Search className="h-7 w-7" />}
+                </div>
+                <h3>{projects.length === 0 ? 'Your next edit starts here' : 'No matching projects'}</h3>
+                <p>
+                  {projects.length === 0
+                    ? 'Create a project, open an existing one, or import footage to get started.'
+                    : 'Try another project name or clear your search.'}
+                </p>
+                {projects.length === 0 ? (
+                  <button type="button" onClick={onNewProject} className="ms-hub-action ms-hub-action-primary">
+                    <Plus className="h-4 w-4" />
+                    <span>Create project</span>
+                  </button>
+                ) : (
+                  <button type="button" onClick={() => setSearchQuery('')} className="ms-hub-action">
+                    Clear search
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="ms-hub-project-grid">
+                {filteredProjects.map((project) => {
+                  const isRenaming = renamingId === project.id;
+                  const ratio = project.width > 0 && project.height > 0
+                    ? `${project.width} / ${project.height}`
+                    : '16 / 9';
+
+                  return (
+                    <article key={project.id} className="ms-hub-project-card">
+                      <button
+                        type="button"
+                        onClick={() => onOpenProject(project.id)}
+                        className="ms-hub-project-preview"
+                        aria-label={`Open project ${project.name}`}
                       >
-                        {tpl.description}
+                        <div className="ms-hub-preview-frame" style={{ aspectRatio: ratio }}>
+                          <Film className="h-5 w-5" />
+                          <span>{getProjectRatioLabel(project)}</span>
+                        </div>
+                        <span className="ms-hub-preview-resolution">
+                          {project.width}×{project.height}
+                        </span>
+                      </button>
+
+                      <div className="ms-hub-project-info">
+                        <div className="flex min-w-0 items-center gap-2">
+                          {isRenaming ? (
+                            <form
+                              className="min-w-0 flex-1"
+                              onSubmit={(event) => {
+                                event.preventDefault();
+                                commitRename(project.id);
+                              }}
+                            >
+                              <input
+                                autoFocus
+                                value={renameValue}
+                                onChange={(event) => setRenameValue(event.target.value)}
+                                onBlur={() => commitRename(project.id)}
+                                onKeyDown={(event) => {
+                                  if (event.key === 'Escape') {
+                                    event.preventDefault();
+                                    setRenamingId(null);
+                                  }
+                                }}
+                                aria-label="Project name"
+                                className="ms-hub-rename-input"
+                              />
+                            </form>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => onOpenProject(project.id)}
+                              className="ms-hub-project-name min-w-0 flex-1 text-left"
+                              title={project.name}
+                            >
+                              {project.name}
+                            </button>
+                          )}
+
+                          <div
+                            ref={menuOpenId === project.id ? menuContainerRef : null}
+                            className="ms-hub-project-menu"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => setMenuOpenId(menuOpenId === project.id ? null : project.id)}
+                              aria-label={`Project options for ${project.name}`}
+                              aria-expanded={menuOpenId === project.id}
+                              className="ms-hub-icon-button ms-hub-more-button"
+                            >
+                              <MoreVertical className="h-4 w-4" />
+                            </button>
+
+                            {menuOpenId === project.id && (
+                              <div role="menu" className="ms-hub-menu">
+                                <button type="button" role="menuitem" onClick={() => startRename(project)}>
+                                  <Pencil className="h-4 w-4" />
+                                  <span>Rename</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  onClick={() => {
+                                    onDuplicateProject(project.id);
+                                    setMenuOpenId(null);
+                                  }}
+                                >
+                                  <Copy className="h-4 w-4" />
+                                  <span>Duplicate</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  onClick={() => downloadProject(project)}
+                                >
+                                  <Download className="h-4 w-4" />
+                                  <span>Download project</span>
+                                </button>
+                                <div className="ms-hub-menu-divider" />
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  className="is-destructive"
+                                  onClick={() => {
+                                    setDeleteCandidate(project);
+                                    setMenuOpenId(null);
+                                  }}
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                  <span>Delete project</span>
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        <p className="ms-hub-project-meta">
+                          <span>{project.fps} fps</span>
+                          <span>·</span>
+                          <span>{formatTimecode(project.duration, project.fps)}</span>
+                          <span>·</span>
+                          <span className="inline-flex items-center gap-1">
+                            <Layers className="h-3 w-3" />
+                            {project.layers.length}
+                          </span>
+                        </p>
+                        <p className="ms-hub-project-updated">Edited {project.updatedAt}</p>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        ) : (
+          <section className="ms-hub-content" aria-label="Starter templates">
+            <div className="ms-hub-list-heading">
+              <div>
+                <h2>Start with a template</h2>
+                <p>Choose a format, then make it yours.</p>
+              </div>
+            </div>
+            <div className="ms-hub-template-grid">
+              {STARTER_TEMPLATES.map((template) => {
+                const ratio = template.width > 0 && template.height > 0
+                  ? `${template.width} / ${template.height}`
+                  : '16 / 9';
+                const ratioLabel = template.width > template.height
+                  ? 'LANDSCAPE'
+                  : template.width === template.height
+                    ? 'SQUARE'
+                    : 'PORTRAIT';
+                return (
+                  <button
+                    key={template.id}
+                    type="button"
+                    onClick={() => onCreateTemplate?.(template.id)}
+                    className="ms-hub-template-card"
+                  >
+                    <span className="ms-hub-template-art">
+                      <span className="ms-hub-template-frame" style={{ aspectRatio: ratio }}>
+                        <span>{ratioLabel}</span>
+                      </span>
+                    </span>
+                    <span className="ms-hub-template-info">
+                      <span className="ms-hub-template-name">{template.name}</span>
+                      <span className="ms-hub-template-description">{template.description}</span>
+                      <span className="ms-hub-template-spec">
+                        {template.width}×{template.height}
+                        <ChevronRight className="h-3.5 w-3.5" />
                       </span>
                     </span>
                   </button>
-                ))}
-              </div>
-            </div>
-          )}
-        </section>
-
-        {/* Recent projects */}
-        <section className="flex flex-col gap-3 flex-1">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5">
-              <h2 className="font-display text-[13px] font-semibold tracking-tight">
-                Recent Projects
-              </h2>
-              <span
-                className="text-[11px] font-mono tabular-nums px-1.5 py-0.5 rounded-[2px]"
-                style={{
-                  color: 'var(--ms-text-muted)',
-                  backgroundColor: 'var(--ms-panel-alt)',
-                }}
-              >
-                {projects.length}
-              </span>
-            </div>
-
-            <div className="relative w-full sm:w-60">
-              <Search
-                className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                style={{ color: 'var(--ms-text-dim)' }}
-              />
-              <input
-                type="text"
-                aria-label="Filter recent projects"
-                placeholder="Search projects…"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-8 pr-2.5 h-7 rounded-[3px] border text-[12px] outline-none transition-colors"
-                style={{
-                  backgroundColor: 'var(--ms-panel)',
-                  borderColor: 'var(--ms-border)',
-                  color: 'var(--ms-text)',
-                }}
-                onFocus={(e) => {
-                  e.currentTarget.style.borderColor = 'var(--ms-accent)';
-                }}
-                onBlur={(e) => {
-                  e.currentTarget.style.borderColor = 'var(--ms-border)';
-                }}
-              />
-            </div>
-          </div>
-
-          {projects.length === 0 ? (
-            <div
-              className="rounded-[4px] border flex-1 flex flex-col items-center justify-center gap-5 py-16 px-6 text-center"
-              style={{
-                backgroundColor: 'var(--ms-panel)',
-                borderColor: 'var(--ms-border)',
-                minHeight: 280,
-              }}
-            >
-              <div
-                className="w-14 h-14 rounded-[4px] border flex items-center justify-center"
-                style={{
-                  borderColor: 'var(--ms-border-strong)',
-                  backgroundColor: 'var(--ms-panel-alt)',
-                }}
-              >
-                <Film className="w-7 h-7" style={{ color: 'var(--ms-text-dim)' }} />
-              </div>
-              <div className="max-w-sm">
-                <p className="text-[14px] font-semibold tracking-tight">No projects yet</p>
-                <p className="mt-1.5 text-[12px] leading-relaxed" style={{ color: 'var(--ms-text-muted)' }}>
-                  Create a blank composition, pick a starter template, or import media to begin.
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center justify-center gap-2">
-                <button
-                  type="button"
-                  onClick={onNewProject}
-                  className="ms-btn ms-btn--accent h-8 px-4"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Create Project</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => mediaFileRef.current?.click()}
-                  className="ms-btn h-8 px-4"
-                >
-                  <Upload className="w-3.5 h-3.5" />
-                  <span>Import Media</span>
-                </button>
-              </div>
-            </div>
-          ) : filtered.length === 0 ? (
-            <div
-              className="rounded-[4px] border py-14 px-6 text-center flex flex-col items-center gap-3"
-              style={{ backgroundColor: 'var(--ms-panel)', borderColor: 'var(--ms-border)' }}
-            >
-              <Search className="w-6 h-6" style={{ color: 'var(--ms-text-dim)' }} />
-              <p className="text-[13px] font-medium">
-                No projects match “{searchQuery.trim()}”
-              </p>
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                className="text-[12px] font-medium cursor-pointer"
-                style={{ color: 'var(--ms-accent)' }}
-              >
-                Clear search
-              </button>
-            </div>
-          ) : (
-            <div className="ms-project-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
-              {filtered.map((proj) => {
-                const isRenaming = renamingId === proj.id;
-                const aspectRatio = proj.width / proj.height;
-                const previewTitle =
-                  proj.layers.find((l) => l.type === 'text')?.text || proj.name;
-                return (
-                  <article
-                    key={proj.id}
-                    className="ms-project-card rounded-[4px] border overflow-visible flex flex-col transition-colors group/card"
-                    style={{
-                      backgroundColor: 'var(--ms-panel)',
-                      borderColor: 'var(--ms-border)',
-                    }}
-                    onMouseEnter={(e) => {
-                      e.currentTarget.style.borderColor = 'var(--ms-border-strong)';
-                    }}
-                    onMouseLeave={(e) => {
-                      e.currentTarget.style.borderColor = 'var(--ms-border)';
-                    }}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => onOpenProject(proj.id)}
-                      aria-label={`Open project ${proj.name}`}
-                      className="relative h-36 w-full rounded-t-[3px] overflow-hidden flex items-center justify-center p-4 cursor-pointer border-b text-center"
-                      style={{
-                        backgroundColor: proj.backgroundColor || '#0c0c12',
-                        borderColor: 'var(--ms-border)',
-                      }}
-                    >
-                      {/* Subtle grid / depth */}
-                      <div
-                        className="absolute inset-0 opacity-30 pointer-events-none"
-                        style={{
-                          backgroundImage:
-                            'linear-gradient(rgba(255,255,255,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.03) 1px, transparent 1px)',
-                          backgroundSize: '24px 24px',
-                        }}
-                      />
-                      <div
-                        className="relative border flex items-center justify-center px-3 py-2.5 transition-transform duration-200 group-hover/card:scale-[1.03]"
-                        style={{
-                          width: aspectRatio >= 1 ? '88%' : '64%',
-                          height: aspectRatio >= 1 ? '72%' : '88%',
-                          borderColor: 'rgba(139, 124, 246, 0.4)',
-                          background:
-                            'linear-gradient(145deg, rgba(139,124,246,0.18), rgba(10,10,16,0.78))',
-                          boxShadow: '0 8px 24px rgba(0,0,0,0.35)',
-                        }}
-                      >
-                        <span className="font-display text-[11px] sm:text-[12px] font-semibold tracking-wide text-white truncate max-w-full">
-                          {previewTitle}
-                        </span>
-                      </div>
-                      <span
-                        className="absolute bottom-2 right-2 text-[9px] font-mono tabular-nums px-1.5 py-0.5 rounded-[2px]"
-                        style={{
-                          backgroundColor: 'rgba(0,0,0,0.55)',
-                          color: 'rgba(255,255,255,0.75)',
-                        }}
-                      >
-                        {proj.width}×{proj.height}
-                      </span>
-                    </button>
-
-                    <div className="p-2.5 flex items-start justify-between gap-2">
-                      <div className="min-w-0 flex-1">
-                        {isRenaming ? (
-                          <form
-                            onSubmit={(e) => {
-                              e.preventDefault();
-                              commitRename(proj.id);
-                            }}
-                          >
-                            <input
-                              autoFocus
-                              value={renameValue}
-                              onChange={(e) => setRenameValue(e.target.value)}
-                              onBlur={() => commitRename(proj.id)}
-                              aria-label="Project name"
-                              className="w-full px-2 py-1 text-[12px] font-semibold rounded-[2px] border outline-none"
-                              style={{
-                                backgroundColor: 'var(--ms-surface)',
-                                borderColor: 'var(--ms-accent)',
-                                color: 'var(--ms-text)',
-                              }}
-                            />
-                          </form>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => onOpenProject(proj.id)}
-                            className="text-left text-[12px] font-semibold truncate block w-full hover:underline cursor-pointer"
-                          >
-                            {proj.name}
-                          </button>
-                        )}
-                        <p
-                          className="mt-1 text-[10px] font-mono tabular-nums leading-tight flex items-center gap-1.5 flex-wrap"
-                          style={{ color: 'var(--ms-text-muted)' }}
-                        >
-                          <span>
-                            {proj.fps} fps · {formatTimecode(proj.duration, proj.fps)}
-                          </span>
-                          <span style={{ color: 'var(--ms-text-dim)' }}>·</span>
-                          <span className="inline-flex items-center gap-0.5">
-                            <Layers className="w-2.5 h-2.5" />
-                            {proj.layers.length}
-                          </span>
-                        </p>
-                        <p
-                          className="mt-0.5 text-[10px]"
-                          style={{ color: 'var(--ms-text-dim)' }}
-                        >
-                          Edited {proj.updatedAt}
-                        </p>
-                      </div>
-
-                      <div className="relative shrink-0">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setMenuOpenId(menuOpenId === proj.id ? null : proj.id);
-                          }}
-                          aria-label={`Project options for ${proj.name}`}
-                          aria-expanded={menuOpenId === proj.id}
-                          className="p-1.5 rounded-[2px] border transition-colors cursor-pointer"
-                          style={{
-                            borderColor: 'var(--ms-border)',
-                            color: 'var(--ms-text-muted)',
-                            backgroundColor: 'var(--ms-panel-alt)',
-                          }}
-                        >
-                          <MoreVertical className="w-3.5 h-3.5" />
-                        </button>
-
-                        {menuOpenId === proj.id && (
-                          <div
-                            role="menu"
-                            className="absolute right-0 mt-1.5 w-40 rounded-[3px] border shadow-xl py-1 z-30"
-                            style={{
-                              backgroundColor: 'var(--ms-panel-alt)',
-                              borderColor: 'var(--ms-border-strong)',
-                              boxShadow: '0 12px 32px rgba(0,0,0,0.45)',
-                            }}
-                            onPointerDown={(e) => e.stopPropagation()}
-                          >
-                            <button
-                              type="button"
-                              role="menuitem"
-                              onClick={() => startRename(proj)}
-                              className="w-full px-3 py-2 text-left text-[11px] flex items-center gap-2 hover:bg-white/5 cursor-pointer"
-                            >
-                              <Pencil className="w-3.5 h-3.5" />
-                              <span>Rename</span>
-                            </button>
-                            <button
-                              type="button"
-                              role="menuitem"
-                              onClick={() => {
-                                onDuplicateProject(proj.id);
-                                setMenuOpenId(null);
-                              }}
-                              className="w-full px-3 py-2 text-left text-[11px] flex items-center gap-2 hover:bg-white/5 cursor-pointer"
-                            >
-                              <Copy className="w-3.5 h-3.5" />
-                              <span>Duplicate</span>
-                            </button>
-                            <button
-                              type="button"
-                              role="menuitem"
-                              onClick={() => downloadProject(proj)}
-                              className="w-full px-3 py-2 text-left text-[11px] flex items-center gap-2 hover:bg-white/5 cursor-pointer"
-                            >
-                              <Download className="w-3.5 h-3.5" />
-                              <span>Download</span>
-                            </button>
-                            <div
-                              className="my-1 border-t"
-                              style={{ borderColor: 'var(--ms-border)' }}
-                            />
-                            <button
-                              type="button"
-                              role="menuitem"
-                              onClick={() => {
-                                onDeleteProject(proj.id);
-                                setMenuOpenId(null);
-                              }}
-                              className="w-full px-3 py-2 text-left text-[11px] text-rose-400 flex items-center gap-2 hover:bg-white/5 cursor-pointer"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                              <span>Delete</span>
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </article>
                 );
               })}
             </div>
-          )}
-        </section>
+          </section>
+        )}
       </main>
+
+      {deleteCandidate && (
+        <div
+          className="ms-hub-dialog-scrim"
+          role="presentation"
+          onPointerDown={(event) => {
+            if (event.target === event.currentTarget) setDeleteCandidate(null);
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="ms-delete-project-title"
+            className="ms-hub-delete-dialog"
+          >
+            <div className="ms-hub-delete-symbol">
+              <Trash2 className="h-5 w-5" />
+            </div>
+            <h2 id="ms-delete-project-title">Delete this project?</h2>
+            <p>
+              “{deleteCandidate.name}” will be removed from this device. Download a copy first if you may need it later.
+            </p>
+            <div className="ms-hub-dialog-actions">
+              <button type="button" onClick={() => setDeleteCandidate(null)} className="ms-hub-action">
+                Keep project
+              </button>
+              <button
+                type="button"
+                onClick={confirmDelete}
+                className="ms-hub-action ms-hub-action-danger"
+              >
+                Delete project
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   );
 };

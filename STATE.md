@@ -231,3 +231,10 @@
 - Both jobs succeeded: native CMake configure/build/CTest; TypeScript typecheck; web UI unit tests (including `mediaImport.test.ts`); Android unit tests; debug and release APK builds; debug APK artifact collection/upload.
 - P12-01 is complete. The media picker now imports every supported selection into a single project and exposes a dismissible summary for skipped or unreadable files.
 - P11-01 is complete: the new full-product mobile design contract and phases 11–12 are committed in `7a5d1a1720e2debae5dfa7af9941be34c5346bf5`.
+
+
+### 2026-12-14 — Project Hub redesign candidate
+- Rebuilt `StarterHome.tsx` as a creation-first Project Hub with Projects/Templates navigation, direct New/Open/Import actions, searchable recent projects, restrained composition previews, and template selection.
+- Preserved the existing callbacks and project model. Project deletion now requires an explicit confirmation; rename/duplicate/download remain available from a contextual menu. Blob URL cleanup is deferred until the browser has consumed the download.
+- Added a dedicated responsive `ms-hub-*` style layer for phone-first spacing, touch targets, home cards, menus, empty states, and confirmation surfaces.
+- P11-04 remains unchecked until CI completes on the exact pushed commit. No visual device screenshots are available from the current GitHub-only environment.

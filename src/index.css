@@ -911,3 +911,221 @@
 @media(max-width:640px){.ms-node-card>div:first-child{min-height:44px;height:auto}.ms-node-card .ms-node-control{min-width:44px;min-height:44px;justify-content:center}.ms-node-card .ms-node-control .ms-port{flex:0 0 auto}}
 
 @media(max-width:640px){.ms-node-graph-action{min-height:44px!important;flex:0 0 auto}.ms-node-workspace>div:first-child>div:first-child{overflow-x:auto}}
+
+
+/* Project Hub — full mobile-first home redesign */
+.ms-hub-shell{
+  min-height:100dvh;
+  background:var(--ms-bg)!important;
+}
+.ms-hub-header{
+  min-height:calc(64px + env(safe-area-inset-top));
+  padding:env(safe-area-inset-top) max(16px,env(safe-area-inset-left)) 0 max(16px,env(safe-area-inset-left));
+  background:var(--ms-panel)!important;
+  border-color:var(--ms-border)!important;
+}
+.ms-hub-brand{color:var(--ms-text)}
+.ms-hub-brand img{width:34px!important;height:34px!important;border-radius:10px!important}
+.ms-hub-icon-button{
+  width:44px;min-width:44px;height:44px;display:inline-flex;align-items:center;justify-content:center;
+  border:1px solid var(--ms-border);border-radius:12px;background:var(--ms-panel-alt);
+  color:var(--ms-text-muted);cursor:pointer;
+}
+.ms-hub-icon-button:focus-visible{outline:2px solid var(--ms-selection);outline-offset:2px}
+.ms-hub-icon-button:hover{background:var(--ms-surface);color:var(--ms-text)}
+.ms-hub-main{
+  max-width:1040px;min-width:0;padding:30px 22px calc(34px + env(safe-area-inset-bottom));
+  gap:0;
+}
+.ms-hub-intro{
+  display:flex;align-items:flex-end;justify-content:space-between;gap:24px;
+  padding:4px 0 25px;border-bottom:1px solid var(--ms-border);
+}
+.ms-hub-eyebrow{
+  margin:0 0 7px;color:var(--ms-accent);font-size:10px;font-weight:800;
+  letter-spacing:.14em;text-transform:uppercase;
+}
+.ms-hub-intro h1{
+  margin:0;color:var(--ms-text);font-size:clamp(27px,4vw,38px);
+  font-weight:750;line-height:1.1;letter-spacing:-.045em;
+}
+.ms-hub-subtitle{margin:9px 0 0;color:var(--ms-text-muted);font-size:13px;line-height:1.5}
+.ms-hub-primary-actions{
+  display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;flex-shrink:0;
+}
+.ms-hub-action{
+  min-height:46px;display:inline-flex;align-items:center;justify-content:center;gap:9px;
+  padding:0 15px;border:1px solid var(--ms-border-strong);border-radius:11px;
+  background:var(--ms-panel-alt);color:var(--ms-text);font-family:inherit;
+  font-size:12px;font-weight:650;white-space:nowrap;cursor:pointer;
+}
+.ms-hub-action:hover{background:var(--ms-surface);border-color:var(--ms-accent)}
+.ms-hub-action-primary{
+  min-height:48px;padding-inline:18px;border-color:var(--ms-accent);
+  background:var(--ms-accent);color:var(--ms-accent-fg);
+}
+.ms-hub-action-primary:hover{background:var(--ms-accent-strong);border-color:var(--ms-accent-strong);color:var(--ms-accent-fg)}
+.ms-hub-action-danger{border-color:#8e3a4b;background:#421e2a;color:#ffb9c3}
+.ms-hub-action-danger:hover{background:#5a2634;border-color:#c65a70}
+.ms-hub-section-nav{
+  display:flex;align-items:stretch;gap:23px;margin-top:20px;
+  border-bottom:1px solid var(--ms-border);
+}
+.ms-hub-section-nav button{
+  min-height:47px;display:inline-flex;align-items:center;gap:9px;padding:0 3px;
+  border:0;border-bottom:2px solid transparent;background:transparent;
+  color:var(--ms-text-muted);font-size:13px;font-weight:650;cursor:pointer;
+}
+.ms-hub-section-nav button span{
+  min-width:20px;padding:2px 6px;border-radius:6px;background:var(--ms-surface);
+  color:var(--ms-text-dim);font-family:ui-monospace,monospace;font-size:10px;text-align:center;
+}
+.ms-hub-section-nav button.is-active{border-bottom-color:var(--ms-accent);color:var(--ms-text)}
+.ms-hub-section-nav button.is-active span{background:color-mix(in srgb,var(--ms-accent) 18%,var(--ms-panel));color:var(--ms-accent)}
+.ms-hub-content{min-width:0;padding-top:23px}
+.ms-hub-list-heading{
+  display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:16px;
+}
+.ms-hub-list-heading h2{margin:0;color:var(--ms-text);font-size:16px;font-weight:700;letter-spacing:-.02em}
+.ms-hub-list-heading p{margin:5px 0 0;color:var(--ms-text-dim);font-size:11px}
+.ms-hub-search{
+  width:min(100%,260px);min-height:42px;display:flex;align-items:center;gap:9px;
+  padding:0 12px;border:1px solid var(--ms-border);border-radius:10px;
+  background:var(--ms-panel);color:var(--ms-text-dim);
+}
+.ms-hub-search:focus-within{border-color:var(--ms-accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--ms-accent) 18%,transparent)}
+.ms-hub-search input{
+  min-width:0;width:100%;border:0;outline:0;background:transparent;color:var(--ms-text);
+  font:inherit;font-size:12px;
+}
+.ms-hub-search input::placeholder{color:var(--ms-text-dim)}
+.ms-hub-project-grid{
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px;
+}
+.ms-hub-project-card{
+  min-width:0;overflow:visible;border:1px solid var(--ms-border);border-radius:13px;
+  background:var(--ms-panel);
+}
+.ms-hub-project-card:hover{border-color:var(--ms-border-strong)}
+.ms-hub-project-preview{
+  position:relative;width:100%;height:132px;display:flex;align-items:center;justify-content:center;
+  overflow:hidden;border:0;border-radius:12px 12px 0 0;background:var(--ms-viewer-bg);
+  color:var(--ms-text-dim);cursor:pointer;
+}
+.ms-hub-preview-frame{
+  width:min(70%,210px);max-height:88%;display:flex;align-items:center;justify-content:center;
+  gap:8px;overflow:hidden;border:1px solid var(--ms-border-strong);border-radius:5px;
+  background:var(--ms-panel-alt);color:var(--ms-text-muted);
+}
+.ms-hub-preview-frame span{font-family:ui-monospace,monospace;font-size:10px;letter-spacing:.08em}
+.ms-hub-preview-resolution{
+  position:absolute;right:9px;bottom:8px;padding:4px 6px;border:1px solid rgba(255,255,255,.12);
+  border-radius:5px;background:rgba(0,0,0,.58);color:#e6e9f0;
+  font:10px ui-monospace,monospace;
+}
+.ms-hub-project-info{padding:11px 11px 12px}
+.ms-hub-project-name{
+  display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  color:var(--ms-text);font-size:13px;font-weight:700;letter-spacing:-.01em;
+}
+.ms-hub-project-name:hover{color:var(--ms-accent)}
+.ms-hub-project-meta{
+  display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:7px 0 0;
+  color:var(--ms-text-muted);font:10px ui-monospace,monospace;
+}
+.ms-hub-project-updated{margin:5px 0 0;color:var(--ms-text-dim);font-size:10px}
+.ms-hub-project-menu{position:relative;flex-shrink:0}
+.ms-hub-more-button{width:36px;min-width:36px;height:36px;border-radius:9px}
+.ms-hub-menu{
+  position:absolute;z-index:40;top:calc(100% + 6px);right:0;width:190px;padding:5px;
+  border:1px solid var(--ms-border-strong);border-radius:12px;background:var(--ms-panel-alt);
+  box-shadow:0 18px 44px rgba(0,0,0,.5);
+}
+.ms-hub-menu button{
+  width:100%;min-height:42px;display:flex;align-items:center;gap:10px;padding:0 10px;
+  border:0;border-radius:8px;background:transparent;color:var(--ms-text);
+  font:600 12px inherit;text-align:left;cursor:pointer;
+}
+.ms-hub-menu button:hover{background:var(--ms-surface)}
+.ms-hub-menu button.is-destructive{color:#ff8797}
+.ms-hub-menu-divider{height:1px;margin:5px 4px;background:var(--ms-border)}
+.ms-hub-rename-input{
+  width:100%;min-height:38px;padding:0 8px;border:1px solid var(--ms-accent);border-radius:8px;
+  background:var(--ms-surface);color:var(--ms-text);font:600 12px inherit;
+}
+.ms-hub-empty{
+  min-height:260px;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  padding:30px 18px;border:1px dashed var(--ms-border-strong);border-radius:14px;
+  background:color-mix(in srgb,var(--ms-panel) 70%,transparent);text-align:center;
+}
+.ms-hub-empty-icon{
+  width:54px;height:54px;display:flex;align-items:center;justify-content:center;
+  margin-bottom:14px;border:1px solid var(--ms-border);border-radius:16px;
+  background:var(--ms-panel-alt);color:var(--ms-accent);
+}
+.ms-hub-empty h3{margin:0;color:var(--ms-text);font-size:15px;font-weight:700}
+.ms-hub-empty p{max-width:360px;margin:7px 0 16px;color:var(--ms-text-muted);font-size:12px;line-height:1.6}
+.ms-hub-template-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:13px}
+.ms-hub-template-card{
+  min-width:0;display:flex;align-items:stretch;gap:13px;padding:12px;
+  border:1px solid var(--ms-border);border-radius:13px;background:var(--ms-panel);
+  color:var(--ms-text);text-align:left;cursor:pointer;
+}
+.ms-hub-template-card:hover{border-color:var(--ms-accent);background:var(--ms-panel-alt)}
+.ms-hub-template-art{
+  width:92px;min-width:92px;height:76px;display:flex;align-items:center;justify-content:center;
+  border-radius:9px;background:var(--ms-viewer-bg);
+}
+.ms-hub-template-frame{
+  width:68px;max-height:62px;display:flex;align-items:center;justify-content:center;
+  border:1px solid var(--ms-border-strong);border-radius:4px;background:var(--ms-panel-alt);
+}
+.ms-hub-template-frame span{font:8px ui-monospace,monospace;letter-spacing:.08em;color:var(--ms-text-muted)}
+.ms-hub-template-info{min-width:0;display:flex;flex:1;flex-direction:column;align-items:flex-start;justify-content:center;gap:5px}
+.ms-hub-template-name{color:var(--ms-text);font-size:12px;font-weight:700}
+.ms-hub-template-description{color:var(--ms-text-muted);font-size:10px;line-height:1.45}
+.ms-hub-template-spec{display:flex;align-items:center;gap:3px;color:var(--ms-accent);font:10px ui-monospace,monospace}
+.ms-hub-dialog-scrim{
+  position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;
+  padding:20px;background:rgba(0,0,0,.7);backdrop-filter:blur(3px);
+}
+.ms-hub-delete-dialog{
+  width:min(100%,420px);padding:22px;border:1px solid var(--ms-border-strong);
+  border-radius:18px;background:var(--ms-panel);color:var(--ms-text);
+  box-shadow:0 24px 70px rgba(0,0,0,.55);
+}
+.ms-hub-delete-symbol{
+  width:42px;height:42px;display:flex;align-items:center;justify-content:center;
+  margin-bottom:15px;border:1px solid #753d4b;border-radius:12px;background:#351b25;color:#ff9aaa;
+}
+.ms-hub-delete-dialog h2{margin:0;font-size:17px;font-weight:750}
+.ms-hub-delete-dialog p{margin:9px 0 18px;color:var(--ms-text-muted);font-size:12px;line-height:1.65}
+.ms-hub-dialog-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+@media(max-width:640px){
+  .ms-hub-header{min-height:calc(58px + env(safe-area-inset-top));padding-inline:14px}
+  .ms-hub-main{padding:21px 14px calc(24px + env(safe-area-inset-bottom))}
+  .ms-hub-intro{align-items:stretch;flex-direction:column;gap:17px;padding-bottom:20px}
+  .ms-hub-intro h1{font-size:28px}
+  .ms-hub-primary-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .ms-hub-primary-actions .ms-hub-action-primary{grid-column:1/-1}
+  .ms-hub-action{min-height:48px;padding-inline:11px}
+  .ms-hub-section-nav{margin-top:14px;gap:22px}
+  .ms-hub-list-heading{align-items:stretch;flex-direction:column;gap:12px;margin-bottom:13px}
+  .ms-hub-search{width:100%;min-height:44px}
+  .ms-hub-project-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+  .ms-hub-project-preview{height:112px}
+  .ms-hub-project-info{padding:9px}
+  .ms-hub-project-name{font-size:12px}
+  .ms-hub-project-meta{gap:4px;font-size:9px}
+  .ms-hub-project-updated{font-size:9px}
+  .ms-hub-template-grid{grid-template-columns:1fr;gap:9px}
+  .ms-hub-template-card{min-height:100px}
+}
+@media(max-width:380px){
+  .ms-hub-main{padding-inline:11px}
+  .ms-hub-project-grid{grid-template-columns:1fr;gap:10px}
+  .ms-hub-project-preview{height:140px}
+}
+@media(hover:none){
+  .ms-hub-action:hover,.ms-hub-project-card:hover,.ms-hub-template-card:hover{transform:none}
+}
