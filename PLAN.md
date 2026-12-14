@@ -176,7 +176,7 @@ Only mark bugs complete when reproduced or covered by a regression test. Add new
 - [x] P12-01 Fix Home multi-file media import: the input accepts multiple files but the handler currently processes only the first file; regression-tested and verified in Actions run #186.
 - [x] P12-02 Make project import validation visible and recoverable; malformed JSON and incompatible project shapes are rejected with clear, dismissible feedback, while older optional fields receive safe defaults.
 - [x] P12-03 Make save/autosave failures observable and test storage quota / unavailable storage behavior; show retry guidance and a distinct failed state.
-- [ ] P12-04 Audit project/layer/node selection for stale IDs after project changes, deletion, and workspace remounts (current fix candidate adds deterministic reconciliation and graph-link cleanup).
+- [x] P12-04 Audit project/layer/node selection for stale IDs after project changes, deletion, undo/redo, and workspace remounts; reconciles to a valid object, clears stale node-link sources, and resets project-specific editor state.
 - [ ] P12-05 Audit data-URL media storage, memory pressure, and cache cleanup on Android.
 - [ ] P12-06 Audit pointer capture, cancellation, lost capture, and component unmount cleanup across viewer, timeline, and graph.
 - [ ] P12-07 Audit ID generation for collision safety in graph nodes, edges, layers, media, and imported projects.

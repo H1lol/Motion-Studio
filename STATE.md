@@ -376,3 +376,11 @@
 ### 2026-12-14 — Selection recovery compile corrections
 - Actions run #208 on candidate `29ba63f8f0eecc73a529b95cd708e458a7c9b235` passed native CMake/CTest but failed strict TypeScript with three wiring errors: a nonexistent EditorShell quick-panel setter, a missing React `useEffect` import in NodesWorkspace, and a missing `reconcileSelectedId` import.
 - Removed the invalid quick-panel reset from EditorShell and added the two missing NodesWorkspace imports. Selection recovery remains pending exact-head CI.
+
+
+### 2026-12-14 — Stale selection recovery verified
+- Completed P12-04 on exact head `98aedc1e58fdb25a6b8939737ba824eb6f3f65c6`; Actions run [#210](https://github.com/H1lol/Motion-Studio/actions/runs/49236358273) passed both `native-tests` and `build` jobs.
+- Verification: native CMake configure/build/CTest; TypeScript typecheck; Web UI unit tests including `selectionState.test.ts`; Android unit tests; debug and release APK builds; `MotionStudio-debug-apk` upload (42,953,382 bytes).
+- `reconcileSelectedId` preserves a valid selection, falls back when undo/redo/import removes the selected object, selects the first available item when no selection exists, and handles empty collections.
+- EditorShell now reconciles layer selection and resets playhead/playback/pane/menu state on document identity changes. NodesWorkspace reconciles node selection and clears stale pending graph connections and pointer previews.
+- P12-04 is complete for these current React editor/workspace state paths; full Android device lifecycle validation remains part of the overall release audit.
