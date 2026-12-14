@@ -1285,3 +1285,9 @@
 @media(prefers-reduced-motion:reduce){
   .ms-mobile-action-shelf button{transition:none!important}
 }
+
+
+.ms-editor-save-state.is-error{color:#ff9aa6}
+.ms-editor-save-state.is-error .ms-editor-save-dot{
+  background:#ef6174;box-shadow:0 0 0 3px rgba(239,97,116,.14)
+}

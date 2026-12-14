@@ -86,7 +86,7 @@ interface EditorShellProps {
   onRedo: () => void;
   canUndo: boolean;
   canRedo: boolean;
-  saveStatus: 'Saved' | 'Unsaved';
+  saveStatus: 'Saved' | 'Unsaved' | 'Error';
   onSave: () => void;
   onBackHome: () => void;
   onOpenSettings: () => void;
@@ -1381,14 +1381,14 @@ export const EditorShell: React.FC<EditorShellProps> = ({
           </div>
 
           <span
-            className={`ms-editor-save-state ${saveStatus === 'Saved' ? 'is-saved' : 'is-unsaved'}`}
-            aria-label={`Project ${saveStatus.toLowerCase()}`}
-            title={`Project ${saveStatus.toLowerCase()}`}
+            className={`ms-editor-save-state ${saveStatus === 'Saved' ? 'is-saved' : saveStatus === 'Error' ? 'is-error' : 'is-unsaved'}`}
+            aria-label={saveStatus === 'Error' ? 'Project save failed' : `Project ${saveStatus.toLowerCase()}`}
+            title={saveStatus === 'Error' ? 'Project save failed' : `Project ${saveStatus.toLowerCase()}`}
           >
             <span className="ms-editor-save-dot" />
-            <span className="ms-editor-save-label">{saveStatus}</span>
+            <span className="ms-editor-save-label">{saveStatus === 'Error' ? 'Save failed' : saveStatus}</span>
             <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">
-              {saveStatus}
+              {saveStatus === 'Error' ? 'Save failed. Your latest edits are not stored.' : saveStatus}
             </span>
           </span>
         </div>
@@ -1417,8 +1417,8 @@ export const EditorShell: React.FC<EditorShellProps> = ({
           <button
             type="button"
             onClick={onSave}
-            aria-label={`Save project — ${saveStatus}`}
-            title={`Save project — ${saveStatus}`}
+            aria-label={saveStatus === 'Error' ? 'Retry saving project' : 'Save project'}
+            title={saveStatus === 'Error' ? 'Retry saving project' : 'Save project'}
             className="ms-editor-icon-button ms-editor-save-button"
           >
             <Save className="h-4 w-4" />

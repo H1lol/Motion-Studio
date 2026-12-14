@@ -308,3 +308,11 @@
 - Verified native CMake configure/build/CTest, strict TypeScript typecheck, Web UI unit tests (including valid/invalid effect and mask payloads), Android unit tests, debug APK, release APK, and `MotionStudio-debug-apk` artifact upload (42,947,907 bytes).
 - Import now handles read errors, abort, empty files, invalid JSON, and invalid project schema with recoverable user feedback. Required project fields, layers, transforms, keyframes, media, markers, graph, effects, masks, color and audio settings are checked. Older files may omit optional values that can be safely supplied from defaults.
 - CI verifies code paths and build output, not arbitrary third-party project compatibility or physical Android storage behavior; those remain final device/audit checks.
+
+
+### 2026-12-14 — Save/autosave reliability fix candidate
+- Replaced silent manual-save and debounced autosave catches with a typed persistence result that distinguishes quota, serialization, and unavailable-storage failures.
+- The lazy storage provider catches failures while reading `window.localStorage` itself, not only failures from `setItem`.
+- Editor save state now has a visible and screen-reader-announced `Save failed` state; the shared dismissible feedback surface explains quota recovery and warns that the latest edits were not stored. Manual Save becomes a Retry action after failure.
+- Corrected the autosave initial-render guard: it now records the initial project-load skip even when autosave is disabled, so enabling autosave later does not accidentally skip the first write.
+- Added deterministic tests for successful persistence, quota errors, blocked storage access, and serialization failure. P12-03 remains pending full CI.

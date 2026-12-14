@@ -11,6 +11,7 @@ import { createTemplateProject } from './engine/projectTemplates';
 import { probeMediaDuration } from './engine/mediaProbe';
 import { createMediaImportProject, inferMediaKind } from './engine/mediaImport';
 import { validateImportedProject } from './engine/projectImport';
+import { persistProjects } from './engine/storagePersistence';
 import { NewProjectModal } from './components/NewProjectModal';
 import { SettingsModal } from './components/SettingsModal';
 import { EditorShell } from './components/EditorShell';
@@ -75,8 +76,8 @@ export function App() {
 
   const [newProjectOpen, setNewProjectOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [saveStatus, setSaveStatus] = useState<'Saved' | 'Unsaved'>('Saved');
-  const [importFeedback, setImportFeedback] = useState<string | null>(null);
+  const [saveStatus, setSaveStatus] = useState<'Saved' | 'Unsaved' | 'Error'>('Saved');
+  const [appFeedback, setImportFeedback] = useState<string | null>(null);
   const [undoStack, setUndoStack] = useState<MotionProject[]>([]);
   const [redoStack, setRedoStack] = useState<MotionProject[]>([]);
 
@@ -115,18 +116,19 @@ export function App() {
 
   const firstSaveRef = useRef(true);
   useEffect(() => {
-    if (!settings.autosaveEnabled) return;
-    if (firstSaveRef.current) {
-      firstSaveRef.current = false;
-      return;
-    }
+    const isInitialProjectLoad = firstSaveRef.current;
+    if (isInitialProjectLoad) firstSaveRef.current = false;
+    if (!settings.autosaveEnabled || isInitialProjectLoad) return;
+
     setSaveStatus('Unsaved');
     const timer = window.setTimeout(() => {
-      try {
-        localStorage.setItem(PROJECTS_KEY, JSON.stringify(projects));
+      const result = persistProjects(PROJECTS_KEY, projects, () => window.localStorage);
+      if (result.ok) {
         setSaveStatus('Saved');
-      } catch {
-        // Ignore quota errors
+        setAppFeedback(null);
+      } else {
+        setSaveStatus('Error');
+        setAppFeedback(result.message);
       }
     }, 700);
     return () => window.clearTimeout(timer);
@@ -169,11 +171,13 @@ export function App() {
   };
 
   const handleSaveManual = () => {
-    try {
-      localStorage.setItem(PROJECTS_KEY, JSON.stringify(projects));
+    const result = persistProjects(PROJECTS_KEY, projects, () => window.localStorage);
+    if (result.ok) {
       setSaveStatus('Saved');
-    } catch {
-      // Ignore
+      setAppFeedback(null);
+    } else {
+      setSaveStatus('Error');
+      setAppFeedback(result.message);
     }
   };
 
@@ -356,7 +360,7 @@ export function App() {
         onClose={() => setSettingsOpen(false)}
       />
 
-      {importFeedback && (
+      {appFeedback && (
         <div
           role="status"
           aria-live="polite"
@@ -368,10 +372,10 @@ export function App() {
             paddingBottom: 'max(12px, env(safe-area-inset-bottom))',
           }}
         >
-          <span className="min-w-0 flex-1 text-[12px] leading-relaxed">{importFeedback}</span>
+          <span className="min-w-0 flex-1 text-[12px] leading-relaxed">{appFeedback}</span>
           <button
             type="button"
-            aria-label="Dismiss import message"
+            aria-label="Dismiss message"
             onClick={() => setImportFeedback(null)}
             className="shrink-0 min-w-11 min-h-11 rounded-lg border"
             style={{ borderColor: 'var(--ms-border)', color: 'var(--ms-text-muted)' }}
