@@ -139,7 +139,7 @@ A task is complete only when its code/documentation change is committed separate
 ## Phase 11 — Full product-wide UI reset (new primary direction)
 **Reference set:** CapCut + Foundry Nuke + Houdini + After Effects. Use workflow principles, not copied brand assets. This phase supersedes the earlier graphite desktop-compression visual target. Build the actual mobile experience, not a CSS-only reskin.
 
-- [ ] P11-01 Rewrite the product design contract around the full mobile-first UI reset and map every existing screen (design contract committed separately).
+- [x] P11-01 Rewrite the product design contract around the full mobile-first UI reset and map every existing screen (design contract committed separately).
 - [ ] P11-02 Replace the legacy global style stack with a consistent token and component system; remove conflicting override layers safely.
 - [ ] P11-03 Redesign global app navigation, safe-area handling, workspace switching, and contextual action shelves.
 - [ ] P11-04 Rebuild Project Hub: New Project, Open, Import, Recents, Templates, Assets, search, and empty/error states.
@@ -173,7 +173,7 @@ A task is complete only when its code/documentation change is committed separate
 ## Phase 12 — Current bug audit and reliability fixes
 Only mark bugs complete when reproduced or covered by a regression test. Add newly confirmed defects before fixing them.
 
-- [ ] P12-01 Fix Home multi-file media import: the input accepts multiple files but the handler currently processes only the first file.
+- [x] P12-01 Fix Home multi-file media import: the input accepts multiple files but the handler currently processes only the first file; regression-tested and verified in Actions run #186.
 - [ ] P12-02 Make project import validation visible and recoverable; malformed JSON and incompatible project shapes must not fail silently.
 - [ ] P12-03 Make save/autosave failures observable and test storage quota / unavailable storage behavior.
 - [ ] P12-04 Audit project/layer/node selection for stale IDs after project changes, deletion, and workspace remounts.

@@ -224,3 +224,10 @@
 ### 2026-12-14 — Import task CI correction
 - Actions run #185 on candidate commit `20db88092f439f3614cd81a2132d75acc8914eb6` caught a strict TypeScript narrowing issue in the optional duration filter before web tests/APK builds ran.
 - Corrected the guard to narrow `duration` with an explicit `typeof duration === 'number'` check. The import task remains unverified until a new exact-head Actions run completes.
+
+
+### 2026-12-14 — Multi-file import fix verified
+- Corrected optional-duration type narrowing after run #185 caught TS18048. The corrected branch head `8e77e2e8e27cc05cd19992ebc3677d043ff99b36` passed Actions run [#186](https://github.com/H1lol/Motion-Studio/actions/runs/49226935133).
+- Both jobs succeeded: native CMake configure/build/CTest; TypeScript typecheck; web UI unit tests (including `mediaImport.test.ts`); Android unit tests; debug and release APK builds; debug APK artifact collection/upload.
+- P12-01 is complete. The media picker now imports every supported selection into a single project and exposes a dismissible summary for skipped or unreadable files.
+- P11-01 is complete: the new full-product mobile design contract and phases 11–12 are committed in `7a5d1a1720e2debae5dfa7af9941be34c5346bf5`.
