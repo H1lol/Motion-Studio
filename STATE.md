@@ -277,3 +277,10 @@
 - Moved the hidden media file input outside the desktop-only tool rail so the phone Import action is backed by a visible DOM owner rather than relying on an input nested under a hidden rail.
 - Added 44px+ hit areas, active/pressed state for panel actions, horizontal scrolling, safe-area padding, and reduced-motion behavior.
 - This is the first P11-06 Edit-surface candidate; CI and follow-up interaction review are required before completion.
+
+
+### 2026-12-14 — Edit action shelf verified
+- Completed subtask P13-01 on commit `02ab4d0ffebf57698eb1b11b24dfc6e225861f43`; Actions run [#194](https://github.com/H1lol/Motion-Studio/actions/runs/49229799427) passed both jobs.
+- Native CMake configure/build/CTest, strict TypeScript, web UI unit tests, Android unit tests, debug/release APK builds, and APK artifact upload all succeeded. Artifact `MotionStudio-debug-apk`: 42,941,260 bytes.
+- P13-01 moves the file input outside the desktop-only tool rail and adds a 44px+ phone tool shelf between stage and timeline, wired to existing media/audio/text/shape/effects/adjust/import operations.
+- Parent P11-06 remains open: composition viewer, stage, layer contextual sheet, and timeline still need full redesign and validation.

@@ -185,3 +185,13 @@ Only mark bugs complete when reproduced or covered by a regression test. Add new
 - [ ] P12-10 Audit media file type validation, large-file rejection, and Android document picker recovery.
 - [ ] P12-11 Audit export failure, stop/cancel, and completion-state transitions.
 - [ ] P12-12 Add boundary tests for timeline operations, project import/export round-trips, and malformed project recovery.
+
+
+## Phase 13 — Edit surface implementation units
+These are finer-grained delivery units under P11-06/P11-08/P11-09; completing one does not imply the entire parent workspace is finished.
+
+- [x] P13-01 Add a phone-first Edit action shelf between the stage and timeline; wire every action to a real existing operation and keep media import reachable outside desktop-only DOM.
+- [ ] P13-02 Rebuild the Composition Viewer toolbar and viewer-stage controls for compact touch use, with overflow for advanced channels/scopes.
+- [ ] P13-03 Redesign selected-layer quick actions as a contextual sheet with persistent layer identity and scrollable tools.
+- [ ] P13-04 Rebuild timeline clip/action affordances for touch, separating selection, playhead navigation, and edit commands.
+- [ ] P13-05 Add a focused selected-clip/layer details surface with clear route back to the viewer.
