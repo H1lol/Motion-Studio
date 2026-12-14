@@ -114,3 +114,43 @@ test('validateImportedProject rejects unsupported frame rates, oversized arrays,
   assert.equal(validateImportedProject({ ...source, layers: new Array(1001).fill(source.layers[0]) }).ok, false);
   assert.equal(validateImportedProject({ ...source, edges: [{ id: 'bad', fromNodeId: 'n' }] }).ok, false);
 });
+
+test('validateImportedProject rejects duplicate object IDs across document collections', () => {
+  const source = validProject();
+  const duplicateLayer = { ...source.layers[0], id: source.nodes[0].id };
+  assert.equal(validateImportedProject({ ...source, layers: [duplicateLayer] }).ok, false);
+
+  const duplicateNode = { ...source.nodes[1], id: source.nodes[0].id };
+  assert.equal(validateImportedProject({ ...source, nodes: [source.nodes[0], duplicateNode] }).ok, false);
+
+  const duplicateMarker = { id: source.layers[0].id, time: 1, label: 'Marker', color: '#fff' };
+  assert.equal(validateImportedProject({ ...source, markers: [duplicateMarker] }).ok, false);
+});
+
+test('validateImportedProject rejects dangling graph, media, parent, and caption references', () => {
+  const source = validProject();
+  assert.equal(
+    validateImportedProject({
+      ...source,
+      edges: [{ id: 'edge_missing', fromNodeId: 'missing', fromPort: 'out', toNodeId: source.nodes[0].id, toPort: 'in' }],
+    }).ok,
+    false,
+  );
+  assert.equal(
+    validateImportedProject({
+      ...source,
+      media: [{ id: 'media_1', name: 'image.png', kind: 'image', dataUrl: 'data:image/png;base64,AA==', sizeBytes: 1, addedAt: 'now' }],
+      layers: [{ ...source.layers[0], mediaId: 'media_missing' }],
+    }).ok,
+    false,
+  );
+  assert.equal(
+    validateImportedProject({ ...source, layers: [{ ...source.layers[0], parentId: 'missing_parent' }] }).ok,
+    false,
+  );
+  assert.equal(
+    validateImportedProject({ ...source, captions: [{ id: 'cue_1', startTime: 2, endTime: 1, text: 'invalid' }] }).ok,
+    false,
+  );
+});
+

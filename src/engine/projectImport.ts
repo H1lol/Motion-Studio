@@ -177,6 +177,31 @@ function validateColorGrade(value: unknown, fallback: ColorGradeSettings): Color
   return { ...fallback, ...value, lift, gamma, gain } as ColorGradeSettings;
 }
 
+function hasUniqueIds(groups: readonly (readonly { id: string }[])[]): boolean {
+  const seen = new Set<string>();
+  for (const group of groups) {
+    for (const item of group) {
+      if (!isNonEmptyString(item.id) || seen.has(item.id)) return false;
+      seen.add(item.id);
+    }
+  }
+  return true;
+}
+
+function validateCaptions(value: unknown): value is NonNullable<MotionProject['captions']> {
+  if (value === undefined) return true;
+  if (!Array.isArray(value) || value.length > 10000) return false;
+  return value.every((cue) =>
+    isRecord(cue) &&
+    isNonEmptyString(cue.id) &&
+    isFiniteNumber(cue.startTime) &&
+    isFiniteNumber(cue.endTime) &&
+    cue.startTime >= 0 &&
+    cue.endTime > cue.startTime &&
+    typeof cue.text === 'string',
+  );
+}
+
 export function validateImportedProject(value: unknown): ImportedProjectValidation {
   if (!isRecord(value)) return { ok: false, message: 'The file does not contain a project object.' };
   if (!isNonEmptyString(value.name) || value.name.trim().length > 120) {
@@ -272,6 +297,33 @@ export function validateImportedProject(value: unknown): ImportedProjectValidati
   if (!validateMarkers(markers)) return { ok: false, message: 'The marker list contains invalid entries.' };
   if (!validateNodes(nodes)) return { ok: false, message: 'The node graph contains invalid nodes.' };
   if (!validateEdges(edges)) return { ok: false, message: 'The node graph contains invalid connections.' };
+  if (!validateCaptions(value.captions)) return { ok: false, message: 'The caption list contains invalid entries.' };
+
+  const keyframeIds = layers.flatMap((layer) => Object.values(layer.keyframes).flat().map((frame) => ({ id: frame.id })));
+  const effectIds = layers.flatMap((layer) => layer.effects.map((effect) => ({ id: effect.id })));
+  const maskIds = layers.flatMap((layer) => layer.masks.map((mask) => ({ id: mask.id })));
+  const layerIds = layers.map(({ id }) => ({ id }));
+  const mediaIds = media.map(({ id }) => ({ id }));
+  const markerIds = markers.map(({ id }) => ({ id }));
+  const nodeIds = nodes.map(({ id }) => ({ id }));
+  const edgeIds = edges.map(({ id }) => ({ id }));
+  const captionIds = (value.captions ?? []).map((cue) => ({ id: cue.id }));
+  if (!hasUniqueIds([layerIds, mediaIds, markerIds, nodeIds, edgeIds, effectIds, maskIds, keyframeIds, captionIds])) {
+    return { ok: false, message: 'The project contains duplicate object IDs. Export a fresh project copy and try importing again.' };
+  }
+
+  const nodeIdSet = new Set(nodes.map((node) => node.id));
+  if (edges.some((edge) => !nodeIdSet.has(edge.fromNodeId) || !nodeIdSet.has(edge.toNodeId))) {
+    return { ok: false, message: 'The node graph contains a connection to a missing node.' };
+  }
+  const mediaIdSet = new Set(media.map((asset) => asset.id));
+  if (layers.some((layer) => layer.mediaId && !mediaIdSet.has(layer.mediaId))) {
+    return { ok: false, message: 'A layer refers to media that is missing from the project.' };
+  }
+  const layerIdSet = new Set(layers.map((layer) => layer.id));
+  if (layers.some((layer) => layer.parentId && !layerIdSet.has(layer.parentId))) {
+    return { ok: false, message: 'A layer refers to a parent layer that is missing from the project.' };
+  }
 
   const colorGrade = validateColorGrade(value.colorGrade, defaults.colorGrade);
   if (!colorGrade) return { ok: false, message: 'The color grade settings are malformed.' };

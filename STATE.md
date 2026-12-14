@@ -466,3 +466,10 @@
 - Migrated effect instances to prefixed UUID-backed IDs instead of short random-only suffixes.
 - Added script integration coverage for distinct node/caption IDs and a rapid 1,200-instance effect ID uniqueness test.
 - P14-02 remains pending the exact-head CI run; P12-07 remains open until imported duplicate IDs are rejected too.
+
+
+### 2026-12-14 — Project integrity and mobile download reliability fixes
+- Closed two reproducible reliability gaps.
+- Project import now rejects duplicate IDs across layers, media, markers, graph nodes/edges, effects, masks, keyframes, and captions; it also rejects dangling graph edges, missing media references, missing parent-layer references, and malformed caption timing. This prevents ambiguous selections, wrong-object edits, and broken graph references after importing externally authored files.
+- Text-based export downloads now keep their object URL alive for a short handoff window and attach the anchor before clicking. Immediate same-task revocation could race Android WebView/mobile browser download handling.
+- Regression tests added for duplicate IDs, dangling references, malformed caption ranges. CI validation pending.
