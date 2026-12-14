@@ -12,6 +12,29 @@ export interface ClientRectLike {
   height: number;
 }
 
+/**
+ * Convert a desired screen-space handle radius into composition coordinates.
+ * The returned radius scales inversely with viewer zoom so touch targets stay
+ * visually consistent while the composition is zoomed in or out.
+ */
+export function getSelectionHandleRadiusComp(
+  compositionWidth: number,
+  viewportWidth: number,
+  targetScreenRadius = 18,
+): number {
+  if (
+    !Number.isFinite(compositionWidth) ||
+    !Number.isFinite(viewportWidth) ||
+    !Number.isFinite(targetScreenRadius) ||
+    compositionWidth <= 0 ||
+    viewportWidth <= 0 ||
+    targetScreenRadius <= 0
+  ) {
+    return 38;
+  }
+  return (compositionWidth / viewportWidth) * targetScreenRadius;
+}
+
 /** Map a browser client point into centered composition coordinates. */
 export function clientPointToComposition(
   clientX: number,
