@@ -1291,3 +1291,117 @@
 .ms-editor-save-state.is-error .ms-editor-save-dot{
   background:#ef6174;box-shadow:0 0 0 3px rgba(239,97,116,.14)
 }
+
+
+/* Composition Viewer — hierarchy, reachability and small-screen control ergonomics */
+.ms-viewer-toolbar{
+  min-height:46px!important;height:46px!important;flex:0 0 auto;
+  padding:4px 12px!important;gap:12px!important;overflow:visible!important;
+  background:var(--ms-panel)!important;border-color:var(--ms-border)!important;
+}
+.ms-viewer-heading{min-width:0;gap:9px!important}
+.ms-viewer-name{
+  color:var(--ms-text);font-size:12px;font-weight:750;letter-spacing:-.01em;
+}
+.ms-viewer-dimensions{
+  display:inline-flex;align-items:center;min-height:26px;padding:0 8px;
+  border:1px solid var(--ms-border);border-radius:7px;
+  background:var(--ms-panel-alt);color:var(--ms-text-muted);font-size:10px;
+}
+.ms-viewer-pixel-readout{color:var(--ms-text-dim);font-size:10px}
+.ms-viewer-controls{
+  min-width:0;max-width:min(78%,760px);display:flex;align-items:center;
+  gap:7px!important;flex:0 1 auto;overflow-x:auto;scrollbar-width:thin;
+}
+.ms-viewer-select{
+  min-height:36px!important;padding:0 10px!important;border-radius:8px!important;
+  border:1px solid var(--ms-border)!important;background:var(--ms-panel-alt)!important;
+  color:var(--ms-text)!important;font-size:11px!important;font-weight:650;
+  outline-offset:2px;
+}
+.ms-viewer-channel-select{min-width:84px}
+.ms-viewer-zoom-select{min-width:76px}
+.ms-viewer-controls button{
+  min-height:36px;min-width:38px;border-radius:8px!important;
+}
+.ms-viewer-overflow-trigger{
+  min-width:44px!important;min-height:44px!important;gap:6px;
+  border-radius:9px!important;border-color:var(--ms-border)!important;
+  background:var(--ms-panel-alt)!important;color:var(--ms-text)!important;
+  font-family:inherit;font-size:11px;font-weight:700;letter-spacing:.01em;
+}
+.ms-viewer-overflow-trigger::-webkit-details-marker{display:none}
+.ms-viewer-overflow[open]>.ms-viewer-overflow-trigger{
+  border-color:var(--ms-accent)!important;color:var(--ms-accent)!important;
+  background:var(--ms-selected-surface)!important;
+}
+.ms-viewer-overflow-popover{
+  border-radius:12px!important;border-color:var(--ms-border-strong)!important;
+  background:var(--ms-panel-alt)!important;box-shadow:0 18px 48px rgba(0,0,0,.48)!important;
+  padding:10px!important;gap:9px!important;
+}
+.ms-viewer-overflow-popover button{
+  min-height:42px!important;border-radius:8px!important;
+  border-color:var(--ms-border)!important;background:var(--ms-panel)!important;
+  font-family:inherit;font-size:11px;font-weight:650;
+}
+.ms-viewer-overflow-popover button[aria-pressed="true"]{
+  border-color:color-mix(in srgb,var(--ms-accent) 55%,var(--ms-border))!important;
+  background:var(--ms-selected-surface)!important;color:var(--ms-accent)!important;
+}
+.ms-viewer-overflow-popover input[type="range"]{min-height:32px;accent-color:var(--ms-accent)}
+.ms-viewer-canvas-stage{
+  min-width:0;min-height:0;overscroll-behavior:contain;
+}
+.ms-composition-frame{isolation:isolate}
+@media(max-width:640px){
+  :root{--ms-mobile-viewer-toolbar-height:46px}
+  .ms-viewer-toolbar{
+    min-height:46px!important;height:46px!important;padding-inline:8px!important;
+    gap:6px!important;overflow:visible!important;
+  }
+  .ms-viewer-heading{gap:6px!important;max-width:42%;overflow:hidden}
+  .ms-viewer-name{font-size:11px;overflow:hidden;text-overflow:ellipsis}
+  .ms-viewer-dimensions{
+    min-height:24px;padding-inline:6px;font-size:9px;letter-spacing:-.04em;
+  }
+  .ms-viewer-controls{max-width:62%;gap:5px!important;overflow:visible}
+  .ms-viewer-select{
+    min-height:40px!important;padding-inline:8px!important;border-radius:9px!important;
+    font-size:10px!important;
+  }
+  .ms-viewer-channel-select{min-width:76px;max-width:92px}
+  .ms-viewer-zoom-select{min-width:68px;max-width:78px}
+  .ms-viewer-overflow-trigger{min-width:44px!important;min-height:44px!important;padding-inline:8px!important}
+  .ms-viewer-overflow-popover{
+    position:fixed!important;
+    top:calc(env(safe-area-inset-top) + var(--ms-mobile-header-height) + var(--ms-mobile-workspace-height) + var(--ms-mobile-viewer-toolbar-height) + 6px)!important;
+    right:8px!important;left:auto!important;
+    width:min(272px,calc(100vw - 16px))!important;
+    max-height:calc(100dvh - env(safe-area-inset-top) - var(--ms-mobile-header-height) - var(--ms-mobile-workspace-height) - var(--ms-mobile-viewer-toolbar-height) - 18px)!important;
+    overflow-y:auto;z-index:100!important;
+  }
+  .ms-viewer-canvas-stage{padding:8px!important}
+}
+@media(max-width:390px){
+  .ms-viewer-heading{max-width:38%}
+  .ms-viewer-controls{max-width:64%;gap:4px!important}
+  .ms-viewer-name{font-size:10px}
+  .ms-viewer-dimensions{font-size:8px;padding-inline:5px}
+  .ms-viewer-channel-select{min-width:70px;max-width:78px}
+  .ms-viewer-zoom-select{min-width:64px;max-width:68px}
+  .ms-viewer-overflow-trigger{min-width:42px!important;min-height:42px!important;font-size:10px}
+}
+@media(max-width:640px) and (max-height:560px){
+  :root{--ms-mobile-viewer-toolbar-height:42px}
+  .ms-viewer-toolbar{min-height:42px!important;height:42px!important}
+  .ms-viewer-select{min-height:36px!important}
+  .ms-viewer-overflow-trigger{min-height:38px!important;min-width:40px!important}
+}
+@media(min-width:641px){
+  .ms-viewer-toolbar{min-height:44px!important;height:44px!important}
+  .ms-viewer-controls button,.ms-viewer-select{min-height:36px!important}
+}
+@media(prefers-reduced-motion:reduce){
+  .ms-viewer-overflow-trigger,.ms-viewer-overflow-popover button{transition:none!important}
+}

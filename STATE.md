@@ -345,3 +345,10 @@
 - Completed P12-13 on exact head `eb3be5b7d35c5609d7cdfef6d76b19097ffa1326`; Actions run [#204](https://github.com/H1lol/Motion-Studio/actions/runs/49233992636) passed both `native-tests` and `build`.
 - Regression coverage verifies the pixel sampler is disabled for compact/common phones, tablets, touch pointers, invalid viewport widths, and below-breakpoint desktop widths; it remains available for mouse/pen on wide desktop viewports.
 - Native CMake/build/CTest and full TypeScript/web/Android/debug/release APK workflow succeeded. This removes a 1×1 `getImageData` readback from ordinary phone touch moves, a hot path that did not provide visible UI on those devices.
+
+
+### 2026-12-14 — Composition Viewer controls redesign candidate
+- Reworked the viewer header hierarchy: a compact Viewer identity and composition-dimensions pill, a labelled toolbar landmark, higher-contrast channel/zoom controls, and a clearer Tools disclosure for advanced controls.
+- Replaced the compressed 28–30px phone control targets with 40–44px controls, consistent surface styling, visible active states, and a viewport-positioned advanced-tools surface that respects the app's mobile header/workspace/viewer offsets.
+- Tightened the viewer stage to remain scroll-contained and avoid unnecessary overflow while preserving the aspect-ratio/backing-store renderer.
+- P13-02 remains pending exact-head CI; manual Android viewport validation is still required.

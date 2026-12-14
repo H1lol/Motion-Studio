@@ -1199,20 +1199,22 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
     <div className="ms-composition-viewer flex-1 min-h-0 flex flex-col" style={{ backgroundColor: 'var(--ms-viewer-bg)' }}>
       {/* Viewer Header */}
       <div
+        role="toolbar"
+        aria-label="Composition viewer controls"
         className="ms-viewer-toolbar flex items-center justify-between gap-2 px-2 h-8 border-b shrink-0 text-[11px] overflow-x-auto"
         style={{
           backgroundColor: 'var(--ms-panel)',
           borderColor: 'var(--ms-border)',
         }}
       >
-        <div className="flex items-center gap-2 shrink-0 whitespace-nowrap">
-          <span className="font-semibold">Composition</span>
-          <span className="font-mono tabular-nums" style={{ color: 'var(--ms-text-muted)' }}>
+        <div className="ms-viewer-heading flex items-center gap-2 shrink-0 whitespace-nowrap">
+          <span className="ms-viewer-name font-semibold">Viewer</span>
+          <span className="ms-viewer-dimensions font-mono tabular-nums" aria-label={`Composition size ${project.width} by ${project.height} pixels`}>
             {project.width}×{project.height}
           </span>
           {pixelProbe && (
-            <span className="hidden 2xl:inline font-mono text-[10px] tabular-nums" style={{ color: 'var(--ms-text-dim)' }}>
-              · {pixelProbe.x},{pixelProbe.y} rgb({pixelProbe.r},{pixelProbe.g},{pixelProbe.b})
+            <span className="ms-viewer-pixel-readout hidden 2xl:inline font-mono text-[10px] tabular-nums" style={{ color: 'var(--ms-text-dim)' }}>
+              RGB {pixelProbe.r} {pixelProbe.g} {pixelProbe.b} · {pixelProbe.x},{pixelProbe.y}
             </span>
           )}
         </div>
@@ -1222,7 +1224,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
             aria-label="Viewer color channel"
             value={channel}
             onChange={(e) => setChannel(e.target.value as ViewerChannel)}
-            className="px-2 py-1 rounded-[2px] border text-[11px] font-mono uppercase"
+            className="ms-viewer-select ms-viewer-channel-select px-2 py-1 rounded-[2px] border text-[11px] font-mono uppercase"
             style={{
               backgroundColor: 'var(--ms-panel-alt)',
               borderColor: channel !== 'rgba' ? 'var(--ms-accent)' : 'var(--ms-border)',
@@ -1344,7 +1346,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
               const v = e.target.value;
               setZoomMode(v === 'fit' ? 'fit' : (Number(v) as 0.5 | 1));
             }}
-            className="px-2 py-1 rounded-[2px] border text-[11px] font-mono"
+            className="ms-viewer-select ms-viewer-zoom-select px-2 py-1 rounded-[2px] border text-[11px] font-mono"
             style={{
               backgroundColor: 'var(--ms-panel-alt)',
               borderColor: 'var(--ms-border)',
@@ -1372,7 +1374,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
               className="ms-viewer-overflow-trigger flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[2px] border px-2 cursor-pointer list-none"
               style={{ backgroundColor: 'var(--ms-panel-alt)', borderColor: 'var(--ms-border)', color: 'var(--ms-text)' }}
             >
-              More
+              Tools
             </summary>
             <div
               className="ms-viewer-overflow-popover absolute right-0 top-full mt-1 z-50 w-56 max-h-[60dvh] overflow-y-auto rounded-[4px] border p-2 flex flex-col gap-2 shadow-xl"
