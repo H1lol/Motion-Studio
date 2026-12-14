@@ -222,8 +222,15 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
     const stage = viewerStageRef.current;
     if (!stage) return;
     const measure = () => {
-      const width = stage.clientWidth;
-      const height = stage.clientHeight;
+      const styles = window.getComputedStyle(stage);
+      const horizontalPadding =
+        (Number.parseFloat(styles.paddingLeft) || 0) +
+        (Number.parseFloat(styles.paddingRight) || 0);
+      const verticalPadding =
+        (Number.parseFloat(styles.paddingTop) || 0) +
+        (Number.parseFloat(styles.paddingBottom) || 0);
+      const width = Math.max(0, stage.clientWidth - horizontalPadding);
+      const height = Math.max(0, stage.clientHeight - verticalPadding);
       setViewerStageSize((previous) =>
         previous.width === width && previous.height === height
           ? previous
