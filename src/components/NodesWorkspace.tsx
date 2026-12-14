@@ -13,6 +13,7 @@ import type { GraphEdge, GraphNode, GraphNodeCategory, MotionProject } from '../
 import { resolvePointerEndAction, type PointerEndEvent } from '../engine/pointerLifecycle';
 import { clientPointToGraphSpace, getGraphCanvasSize, getGraphFitZoom } from '../engine/graphViewport';
 import { reconcileSelectedId } from '../engine/selectionState';
+import { createUniqueId } from '../engine/uniqueId';
 import {
   autoLayoutNodes,
   evaluateNodeGraphEffects,
@@ -214,7 +215,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
   };
 
   const addNode = (category: GraphNodeCategory) => {
-    const id = `node_${Date.now().toString(36)}`;
+    const id = createUniqueId('node');
     const def = defaultsFor(category);
     const newNode: GraphNode = {
       id,
@@ -266,7 +267,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
       (e) => !(e.toNodeId === toNodeId && e.toPort === toPort),
     );
     const nextEdge: GraphEdge = {
-      id: `ed_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+      id: createUniqueId('ed'),
       fromNodeId: linkingFrom.nodeId,
       fromPort: linkingFrom.port,
       toNodeId,

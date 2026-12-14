@@ -43,6 +43,7 @@ import type {
   WorkspaceId,
 } from '../engine/types';
 import { createNewLayer, upsertLayerKeyframe } from '../engine/projectStore';
+import { createUniqueId } from '../engine/uniqueId';
 import { resolveMobilePaneAfterWorkspaceChange } from '../engine/workspaceNavigation';
 import { getPlaybackBounds, rippleDeleteLayer as rippleDeleteLayers } from '../engine/timelineOps';
 import { probeMediaDuration } from '../engine/mediaProbe';
@@ -655,7 +656,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
     );
     const copy: StudioLayer = {
       ...structuredClone(src),
-      id: `lyr_paste_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+      id: createUniqueId('lyr_paste'),
       name: `${src.name} Copy`,
       startTime: start,
       duration: Math.min(
@@ -676,7 +677,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
     if (!src) return;
     const copy: StudioLayer = {
       ...structuredClone(src),
-      id: `lyr_copy_${Date.now().toString(36)}`,
+      id: createUniqueId('lyr_copy'),
       name: `${src.name} Copy`,
       transform: { ...src.transform, x: src.transform.x + 28, y: src.transform.y + 28 },
     };
@@ -723,7 +724,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
     const rightDur = Math.round((target.duration - leftDur) * 100) / 100;
     const rightHalf: StudioLayer = {
       ...structuredClone(target),
-      id: `lyr_split_${Date.now().toString(36)}`,
+      id: createUniqueId('lyr_split'),
       name: `${target.name} (2)`,
       startTime: currentTime,
       duration: rightDur,
@@ -775,7 +776,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
       markers: [
         ...project.markers,
         {
-          id: `mk_${Date.now().toString(36)}`,
+          id: createUniqueId('mk'),
           time: currentTime,
           label: `Marker ${project.markers.length + 1}`,
           color: '#a78bfa',
@@ -894,7 +895,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
           : 'image';
       const duration = kind === 'image' ? null : await probeMediaDuration(dataUrl, kind);
       const asset: MediaAsset = {
-        id: `med_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+        id: createUniqueId('med'),
         name: file.name,
         kind,
         dataUrl,
@@ -1180,7 +1181,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
 
   const createSnapshot = (label: string) => {
     const snap: ProjectSnapshot = {
-      id: `snap_${Date.now().toString(36)}`,
+      id: createUniqueId('snap'),
       label,
       createdAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       projectJson: JSON.stringify(project),

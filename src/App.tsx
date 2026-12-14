@@ -12,6 +12,7 @@ import { probeMediaDuration } from './engine/mediaProbe';
 import { createMediaImportProject, inferMediaKind } from './engine/mediaImport';
 import { validateImportedProject } from './engine/projectImport';
 import { persistProjects } from './engine/storagePersistence';
+import { createUniqueId } from './engine/uniqueId';
 import { NewProjectModal } from './components/NewProjectModal';
 import { SettingsModal } from './components/SettingsModal';
 import { EditorShell } from './components/EditorShell';
@@ -225,7 +226,7 @@ export function App() {
 
       const imported: MotionProject = {
         ...repairProjectMediaLinks(validation.project),
-        id: `proj_imp_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
+        id: createUniqueId('proj_imp'),
         updatedAt: 'Imported',
       };
       setProjects((list) => [imported, ...list]);
@@ -249,7 +250,7 @@ export function App() {
     let unreadableCount = 0;
 
     // Read sequentially to avoid decoding several large media files at once.
-    for (const [index, file] of selectedFiles.entries()) {
+    for (const file of selectedFiles) {
       const kind = inferMediaKind(file.type, file.name);
       if (!kind) {
         unsupportedCount += 1;
@@ -274,7 +275,7 @@ export function App() {
       if (!dataUrl) continue;
       const duration = kind === 'image' ? null : await probeMediaDuration(dataUrl, kind);
       importedAssets.push({
-        id: `med_${Date.now().toString(36)}_${index.toString(36)}`,
+        id: createUniqueId('med'),
         name: file.name,
         kind,
         dataUrl,
@@ -334,7 +335,7 @@ export function App() {
             if (!src) return;
             const copy: MotionProject = {
               ...structuredClone(src),
-              id: `proj_dup_${Date.now().toString(36)}`,
+              id: createUniqueId('proj_dup'),
               name: `${src.name} Copy`,
               updatedAt: 'Just now',
             };

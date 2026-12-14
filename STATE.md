@@ -447,3 +447,10 @@
 - The top ruler is now the dedicated scrub surface and supports keyboard frame stepping/Home/End. Track/clip areas retain clip selection and drag/trim operations, while empty track/keyframe lanes no longer intercept pointer-down meant for natural scroller navigation.
 - The selected clip exposes Split, Trim In, Trim Out, Duplicate, Delete, and Ripple Delete as separate, labelled actions wired to existing handlers. Trim helpers reject playhead positions outside the clip, preserve the untrimmed edge, and enforce a tested 0.1s minimum.
 - Timeline rows/ruler/trim grips and phone object controls are larger; the short-height layout retains collapse access and more track room than the old 108px lower bound. No physical Android screenshots or touch-device run were available, so P13-04 is CI-complete pending final device validation and parent phase visual audit.
+
+
+### 2026-12-14 — Collision-resistant ID migration, core objects candidate
+- Added shared `createUniqueId`: prefers `crypto.randomUUID()`, with a timestamp + monotonic per-runtime counter + entropy fallback for older Android WebViews.
+- Migrated project, layer, keyframe, paste/duplicate/split layer, marker, media, imported/duplicated project, and graph node/edge IDs to the shared generator.
+- Added tests for 2,500 rapid UUID-backed IDs, 1,500 forced fallback IDs, an unavailable UUID provider, and prefix sanitization.
+- P12-07 remains pending; mask/caption/snapshot/export/template/script/effect IDs and imported duplicate-ID validation are the next migration units.

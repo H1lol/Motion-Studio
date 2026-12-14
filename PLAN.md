@@ -179,7 +179,7 @@ Only mark bugs complete when reproduced or covered by a regression test. Add new
 - [x] P12-04 Audit project/layer/node selection for stale IDs after project changes, deletion, undo/redo, and workspace remounts; reconciles to a valid object, clears stale node-link sources, and resets project-specific editor state.
 - [ ] P12-05 Audit data-URL media storage, memory pressure, and cache cleanup on Android.
 - [x] P12-06 Audit pointer capture, cancellation, lost capture, and component unmount cleanup across viewer, timeline, and graph; active gestures now roll back on owner teardown and are regression-covered.
-- [ ] P12-07 Audit ID generation for collision safety in graph nodes, edges, layers, media, and imported projects.
+- [ ] P12-07 Audit ID generation for collision safety in graph nodes, edges, layers, media, masks, keyframes, captions, snapshots, export jobs, and imported projects.
 - [ ] P12-08 Audit stale async media/render responses and object URL cleanup.
 - [ ] P12-09 Audit playback/audio scheduling and Android foreground/background lifecycle.
 - [ ] P12-10 Audit media file type validation, large-file rejection, and Android document picker recovery.
@@ -197,3 +197,9 @@ These are finer-grained delivery units under P11-06/P11-08/P11-09; completing on
 - [x] P13-03 Redesign selected-layer quick actions as a contextual sheet with persistent layer identity and scrollable, accessible phone-sized tools; verified by Actions run #212.
 - [x] P13-04 Rebuild timeline clip/action affordances for touch, separating selection, playhead navigation, and edit commands; trim boundaries are tested and actions are wired to existing editor operations.
 - [ ] P13-05 Add a focused selected-clip/layer details surface with clear route back to the viewer.
+
+
+## Phase 14 — Collision-resistant ID migration
+- [ ] P14-01 Add a shared UUID-first ID generator with a safe legacy-WebView fallback and regression tests; migrate project, layer, keyframe, media, graph node/edge, marker, duplicate, split, and import IDs.
+- [ ] P14-02 Migrate mask, roto, caption, snapshot, template, effect-instance, script-generated, and render-job IDs to the shared generator.
+- [ ] P14-03 Reject imported duplicate IDs and dangling graph connections with clear import errors and regression tests.
