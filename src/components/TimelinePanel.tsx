@@ -286,6 +286,16 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
   const [selectedKfId, setSelectedKfId] = useState<string | null>(null);
   const [captionsTabOpen, setCaptionsTabOpen] = useState(false);
 
+  // Landscape phones are too short for the full dock; fold it once, and let the
+  // user expand it again from the timeline header.
+  useEffect(() => {
+    const query = window.matchMedia('(max-height: 520px)');
+    const apply = () => setTimelineCollapsed(query.matches);
+    apply();
+    query.addEventListener('change', apply);
+    return () => query.removeEventListener('change', apply);
+  }, []);
+
   const [viewportWidth, setViewportWidth] = useState(0);
   // Time span used for the horizontal scale. Frozen while dragging so clips track the
   // cursor 1:1 instead of the whole timeline rescaling under the pointer.

@@ -486,21 +486,11 @@
     min-height: 36px !important;
     padding-block: 2px !important;
   }
-  .ms-editor-main > :last-child {
-    flex: 0 0 34px !important;
-    min-height: 34px !important;
-    max-height: 34px !important;
-  }
-  .ms-editor-main > :last-child > * {
-    flex: 0 0 34px !important;
-    height: 34px !important;
-    min-height: 34px !important;
-  }
-  .ms-editor-shell section[aria-label="Timeline"] > *:not(:first-child) {
-    display: none !important;
-  }
   .ms-editor-viewport {
     min-height: 0 !important;
     overflow: hidden !important;
+  }
+  .ms-editor-main > :last-child {
+    max-height: calc(100dvh - 240px) !important;
   }
 }
