@@ -26,6 +26,7 @@ class ExportCancellationControllerTest {
         assertFalse(controller.isCancelled(token))
         assertTrue(controller.cancelActive())
         assertTrue(controller.isCancelled(token))
+        controller.finish(token)
     }
 
     @Test
@@ -49,5 +50,15 @@ class ExportCancellationControllerTest {
         assertFalse(controller.isCancelled(newToken))
         assertTrue(controller.cancelActive())
         assertTrue(controller.isCancelled(newToken))
+        controller.finish(newToken)
+    }
+
+    @Test
+    fun teardownCanWaitForTheEncoderCleanupSignal() {
+        val controller = ExportCancellationController()
+        val token = controller.begin()!!
+        assertFalse(controller.awaitActiveCompletion(1))
+        controller.finish(token)
+        assertTrue(controller.awaitActiveCompletion(1))
     }
 }

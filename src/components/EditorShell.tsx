@@ -396,7 +396,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
                   ...j,
                   status: 'failed',
                   progress: 0,
-                  errorMessage: res.error || 'Native export failed',
+                  errorMessage: res.cancelled ? 'Export stopped because Motion Studio left the foreground.' : res.error || 'Native export failed',
                 }
               : j,
           ),

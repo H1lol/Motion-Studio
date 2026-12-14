@@ -137,11 +137,16 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         exportCancellation.cancelActive()
+        // Never shut down the global native engine while the encoder still
+        // owns it. If teardown is unusually slow, leave shutdown to process exit.
+        val exportFinished = exportCancellation.awaitActiveCompletion(2_000)
         pendingFileChooser?.onReceiveValue(null)
         pendingFileChooser = null
-        try {
-            if (NativeEngine.available) NativeEngine.nativeShutdown()
-        } catch (_: Throwable) {
+        if (exportFinished) {
+            try {
+                if (NativeEngine.available) NativeEngine.nativeShutdown()
+            } catch (_: Throwable) {
+            }
         }
         webView.destroy()
         super.onDestroy()
