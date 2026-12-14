@@ -258,3 +258,9 @@
 - Rare actions (snapshots, composition settings, command palette, shortcuts, settings) moved into the More menu. Escape closes the menu and restores focus to its trigger; outside pointer closes it.
 - The Viewer/Properties choice remains explicit beside the workspace rail, while the rail itself is horizontally scrollable and usable at compact widths.
 - P11-05 is a candidate; wait for CI on the exact pushed head before marking it complete. The broader P11-03 remains open until contextual tool shelves and global navigation behavior are completed.
+
+
+### 2026-12-14 — Editor chrome pre-CI polish
+- Replaced the audio workspace glyph with the long-established `Volume2` icon from the installed Lucide release.
+- Corrected the Viewer/Properties switcher font declaration to valid explicit font-family, font-size, and font-weight properties.
+- P11-05 remains pending the full CI run on this refined head.

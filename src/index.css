@@ -1210,7 +1210,7 @@
 }
 .ms-editor-pane-switcher button{
   min-height:40px;padding:0 11px;border:0;border-radius:8px;background:transparent;
-  color:var(--ms-text-muted);font:650 11px inherit;white-space:nowrap;cursor:pointer;
+  color:var(--ms-text-muted);font-family:inherit;font-size:11px;font-weight:650;white-space:nowrap;cursor:pointer;
 }
 .ms-editor-pane-switcher button.is-active{background:var(--ms-surface);color:var(--ms-text)}
 @media(max-width:640px){

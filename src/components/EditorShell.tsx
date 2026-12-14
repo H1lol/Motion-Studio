@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Activity,
   ArrowLeft,
-  AudioWaveform,
+  Volume2,
   Box,
   Code2,
   Command,
@@ -1494,7 +1494,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
               : ws === 'Nodes' ? <GitBranch className={iconClass} />
               : ws === '3D' ? <Box className={iconClass} />
               : ws === 'Color' ? <Palette className={iconClass} />
-              : ws === 'Audio' ? <AudioWaveform className={iconClass} />
+              : ws === 'Audio' ? <Volume2 className={iconClass} />
               : <Code2 className={iconClass} />;
             return (
               <button
