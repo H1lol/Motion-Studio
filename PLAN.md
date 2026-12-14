@@ -201,6 +201,8 @@ Only mark bugs complete when reproduced or covered by a regression test. Add new
 
 - [ ] P12-20 Remove misleading native render pause/cancel/progress controls until the bridge exposes real asynchronous progress and cancellation; report actual completion/failure state.
 
+- [ ] P12-21 Connect Android Activity background/teardown to the native export cancellation token; verify partial-file cleanup and engine shutdown ordering on device.
+
 ## Phase 13 — Edit surface implementation units
 These are finer-grained delivery units under P11-06/P11-08/P11-09; completing one does not imply the entire parent workspace is finished.
 

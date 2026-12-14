@@ -537,3 +537,9 @@
 ### 2026-12-14 — Native export cancellation teardown ordering
 - The Activity now waits briefly for the export worker to run its encoder/muxer cleanup before calling native engine shutdown. If the worker does not stop within the bounded wait, native shutdown is skipped rather than racing a still-active encoder.
 - The export row reports a background interruption explicitly and offers Retry only after the bridge has returned. Exact-head CI and device validation remain outstanding.
+
+
+### 2026-12-14 — Android native export cancellation integration candidate
+- Added a single-owner, atomic cancellation token to the Android export bridge. The Activity cancels onStop/onDestroy, and BridgeExporter receives the token through its existing per-frame isCancelled callback.
+- Added a bounded completion wait before NativeEngine.nativeShutdown to reduce the risk of shutting down the native engine while codec/muxer cleanup is still in flight.
+- Added Android unit tests for one-export ownership, idempotent cancellation, cancellation visibility, slot release and teardown waiting. P12-21 remains pending exact-head CI and physical Android testing.
