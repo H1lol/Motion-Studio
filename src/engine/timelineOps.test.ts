@@ -1,7 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createEmptyProject, createNewLayer } from './projectStore';
-import { getPlaybackBounds, rippleDeleteLayer } from './timelineOps';
+import {
+  getPlaybackBounds,
+  quantizeTimeToFrame,
+  rippleDeleteLayer,
+  splitLayerAtTime,
+} from './timelineOps';
 
 function layer(name: string, startTime: number, duration: number) {
   const l = createNewLayer('shape', 10, 1);
@@ -57,4 +62,24 @@ test('playback bounds use the work area and stay inside the composition', () => 
     start: 9.9,
     end: 10,
   });
+});
+
+test('quantizeTimeToFrame snaps to frame boundaries', () => {
+  assert.equal(quantizeTimeToFrame(1.016, 30), 1);
+  assert.equal(quantizeTimeToFrame(1.02, 30), 1 + 1 / 30);
+  assert.equal(quantizeTimeToFrame(-0.5, 24), 0);
+});
+
+test('splitLayerAtTime cuts interior frames and rejects edge stubs', () => {
+  const src = layer('title', 1, 4);
+  const cut = splitLayerAtTime(src, 3, 30);
+  assert.ok(cut);
+  assert.equal(cut.left.startTime, 1);
+  assert.ok(Math.abs(cut.left.duration - 2) < 1e-6);
+  assert.ok(Math.abs(cut.right.startTime - 3) < 1e-6);
+  assert.ok(Math.abs(cut.right.duration - 2) < 1e-6);
+  assert.notEqual(cut.right.id, src.id);
+
+  assert.equal(splitLayerAtTime(src, 1.01, 30), null);
+  assert.equal(splitLayerAtTime(src, 4.99, 30), null);
 });
