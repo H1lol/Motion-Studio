@@ -24,7 +24,7 @@ test('runStudioScript creates layers, expressions, effects, and captions transac
   assert.equal(res.nextProject.layers[0].expressions?.rotation, 'time * 45');
   assert.equal(res.nextProject.layers[0].effects.length, 1);
   assert.equal(res.nextProject.captions?.length, 1);
-  assert.equal(base.layers.length, initialCount); // immutable original
+  assert.equal(base.layers.length, initialCount);
 });
 
 test('runStudioScript rolls back and reports errors cleanly on invalid script', () => {
@@ -33,4 +33,24 @@ test('runStudioScript rolls back and reports errors cleanly on invalid script', 
   assert.equal(res.ok, false);
   assert.ok(res.error?.includes('Layer not found'));
   assert.equal(res.nextProject, base);
+});
+
+test('runStudioScript supports removeLayer, setWorkArea, and effect params', () => {
+  const base = createStarterProjects()[0];
+  const res = runStudioScript(
+    base,
+    `
+    const id = ms.addLayer("shape", { name: "Temp" });
+    ms.addEffect(id, "org.motionstudio.glow");
+    ms.setEffectParam(id, 0, "amount", 0.75);
+    const effects = ms.listEffects(id);
+    ms.log("fx", effects.length);
+    ms.setWorkArea(1, 5);
+    ms.removeLayer(id);
+    `,
+  );
+  assert.equal(res.ok, true, res.error);
+  assert.equal(res.nextProject.inPoint, 1);
+  assert.equal(res.nextProject.outPoint, 5);
+  assert.ok(!res.nextProject.layers.some((l) => l.name === 'Temp'));
 });
