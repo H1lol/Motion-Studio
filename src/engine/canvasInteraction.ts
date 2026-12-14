@@ -5,6 +5,23 @@ import {
   resolveLayerTransformWithHierarchy,
 } from './interpolator';
 
+/**
+ * Pixel inspection is a specialist desktop affordance, not part of phone touch
+ * interaction. Keep the expensive canvas readback disabled where its readout is
+ * hidden and for touch pointers on any viewport.
+ */
+export function shouldSamplePixelProbe(
+  viewportWidth: number,
+  pointerType: string,
+  minViewportWidth = 1536,
+): boolean {
+  return Number.isFinite(viewportWidth) &&
+    Number.isFinite(minViewportWidth) &&
+    minViewportWidth > 0 &&
+    viewportWidth >= minViewportWidth &&
+    (pointerType === 'mouse' || pointerType === 'pen');
+}
+
 export interface ClientRectLike {
   left: number;
   top: number;

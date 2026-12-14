@@ -47,6 +47,7 @@ import {
   getCanvasOverlayScale,
   fitCompositionToViewport,
   getCompositionRenderSize,
+  shouldSamplePixelProbe,
   getLayersAtPoint,
   hitTestLayerAtPoint,
   hitTestSelectionHandles,
@@ -1073,22 +1074,32 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
     const canvas = canvasRef.current;
     if (!canvas) return;
     const rect = canvas.getBoundingClientRect();
-    const cx = Math.min(canvas.width - 1, Math.max(0, Math.floor(((e.clientX - rect.left) / rect.width) * canvas.width)));
-    const cy = Math.min(canvas.height - 1, Math.max(0, Math.floor(((e.clientY - rect.top) / rect.height) * canvas.height)));
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    if (ctx) {
-      try {
-        const pxData = ctx.getImageData(cx, cy, 1, 1).data;
-        setPixelProbe({
-          x: Math.round((cx / canvas.width) * project.width),
-          y: Math.round((cy / canvas.height) * project.height),
-          r: pxData[0],
-          g: pxData[1],
-          b: pxData[2],
-          a: pxData[3],
-        });
-      } catch {
-        // Ignore CORS
+    // The pixel readout is only rendered at 2xl. Skip per-pointer canvas readbacks
+    // on phones/tablets and touch input so ordinary gestures stay inexpensive.
+    if (
+      shouldSamplePixelProbe(window.innerWidth, e.pointerType) &&
+      rect.width > 0 &&
+      rect.height > 0 &&
+      canvas.width > 0 &&
+      canvas.height > 0
+    ) {
+      const cx = Math.min(canvas.width - 1, Math.max(0, Math.floor(((e.clientX - rect.left) / rect.width) * canvas.width)));
+      const cy = Math.min(canvas.height - 1, Math.max(0, Math.floor(((e.clientY - rect.top) / rect.height) * canvas.height)));
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (ctx) {
+        try {
+          const pxData = ctx.getImageData(cx, cy, 1, 1).data;
+          setPixelProbe({
+            x: Math.round((cx / canvas.width) * project.width),
+            y: Math.round((cy / canvas.height) * project.height),
+            r: pxData[0],
+            g: pxData[1],
+            b: pxData[2],
+            a: pxData[3],
+          });
+        } catch {
+          // Ignore CORS
+        }
       }
     }
 

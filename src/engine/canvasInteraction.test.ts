@@ -9,11 +9,23 @@ import {
   getCanvasOverlayScale,
   fitCompositionToViewport,
   getCompositionRenderSize,
+  shouldSamplePixelProbe,
   getLayersAtPoint,
   hitTestLayerAtPoint,
   hitTestSelectionHandles,
 } from './canvasInteraction';
 import { createNewLayer } from './projectStore';
+
+test('pixel probing is restricted to large non-touch viewports', () => {
+  assert.equal(shouldSamplePixelProbe(360, 'mouse'), false);
+  assert.equal(shouldSamplePixelProbe(430, 'mouse'), false);
+  assert.equal(shouldSamplePixelProbe(640, 'mouse'), false);
+  assert.equal(shouldSamplePixelProbe(1536, 'mouse'), true);
+  assert.equal(shouldSamplePixelProbe(1920, 'pen'), true);
+  assert.equal(shouldSamplePixelProbe(1920, 'touch'), false);
+  assert.equal(shouldSamplePixelProbe(1440, 'mouse'), false);
+  assert.equal(shouldSamplePixelProbe(Number.NaN, 'mouse'), false);
+});
 
 test('getCompositionRenderSize preserves composition orientation within integer backing-store precision', () => {
   const cases = [

@@ -333,3 +333,9 @@
 - Validation: CMake configure/build/CTest, TypeScript typecheck, Web UI tests (including `storagePersistence.test.ts`), Android unit tests, debug/release APK builds, `MotionStudio-debug-apk` upload (42,949,399 bytes).
 - Manual Save and autosave now report serialization, storage-quota, and blocked-storage failures. The editor marks save failure visibly and exposes recovery guidance rather than silently reporting success.
 - Manual save clears the error state on success. The autosave initial-load guard now works when autosave starts disabled and is enabled later.
+
+
+### 2026-12-14 — Pixel-probe performance fix candidate
+- `CompositionViewer.handleCanvasPointerMove` previously called `getImageData(1×1)` on every pointer move across all devices, even though its pixel readout is only visible at the 2xl breakpoint.
+- Added `shouldSamplePixelProbe` and gated the readback to viewport widths ≥1536 CSS px with mouse/pen input. Guarded collapsed/zero canvas geometry before division/readback.
+- Added regression tests for compact/common phones, tablet width, desktop mouse/pen, touch on large viewports, below-breakpoint desktop, and invalid viewport width. P12-13 remains pending exact-head CI.
