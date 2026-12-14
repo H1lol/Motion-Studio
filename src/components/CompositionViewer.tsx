@@ -130,6 +130,8 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
   } | null>(null);
 
   const mediaInputRef = useRef<HTMLInputElement>(null);
+  const viewerStageRef = useRef<HTMLDivElement | null>(null);
+  const [viewerStageSize, setViewerStageSize] = useState({ width: 0, height: 0 });
   const imageCacheRef = useRef<Map<string, HTMLImageElement>>(new Map());
   const nativeFrameRef = useRef<{ version: number; img: HTMLImageElement } | null>(null);
   const renderVersionRef = useRef(0);
@@ -215,6 +217,44 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
   const aspect = project.width / project.height;
   const canvasW = aspect >= 1 ? 720 : Math.round(480 * aspect);
   const canvasH = aspect >= 1 ? Math.round(720 / aspect) : 480;
+
+  useEffect(() => {
+    const stage = viewerStageRef.current;
+    if (!stage) return;
+    const measure = () => {
+      const width = stage.clientWidth;
+      const height = stage.clientHeight;
+      setViewerStageSize((previous) =>
+        previous.width === width && previous.height === height
+          ? previous
+          : { width, height },
+      );
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', measure);
+      return () => window.removeEventListener('resize', measure);
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(stage);
+    return () => observer.disconnect();
+  }, []);
+
+  // "Fit" is based on the real viewer panel size, not the phone's viewport height.
+  // This keeps wide, portrait and square comps visible without clipping or guessing
+  // at a fixed vh limit.
+  const fitScale = Math.min(
+    1,
+    viewerStageSize.width > 0
+      ? Math.max(1, viewerStageSize.width - 16) / canvasW
+      : 1,
+    viewerStageSize.height > 0
+      ? Math.max(1, viewerStageSize.height - 16) / canvasH
+      : 1,
+  );
+  const displayScale = zoomMode === 'fit' ? fitScale : zoomMode;
+  const displayCanvasWidth = Math.max(1, Math.round(canvasW * displayScale));
+  const displayCanvasHeight = Math.max(1, Math.round(canvasH * displayScale));
 
   const fxScratchRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -1261,14 +1301,18 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
       </div>
 
       {/* Canvas Viewport Stage */}
-      <div className="relative flex-1 min-h-0 flex items-center justify-center p-4 overflow-auto">
+      <div
+        ref={viewerStageRef}
+        className="relative flex-1 min-h-0 flex items-center justify-center p-2 sm:p-4 overflow-auto"
+      >
         <div
-          className={`relative rounded-[2px] border shadow-xl overflow-hidden flex items-center justify-center ${
+          className={`relative shrink-0 rounded-[2px] border shadow-xl overflow-hidden flex items-center justify-center ${
             checkerVisible ? 'ms-checkerboard' : ''
           }`}
           style={{
             borderColor: 'var(--ms-border-strong)',
-            transform: zoomMode === 'fit' ? undefined : `scale(${zoomMode})`,
+            width: displayCanvasWidth,
+            height: displayCanvasHeight,
           }}
         >
           <canvas
@@ -1281,8 +1325,13 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
             onPointerUp={handleCanvasPointerUp}
             onDoubleClick={handleCanvasDoubleClick}
             onPointerLeave={() => setPixelProbe(null)}
-            style={{ cursor: hoverCursor }}
-            className="block max-w-full max-h-[38vh] lg:max-h-[44vh] w-auto h-auto"
+            style={{
+              cursor: hoverCursor,
+              width: displayCanvasWidth,
+              height: displayCanvasHeight,
+              touchAction: 'none',
+            }}
+            className="block shrink-0"
           />
 
           {inlineTextLayer && (
