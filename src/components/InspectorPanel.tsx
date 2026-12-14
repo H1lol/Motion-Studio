@@ -27,6 +27,7 @@ import type {
 import { EFFECTS_CATALOG, instantiateEffect } from '../engine/effectsCatalog';
 import { evaluateLayerTransform } from '../engine/interpolator';
 import { evaluateExpression } from '../engine/expressions';
+import { createUniqueId } from '../engine/uniqueId';
 
 interface InspectorPanelProps {
   project: MotionProject;
@@ -692,7 +693,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                           masks: [
                             ...selectedLayer.masks,
                             {
-                              id: `msk_${Date.now()}`,
+                              id: createUniqueId('msk'),
                               name: `Mask ${selectedLayer.masks.length + 1}`,
                               shape: 'ellipse',
                               feather: 0,

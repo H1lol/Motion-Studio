@@ -454,3 +454,8 @@
 - Migrated project, layer, keyframe, paste/duplicate/split layer, marker, media, imported/duplicated project, and graph node/edge IDs to the shared generator.
 - Added tests for 2,500 rapid UUID-backed IDs, 1,500 forced fallback IDs, an unavailable UUID provider, and prefix sanitization.
 - P12-07 remains pending; mask/caption/snapshot/export/template/script/effect IDs and imported duplicate-ID validation are the next migration units.
+
+
+### 2026-12-14 — Remaining UI object IDs migrated, candidate
+- Migrated inspector masks, viewer roto masks, export jobs, timeline caption cues, and template-created project IDs to `createUniqueId`; the template-local ID helper now delegates to the same generator.
+- P14-02 remains open for script-generated node/caption IDs and effect-instance IDs before the second validation pass.

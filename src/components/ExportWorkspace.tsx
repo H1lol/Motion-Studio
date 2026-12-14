@@ -21,6 +21,7 @@ import {
   exportProjectToObj,
 } from '../engine/interchange';
 import { fetchNativeEngineHealth } from '../engine/nativeClient';
+import { createUniqueId } from '../engine/uniqueId';
 import type { WebmExportState } from '../engine/webmExport';
 
 interface ExportWorkspaceProps {
@@ -111,7 +112,7 @@ export const ExportWorkspace: React.FC<ExportWorkspaceProps> = ({
             ? 'png'
             : 'mp4';
     onQueueRender({
-      id: `job_${Date.now().toString(36)}`,
+      id: createUniqueId('job'),
       projectId: project.id,
       projectName: project.name,
       preset,

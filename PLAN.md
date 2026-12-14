@@ -203,3 +203,6 @@ These are finer-grained delivery units under P11-06/P11-08/P11-09; completing on
 - [ ] P14-01 Add a shared UUID-first ID generator with a safe legacy-WebView fallback and regression tests; migrate project, layer, keyframe, media, graph node/edge, marker, duplicate, split, and import IDs.
 - [ ] P14-02 Migrate mask, roto, caption, snapshot, template, effect-instance, script-generated, and render-job IDs to the shared generator.
 - [ ] P14-03 Reject imported duplicate IDs and dangling graph connections with clear import errors and regression tests.
+
+
+- [ ] P14-02 Migrate remaining user-created mask, caption, snapshot, template, effect-instance, script-generated, and render-job IDs to the shared generator.

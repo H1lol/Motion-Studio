@@ -55,6 +55,7 @@ import {
 } from '../engine/canvasInteraction';
 import { renderFrameViaNativeEngine, type NativeRenderResponse } from '../engine/nativeClient';
 import { resolvePointerEndAction, type PointerEndEvent } from '../engine/pointerLifecycle';
+import { createUniqueId } from '../engine/uniqueId';
 import {
   applyEffectChain,
   getEffectPaddingPx,
@@ -996,7 +997,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
           : [
               ...layer.masks,
               {
-                id: `msk_roto_${Date.now()}`,
+                id: createUniqueId('msk_roto'),
                 name: 'Roto Spline',
                 shape: 'bezier' as const,
                 feather: 0,
