@@ -428,3 +428,8 @@
 - Explicitly displays the selected-clip action rail at phone widths (Tailwind's `hidden sm:flex` utility otherwise hid it below 640px).
 - Split Delete and Ripple Delete into separate accurately labelled operations; standard Delete now calls `onDeleteLayer`, while Ripple explicitly calls `onRippleDeleteLayer`.
 - P13-04 remains pending the exact final CI run.
+
+
+### 2026-12-14 — Timeline first CI correction
+- Actions run #216 on `ffa3fd6295bf0c7a8b4442ac237d142ec67e25b9` passed native CMake/CTest but TypeScript caught a missing Lucide `ChevronLeft` import for the Trim Out action.
+- Added the missing import. This remains a candidate change until CI on the corrected head passes.

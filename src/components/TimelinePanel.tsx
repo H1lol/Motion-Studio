@@ -4,6 +4,7 @@ import {
   Box,
   Camera,
   ChevronDown,
+  ChevronLeft,
   ChevronUp,
   ChevronRight,
   Copy,
