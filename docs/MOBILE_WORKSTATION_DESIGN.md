@@ -1,134 +1,133 @@
-# Motion Studio — Mobile Workstation Design Contract
+# Motion Studio — Full Mobile UI Redesign Contract
 
-**Status:** Working design contract for the redesign branch  
-**Scope:** Android phones first, then foldables/tablets; portrait and landscape.  
-**Product goal:** A serious mobile motion-design, VFX, compositing, 3D, and NLE workstation inspired by professional workflows in After Effects, Nuke, and Houdini, while retaining Motion Studio's own visual identity. These are workflow references, not claims of parity.
+**Revision:** 2.0 — full product-wide reset  
+**Target:** Android phones first, then foldables and tablets; portrait and landscape  
+**Reference workflows:** CapCut, Foundry Nuke, Houdini, and After Effects  
+**Rule:** Borrow interaction principles, not proprietary assets or exact screens. Motion Studio must have a coherent identity and preserve its existing project/engine capabilities.
 
-## 1. Product and interaction principles
+## 1. Product direction
 
-1. **The frame is the focus.** The composition viewer must remain large enough to judge the result. UI chrome must never steal space without a clear editing purpose.
-2. **Workspace means task.** Edit, Animation, Compositing, Nodes, 3D, Color, Audio, Script/Dev, and Export expose the panels needed for that task and suppress unrelated panels.
-3. **One panel, one job.** The timeline answers when; the viewer answers what the frame looks like; the inspector answers what the current selection is; the graph answers how processing is connected; the media browser answers which source assets exist.
-4. **Density is progressive.** Frequent controls stay visible. Rare controls move into a clearly labelled overflow menu, bottom sheet, or contextual panel. Do not solve density by making controls tiny.
-5. **Selection is contextual.** Properties and effects always identify the selected layer/node. Global settings do not appear in the inspector.
-6. **State is explicit.** Selected, active, bypassed, disabled, locked, failed, saving, and exporting states need both visual and semantic indications; color alone is insufficient.
-7. **No decorative chrome.** Avoid giant cards, excessive gradients, glass blur, neon, ornamental belts, and unneeded labels. Use flat graphite surfaces, restrained borders, purposeful spacing, and elevation only for overlays.
-8. **Preserve the document.** UI refactors retain current project IDs, data structures, callbacks, autosave, undo/redo, and import/export semantics unless a separately tested migration changes them.
+Motion Studio should feel like a purpose-built mobile creative studio, not a desktop workstation compressed into a phone. The design combines:
 
-## 2. Mobile screen hierarchy
+- **CapCut:** fast project entry, approachable media-first workflows, thumb-reachable action shelves, direct clip operations, and a timeline that remains understandable on a small screen.
+- **Nuke:** a focused composition viewer, clear channel/view controls, compositing context, precise layer selection, and a graph that communicates image flow.
+- **Houdini:** procedural thinking, node relationships, parameter-driven tools, reusable networks, and a graph workspace with room to inspect connections.
+- **After Effects:** layer hierarchy, transform/keyframe workflows, timing precision, animation curves, and contextual property controls.
+
+These are interaction references, not claims of parity. Do not imitate brand assets, iconography, or proprietary artwork.
+
+## 2. Non-negotiable design principles
+
+1. **Phone-first, not desktop-shrunk.** Design around touch, reach, safe areas, and limited vertical space. Dense desktop controls become focused tool shelves or dedicated surfaces.
+2. **The content stays visible.** The viewer/graph/3D stage is the primary surface. Controls must not permanently consume the space needed to judge the work.
+3. **One active task at a time.** Keep the current workspace and selected object obvious. Hide unrelated controls until requested.
+4. **Progressive disclosure.** Frequent actions stay reachable; specialist settings open as a contextual drawer, bottom sheet, or dedicated workspace.
+5. **Touch targets first.** Aim for at least 44×44 dp for frequently used actions; use larger targets for primary gestures. Small visual handles may have larger invisible hit areas.
+6. **Preserve precision.** Touch shortcuts must not remove numeric entry, frame-accurate timecode, snapping, keyframes, curves, or explicit node parameters.
+7. **Clear state.** Selected, active, disabled, bypassed, locked, saving, failed, and exporting states need labels or semantics as well as color.
+8. **No ornamental UI.** Avoid decorative belts, oversized cards, persistent gradients, glass blur, neon glows, redundant labels, and tiny desktop-style buttons.
+9. **Fast feedback.** Prefer immediate local response, coalesced high-frequency updates, and bounded render work. Never sacrifice editing correctness for animation.
+10. **Document safety.** Retain project IDs, layer/node schemas, callbacks, undo/redo, persistence, import/export, and native bridge behavior unless a separately tested migration is approved.
+
+## 3. Visual language
+
+- **Base:** deep neutral charcoal/graphite; separate surfaces through restrained luminance steps and crisp borders.
+- **Brand accent:** restrained Motion Studio lavender for primary action, selection, and active workspace only. Avoid turning every button purple.
+- **Semantic colors:** amber for playhead/keyframes, cyan/blue for media and graph flow, green for successful states, orange for warnings, red for destructive/error states.
+- **Typography:** clear project/title hierarchy, readable 12–14 dp control labels, monospaced timecode and numeric values, no dense all-caps paragraphs.
+- **Shape:** compact 8–12 dp control radii; larger rounded bottom sheets and modal surfaces; consistent hit areas.
+- **Motion:** short, purposeful transitions; honor reduced-motion preference. No animation may block touch response.
+- **Surfaces:** flat and layered, not card-heavy. The canvas itself retains its own neutral viewer background/checkerboard.
+
+## 4. App information architecture
+
+### Project hub
+
+- A clear **New Project** primary action, plus Open Project and Import Media.
+- Recent projects with visible thumbnails/aspect ratio, name, modified time, and a predictable overflow menu.
+- Separate, browsable Templates and Assets entry points; no fake metrics or promotional hero copy.
+- Search and empty states that provide a next action.
+- Project operations (rename, duplicate, download/export, delete) remain reachable and deletion is deliberate.
 
 ### Editor shell
 
-- **Top app bar:** Back, project name, save state, undo, redo, export. Settings and less-used commands may be in an overflow surface.
-- **Workspace navigation:** At phone and narrow-tablet widths, use a compact native workspace selector with an explicit label; at wide desktop widths, retain the horizontal tab row. Keep Viewer/Properties as a separate segmented pane control so the two navigation levels do not compete.
-- **Primary work surface:** A large composition viewer or the active workspace's primary canvas.
-- **Contextual controls:** Short, horizontally scrollable tool strip for actions relevant to the current selection. No multi-row control jungle.
-- **Timeline dock:** Persistent when editing time-based content, with a real collapse/expand affordance. Collapsed state must release its height, not just hide its children.
-- **Properties / library surface:** A contextual panel or bottom sheet, with clear Inspector, Effects, and Media sections. Keep the viewer visible when the task benefits from simultaneous feedback; use a full-height detail surface only where the available height requires it.
+- **Top app bar:** Back, project title, save state, undo, redo, export. Rare commands (snapshots, composition settings, shortcuts, global settings) move into a labelled overflow surface.
+- **Workspace switcher:** compact, scrollable and icon-labelled. It must not compete with the selected-object tool shelf. Preserve Edit, Animation, Compositing, Nodes, 3D, Color, Audio, and Script.
+- **Primary stage:** composition viewer, graph, 3D viewport, scope, or editor appropriate to the active workspace. The active stage gets the largest useful region.
+- **Contextual action shelf:** changes with the selection and workspace. Examples include Media, Audio, Text, Overlay, Effects, Filters, Adjust, Transform, Keyframe, and node-specific commands, but only expose actions that are implemented.
+- **Timeline dock:** available from editing/animation/audio tasks; collapsible with an actual height reduction. Keep ruler, playhead, track identity, and selected clip readable.
+- **Detail surface:** inspector, effects, media, and object/layer details open as a focused drawer or full-height panel on phones. Use split panes only when the viewport genuinely has room.
 
-### Workspace responsibilities
+### Edit workflow on a phone
 
-| Workspace | Primary focus | Contextual panels |
+1. Import or choose media from the media tray.
+2. Preview remains visible while the user adds text, audio, overlays, shapes, or effects.
+3. The timeline shows the selected clip/track and a clear playhead. Clip selection reveals a contextual action shelf.
+4. Common operations (split, trim, delete, duplicate, speed, volume, animation, effects) are reachable without navigating through unrelated panels.
+5. Advanced compositing and keyframe controls remain available from focused workspaces rather than crowding the default Edit screen.
+
+### Specialist workspaces
+
+| Workspace | Main surface | Context |
 |---|---|---|
-| Edit | Composition and timeline | Layer stack, inspector, media |
-| Animation | Keyframes and curves | Dope sheet, graph editor, selected property |
-| Compositing | Image processing | Layer effects, masks, viewer channels |
-| Nodes | Node network | Viewer, selected-node properties; phone layout uses a Graph / Properties panel switch |
-| 3D | 3D stage | Outliner, object properties, camera/light tools |
-| Color | Grading image | Scopes, grade controls |
-| Audio | Sound and timing | Mixer, waveforms, track controls |
-| Script / Dev | Project automation and diagnostics | Script editor, output, problems |
-| Export | Delivery job | Presets, render queue, output details |
+| Edit | Composition viewer + timeline | Media, layer stack, clip tools, effects |
+| Animation | Dope sheet / curve editor | Selected property, keyframes, interpolation |
+| Compositing | Composition viewer | Channels, masks, roto, effects |
+| Nodes | Procedural graph | Node library, selected-node parameters, graph validation |
+| 3D | 3D stage | Outliner, transform, camera and light controls |
+| Color | Image viewer + scopes | Grade controls, channel and scope selection |
+| Audio | Waveforms + mixer | Track routing, gain, automation |
+| Script | Code/editor surface | API help, diagnostics, output |
+| Export | Job-focused delivery surface | Format, dimensions, quality, destination, progress/errors |
 
-## 3. Viewport classes
+## 5. Interaction contracts
 
-The CSS viewport width is used as a practical layout signal in Android WebView. These are responsive classes, not device model detection.
+### Viewer and layers
+- Keep the composition aspect ratio across portrait, landscape, square, and resized viewports.
+- Use a stable render backing-store size and avoid unnecessary canvas reallocations.
+- Separate visible gizmo size from its hit target. Keep effective touch targets comfortable at all zoom levels.
+- Pointer down/move/up/cancel/lost capture must have a single, tested lifecycle. A cancelled gesture restores the original document state.
+- Selection and layer identity remain visible when contextual actions expand.
 
-| Class | CSS viewport width | Layout policy |
-|---|---:|---|
-| Compact phone | ≤360 px | Minimum chrome, compact layer rail, scrollable tool strips, single-column panel content |
-| Common phone | 361–430 px | Standard mobile layout, 132 px timeline label rail |
-| Large phone / narrow foldable | 431–640 px | More breathing room, wider timeline labels, larger controls |
-| Tablet / wide foldable | ≥641 px | Adaptive split panels when they preserve useful viewer area; avoid desktop-style fixed three-column compression |
+### Timeline
+- Separate horizontal time navigation, vertical track scrolling, and ruler scrubbing.
+- Clip bodies, trim edges, playhead, keyframes, and track controls have unambiguous hit regions.
+- Preserve frame snapping and exact numeric time. Support undoable split, trim, move, ripple, duplicate, and delete operations.
+- Avoid uncontrolled React renders or expensive work for every pointer event.
 
-The timeline label width is computed in `TimelinePanel.tsx` from its measured viewport width: 112 px at ≤360 px, 132 px at 361–430 px, 152 px at 431–640 px, and the desktop constant above that range. This TypeScript function is the single source of truth; do not duplicate these values in CSS.
+### Node graph
+- Graph pan, zoom, node drag, port connection, selection, and context menu gestures must not conflict.
+- Show a connection preview and explicit validation feedback. Prevent cycles, invalid ports, and stale endpoints.
+- Provide fit-to-content and frame-selection operations; keep node properties in a separate focused surface on compact phones.
 
-## 4. Composition viewer
+### Import, save, and export
+- Multiple selected files must not be silently dropped.
+- Invalid, unsupported, oversized, or unreadable files produce a recoverable message.
+- Saving/exporting must report success or failure honestly. Storage quota errors and cancelled jobs must not look like success.
+- Async media/render results must be ignored when stale or after a component has unmounted.
 
-- Viewer toolbar should expose only essential controls: composition identity/dimensions, channel, and zoom/fit.
-- Secondary tools (A/B wipe, roto, alpha checker, guides, grid, exposure/gain) belong in an overflow panel or compact tool sheet.
-- Canvas must preserve composition aspect ratio and fit the actual available stage after system bars and safe areas.
-- Transform overlays appear only for the active selection. Hit targets must be larger than the visible handle.
-- Direct manipulation supports move, scale, and rotate. Pointer capture, pointer-up, pointer-cancel, and lost capture must always clear transient drag state.
-- Playback controls and timecode are available near the viewer/timeline boundary without adding a decorative bar.
+## 6. Responsive behavior
 
-## 5. Timeline interaction
+| Viewport | Policy |
+|---|---|
+| Compact phone ≤360 dp | One primary panel, scrollable action shelf, concise timeline labels, bottom-sheet details |
+| Common phone 361–430 dp | Viewer-first editor with compact timeline and one contextual detail surface |
+| Large phone / narrow foldable 431–640 dp | More timeline/inspector room; avoid fixed desktop columns |
+| Tablet / wide foldable >640 dp | Adaptive viewer + inspector split when both remain useful |
+| Landscape | Rebalance height: compact bars, larger stage width, independently scrollable timeline/details |
+| Keyboard visible | Keep active numeric/text input visible and preserve editor state; avoid trapping the user behind the IME |
 
-- Keep the ruler and playhead legible; use monospaced time values and consistent frame/time snapping.
-- Track label rail remains sticky while horizontal time scrolling. Timeline pan and vertical track scrolling must remain independent.
-- Clip move, trim-start, trim-end, gain adjustment, and ruler scrub have separate hit areas and clear selected states.
-- Track row height should support touch without wasting vertical space. Expanded keyframe rows should be compact but readable.
-- Empty timeline space may be used for scrubbing but must not dominate the visible track area.
-- Collapse must reduce the timeline to its toolbar height and keep the expand control reachable.
-- Implement/document pinch zoom and two-axis scroll before claiming mobile gesture parity.
+Do not use CSS width as a substitute for device detection when behavior can be expressed with responsive layout and measured available space.
 
-## 6. Inspector, effects, and media
+## 7. Migration and engineering constraints
 
-- Inspector sections: Transform, Blending, Effects, Masks, 3D, Motion, Audio, Advanced. Sections collapse independently.
-- Numeric fields and sliders stay paired for precision; keyboard entry must not strand the user behind a resized viewport.
-- Keyframe toggles sit next to animatable properties.
-- Effects browser provides search, categories, favorites/recent, and clear add/apply/remove feedback.
-- Chroma Key remains a dedicated editing workflow with its own controls, not an ordinary catalog effect.
-- Media browser distinguishes imported assets, project assets, generated assets, missing/relinkable assets, and unsupported files.
-- Empty/loading/error states include a clear action to recover.
+- The current repository UI is React/TypeScript rendered in an Android WebView and bridged to the C++17 engine through JNI. Redesign the existing UI without claiming the native-C++ touch UI migration is already complete.
+- Keep the current project model and engine responsibilities intact while the visual shell is rebuilt.
+- Extract reusable controls and layout primitives only when their behavior is clear and tested.
+- Avoid adding a new UI framework or runtime dependency for styling convenience.
+- Every structural task gets focused tests and a separate commit. Build and test the exact pushed commit through GitHub Actions.
+- Keep all work on `redesign/mobile-workstation-v2`. Leave `main` untouched and PR #1 draft until the complete audit and device validation are addressed.
 
-## 7. Node graph
+## 8. Definition of done
 
-- Graph canvas supports pan, zoom, fit-to-content, selection, multi-selection, grouping, rerouting, and duplication.
-- Node properties are contextual to the selected node.
-- Gesture contract: one finger pans when starting on empty graph space; two fingers zoom; tap selects; long press opens a context menu; port drag connects; double tap opens node properties.
-- Drag interactions must support pointer cancellation and preserve graph acyclicity.
-- On phone, graph and node properties must not compete for the same touch surface; use a dedicated detail drawer or panel mode.
-
-## 8. Visual system and tokens
-
-- Surfaces: near-black graphite panels, subtly separated by borders. Use flat fills; gradients and glass blur are not part of the default chrome.
-- Accent: restrained lavender/violet, reserved for active selection, primary actions, and keyframe highlights.
-- Timeline playhead, keyframes, node categories, warnings, and errors use separate semantic colors.
-- Typography: compact but readable labels, distinct panel headings, monospaced timecode/numeric fields.
-- Spacing: multiples of 4 px; use the shared `--ms-space-*` tokens.
-- Radius: subtle 4–12 px; larger only for modal/sheet surfaces.
-- Elevation: overlays and menus only; permanent panels use surface/border distinction rather than heavy shadows.
-- Focus ring must remain visible. High contrast is not allowed to remove focus or status distinctions.
-- Reduced-motion preference disables nonessential transitions and animations.
-
-## 9. Safe areas and Android behavior
-
-- Respect `env(safe-area-inset-top)` and `env(safe-area-inset-bottom)` in the app shell.
-- Keep all interactive surfaces clear of Android status and navigation regions.
-- Avoid relying on hover; every important action has a touch path.
-- Keep scroll containers bounded so the document body does not move behind the editor.
-- When the keyboard opens, preserve access to the active field and provide a path back to the viewer.
-- Do not block the editor if optional scripts, fonts, network resources, or shell features are unavailable.
-
-## 10. Quality gates
-
-A UI task is accepted only when:
-- Existing TypeScript typecheck and web tests pass.
-- Native C++ CTest and Android unit tests pass for UI changes that enter the APK.
-- Debug and release APK builds succeed.
-- A focused interaction test or repeatable manual test covers the changed behavior.
-- Narrow phone, common phone, large phone, and tablet behavior are considered.
-- No project data is lost or silently migrated.
-- Known limitations are recorded; CI green is not described as physical-device validation.
-
-## 11. Out-of-scope claims
-
-The current shipped Android shell is WebView-based. Visual and interaction improvements in this branch do not satisfy the longer-term native C++-drawn Android UI requirement. Nuke/Houdini/After Effects equivalence also cannot be claimed from UI appearance alone; it depends on dependable engine behavior, media handling, graph evaluation, animation precision, and render quality.
-
-
-## 7. Verified responsive controls added in the redesign branch
-
-- The mobile viewer groups A/B wipe, roto, exposure, alpha/checkerboard, grid, and safe-area controls behind a fixed overlay opened by the More trigger. The overlay is anchored below the mobile chrome and must remain outside nested horizontal-scroll clipping.
-- The Nodes workspace uses node-derived canvas extents, explicit zoom choices, and Fit to viewport. The graph and inspector are separate Graph / Properties surfaces on phones; desktop retains the side-by-side layout.
-- On short-height phone windows, editor chrome and the timeline dock reduce their heights while preserving the safe-area shell and a reachable collapsed timeline.
+The redesign is not complete because a dark theme or a few panels look polished. It is complete only after every app surface listed above has a coherent phone-first layout; major touch flows are tested; the project, media, timeline, graph, inspector, and export flows remain functional; bugs found during the audit are fixed; the full CI suite is green on the final branch head; and known device-only limitations are explicitly recorded.

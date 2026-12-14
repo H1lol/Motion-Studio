@@ -134,3 +134,54 @@ A task is complete only when its code/documentation change is committed separate
 - [ ] P10-04 Add touch tests for node graph fit-to-content, pan/zoom, and selection on compact phones.
 - [ ] P10-05 Add representative Android device smoke coverage for safe areas, system bars, keyboard resize, and gesture navigation.
 - [x] P10-06 Add a visible saved/unsaved glyph plus a polite live-region status; do not rely on color alone.
+
+
+## Phase 11 — Full product-wide UI reset (new primary direction)
+**Reference set:** CapCut + Foundry Nuke + Houdini + After Effects. Use workflow principles, not copied brand assets. This phase supersedes the earlier graphite desktop-compression visual target. Build the actual mobile experience, not a CSS-only reskin.
+
+- [ ] P11-01 Rewrite the product design contract around the full mobile-first UI reset and map every existing screen (design contract committed separately).
+- [ ] P11-02 Replace the legacy global style stack with a consistent token and component system; remove conflicting override layers safely.
+- [ ] P11-03 Redesign global app navigation, safe-area handling, workspace switching, and contextual action shelves.
+- [ ] P11-04 Rebuild Project Hub: New Project, Open, Import, Recents, Templates, Assets, search, and empty/error states.
+- [ ] P11-05 Rebuild the editor top bar, save/undo/redo/export controls, and labelled overflow.
+- [ ] P11-06 Rebuild the Edit screen as a viewer-first, touch-first editing surface.
+- [ ] P11-07 Rebuild the media browser and import tray with thumbnails, type filters, multi-select, and recoverable errors.
+- [ ] P11-08 Rebuild the Edit contextual tool shelf (Media, Audio, Text, Overlay, Effects, Filters, Adjust) using existing capabilities only.
+- [ ] P11-09 Rebuild the timeline dock, transport, ruler, track headers, clip visuals, and collapse/expand behavior.
+- [ ] P11-10 Rebuild selected-clip actions and verify split, trim, move, delete, duplicate, speed, and volume flows.
+- [ ] P11-11 Rebuild layer/object stack and selection identity across viewer, timeline, and inspector.
+- [ ] P11-12 Rebuild the inspector with grouped, collapsible, touch-usable parameter sections and numeric entry.
+- [ ] P11-13 Rebuild Effects browser with search, categories, favorites/recent, add/apply feedback, and parameter editing.
+- [ ] P11-14 Preserve Chroma Key as its dedicated workflow and redesign that workflow separately from the generic effect catalog.
+- [ ] P11-15 Rebuild Animation workspace: dope sheet, keyframes, property selection, and curve editor.
+- [ ] P11-16 Rebuild Compositing workspace: channels, scopes, masks/roto, and contextual controls.
+- [ ] P11-17 Rebuild Nodes workspace with a readable full-screen graph, node library, validated links, and parameter drawer.
+- [ ] P11-18 Rebuild 3D workspace with viewport-first navigation and contextual outliner/object tools.
+- [ ] P11-19 Rebuild Color workspace with usable scopes and grading controls.
+- [ ] P11-20 Rebuild Audio workspace with touch-readable waveforms, tracks, mixer, and automation.
+- [ ] P11-21 Rebuild Script workspace with editor, API help, output, and failure state.
+- [ ] P11-22 Rebuild Export workspace and queue with clear presets, destination, progress, cancellation, and error recovery.
+- [ ] P11-23 Rebuild Settings, project settings, snapshots, shortcuts, command palette, and all modal/sheet surfaces.
+- [ ] P11-24 Define responsive behavior for compact phones, common phones, large phones, foldables, tablets, landscape, and keyboard-open layouts.
+- [ ] P11-25 Establish accessible 44 dp touch controls, labels, focus, selected/disabled/bypass states, contrast, and reduced motion.
+- [ ] P11-26 Audit every app surface for consistent typography, icon sizing, spacing, surface hierarchy, and destructive action confirmation.
+- [ ] P11-27 Add component-level tests for primary navigation and home/editor flows; engine tests alone are insufficient.
+- [ ] P11-28 Add viewer/timeline/graph geometry and gesture regression coverage across viewport classes.
+- [ ] P11-29 Remove obsolete UI variants and CSS overrides only after replacement coverage is green.
+- [ ] P11-30 Run a full visual/interaction audit on the finished app and record device-only validation still needed.
+
+## Phase 12 — Current bug audit and reliability fixes
+Only mark bugs complete when reproduced or covered by a regression test. Add newly confirmed defects before fixing them.
+
+- [ ] P12-01 Fix Home multi-file media import: the input accepts multiple files but the handler currently processes only the first file.
+- [ ] P12-02 Make project import validation visible and recoverable; malformed JSON and incompatible project shapes must not fail silently.
+- [ ] P12-03 Make save/autosave failures observable and test storage quota / unavailable storage behavior.
+- [ ] P12-04 Audit project/layer/node selection for stale IDs after project changes, deletion, and workspace remounts.
+- [ ] P12-05 Audit data-URL media storage, memory pressure, and cache cleanup on Android.
+- [ ] P12-06 Audit pointer capture, cancellation, lost capture, and component unmount cleanup across viewer, timeline, and graph.
+- [ ] P12-07 Audit ID generation for collision safety in graph nodes, edges, layers, media, and imported projects.
+- [ ] P12-08 Audit stale async media/render responses and object URL cleanup.
+- [ ] P12-09 Audit playback/audio scheduling and Android foreground/background lifecycle.
+- [ ] P12-10 Audit media file type validation, large-file rejection, and Android document picker recovery.
+- [ ] P12-11 Audit export failure, stop/cancel, and completion-state transitions.
+- [ ] P12-12 Add boundary tests for timeline operations, project import/export round-trips, and malformed project recovery.

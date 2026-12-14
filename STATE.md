@@ -204,3 +204,12 @@
 - Reviewed the viewer's render backing-store sizing. The prior width/height heuristics independently rounded dimensions; added a shared bounded render-size helper so both dimensions derive from one scale, plus portrait/landscape/square/cinema/phone-portrait regression cases. This is a candidate implementation of P2-04; do not mark it complete until CI passes.
 - Session constraint: this chat cannot execute continuously or remain active in the background for 8–9 hours. This timestamp records the current continuation, not a promise of unattended work. Continue bounded repository work and report only observed verification.
 - No local shell checkout/build is available through the connected GitHub session; full verification must come from the branch's Actions run. No force-push, deletion, secret, or `.env` operation was performed.
+
+
+### 2026-12-14 — Scope reset: full UI redesign + bug-fix workstream
+- Rechecked branch head `058802158f676388988b9f06f8303537ea17c7d2`; Actions run #183 on that exact commit passed both `native-tests` and `build`. The C++ CMake/CTest job and TypeScript, web tests, Android unit tests, debug/release APK steps all succeeded.
+- User reset the visual target: redesign the entire Motion Studio app from scratch for Android mobile, referencing CapCut in addition to Foundry Nuke, Houdini, and After Effects. The former desktop-dense graphite styling is no longer the design target.
+- Added a new product-wide mobile interaction contract and phases 11–12 to `PLAN.md`: all app surfaces are in scope, and bug fixes are a parallel tracked workstream.
+- Confirmed defect P12-01: Home's media picker has `multiple`, but `handleImportMediaDirect` reads only `files[0]`; the other selected files are silently ignored. Fix and regression coverage are next.
+- Repository facts remain unchanged: UI is currently React/TypeScript in Android WebView with C++17/JNI engine bridge; this redesign does not pretend native-C++ UI migration is already done. Work remains isolated to `redesign/mobile-workstation-v2`; PR #1 stays draft and `main` untouched.
+- This is a live-session continuation, not a claim that 8–9 hours elapsed or that background execution occurred.
