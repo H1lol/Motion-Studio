@@ -1135,3 +1135,114 @@
   width:100%;height:100%;display:block;object-fit:cover;
   border-radius:4px;
 }
+
+
+/* Editor top-level chrome — phone-first project bar and workspace rail */
+.ms-editor-topbar{
+  position:relative;z-index:35;display:flex;align-items:center;justify-content:space-between;
+  gap:12px;min-height:calc(62px + env(safe-area-inset-top));
+  padding:env(safe-area-inset-top) max(12px,env(safe-area-inset-right)) 0 max(12px,env(safe-area-inset-left));
+  border-bottom:1px solid var(--ms-border);background:var(--ms-panel);
+}
+.ms-editor-topbar-identity{display:flex;align-items:center;gap:10px;min-width:0;flex:1 1 auto}
+.ms-editor-project-identity{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 auto}
+.ms-editor-project-eyebrow{color:var(--ms-text-dim);font-size:8px;font-weight:800;letter-spacing:.13em;line-height:1;text-transform:uppercase}
+.ms-editor-project-name{max-width:clamp(76px,28vw,270px);overflow:hidden;color:var(--ms-text);font-size:13px;font-weight:700;letter-spacing:-.02em;text-overflow:ellipsis;white-space:nowrap}
+.ms-editor-brand-mark{width:24px;height:24px;flex:0 0 auto;border-radius:7px;object-fit:cover}
+.ms-editor-save-state{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto;color:var(--ms-text-dim);font-size:10px;font-weight:600;white-space:nowrap}
+.ms-editor-save-dot{width:7px;height:7px;display:block;border-radius:50%;background:var(--ms-text-dim)}
+.ms-editor-save-state.is-saved .ms-editor-save-dot{background:#42bd83}
+.ms-editor-save-state.is-unsaved .ms-editor-save-dot{background:#efac4a;box-shadow:0 0 0 3px rgba(239,172,74,.12)}
+.ms-editor-topbar-actions{display:flex;align-items:center;gap:5px;flex:0 0 auto}
+.ms-editor-icon-button{
+  width:40px;min-width:40px;height:40px;display:inline-flex;align-items:center;justify-content:center;
+  border:1px solid var(--ms-border);border-radius:11px;background:var(--ms-panel-alt);
+  color:var(--ms-text-muted);cursor:pointer;
+}
+.ms-editor-icon-button:hover{border-color:var(--ms-border-strong);background:var(--ms-surface);color:var(--ms-text)}
+.ms-editor-icon-button:disabled{opacity:.32;cursor:default}
+.ms-editor-icon-button:focus-visible,.ms-editor-export-button:focus-visible,.ms-editor-workspace-tab:focus-visible{outline:2px solid var(--ms-selection);outline-offset:2px}
+.ms-editor-export-button{
+  min-width:82px;min-height:42px;display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  padding:0 13px;border:1px solid var(--ms-accent);border-radius:11px;
+  background:var(--ms-accent);color:var(--ms-accent-fg);font-size:12px;font-weight:750;cursor:pointer;
+}
+.ms-editor-export-button:hover{background:var(--ms-accent-strong);border-color:var(--ms-accent-strong)}
+.ms-editor-more-wrap{position:relative;flex:0 0 auto}
+.ms-editor-more-menu{
+  position:absolute;top:calc(100% + 8px);right:0;z-index:70;width:min(270px,calc(100vw - 24px));
+  max-height:min(70dvh,520px);overflow-y:auto;padding:7px;border:1px solid var(--ms-border-strong);
+  border-radius:14px;background:var(--ms-panel-alt);box-shadow:0 22px 55px rgba(0,0,0,.52);
+}
+.ms-editor-menu-label{margin:7px 9px 5px;color:var(--ms-text-dim);font-size:9px;font-weight:800;letter-spacing:.12em}
+.ms-editor-more-menu button{
+  width:100%;min-height:44px;display:flex;align-items:center;gap:10px;padding:0 10px;
+  border:0;border-radius:9px;background:transparent;color:var(--ms-text);
+  font-family:inherit;font-size:12px;font-weight:600;text-align:left;cursor:pointer;
+}
+.ms-editor-more-menu button:hover{background:var(--ms-surface)}
+.ms-editor-more-menu button svg{color:var(--ms-text-muted)}
+.ms-editor-more-menu button kbd{margin-left:auto;padding:2px 5px;border:1px solid var(--ms-border);border-radius:5px;color:var(--ms-text-dim);font:10px ui-monospace,monospace}
+.ms-editor-menu-divider{height:1px;margin:6px 5px;background:var(--ms-border)}
+.ms-editor-workspace-row{
+  min-height:54px;display:flex;align-items:center;gap:8px;padding:5px max(10px,env(safe-area-inset-right)) 5px max(10px,env(safe-area-inset-left));
+  border-bottom:1px solid var(--ms-border);background:var(--ms-panel-alt);
+}
+.ms-editor-workspace-nav{
+  min-width:0;min-height:44px;display:flex;align-items:center;gap:4px;flex:1 1 auto;
+  overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;
+}
+.ms-editor-workspace-tab{
+  min-width:74px;min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  flex:0 0 auto;padding:0 11px;border:1px solid transparent;border-radius:10px;
+  background:transparent;color:var(--ms-text-muted);font-family:inherit;font-size:11px;font-weight:650;
+  white-space:nowrap;cursor:pointer;
+}
+.ms-editor-workspace-tab:hover{background:var(--ms-surface);color:var(--ms-text)}
+.ms-editor-workspace-tab.is-active{
+  border-color:color-mix(in srgb,var(--ms-accent) 42%,var(--ms-border));
+  background:color-mix(in srgb,var(--ms-accent) 16%,var(--ms-panel));
+  color:var(--ms-accent);
+}
+.ms-editor-pane-switcher{
+  display:flex;align-items:center;gap:3px;flex:0 0 auto;padding:3px;
+  border:1px solid var(--ms-border);border-radius:10px;background:var(--ms-panel);
+}
+.ms-editor-pane-switcher button{
+  min-height:40px;padding:0 11px;border:0;border-radius:8px;background:transparent;
+  color:var(--ms-text-muted);font:650 11px inherit;white-space:nowrap;cursor:pointer;
+}
+.ms-editor-pane-switcher button.is-active{background:var(--ms-surface);color:var(--ms-text)}
+@media(max-width:640px){
+  .ms-editor-topbar{min-height:calc(58px + env(safe-area-inset-top));gap:7px;padding-inline:max(8px,env(safe-area-inset-left)) max(8px,env(safe-area-inset-right))}
+  .ms-editor-topbar-identity{gap:6px}
+  .ms-editor-project-name{max-width:clamp(56px,19vw,108px);font-size:12px}
+  .ms-editor-brand-mark{width:21px;height:21px;border-radius:6px}
+  .ms-editor-save-state{gap:4px;font-size:9px}
+  .ms-editor-topbar-actions{gap:4px}
+  .ms-editor-icon-button{width:36px;min-width:36px;height:40px;border-radius:10px}
+  .ms-editor-export-button{min-width:40px;width:40px;min-height:40px;padding:0;border-radius:10px}
+  .ms-editor-export-button span{display:none}
+  .ms-editor-workspace-row{min-height:52px;padding-block:4px;gap:6px}
+  .ms-editor-workspace-nav{gap:3px}
+  .ms-editor-workspace-tab{min-width:62px;min-height:44px;gap:5px;padding-inline:8px;font-size:10px}
+  .ms-editor-workspace-tab svg{width:15px;height:15px}
+  .ms-editor-pane-switcher{gap:2px;padding:2px}
+  .ms-editor-pane-switcher button{min-height:40px;padding-inline:8px;font-size:10px}
+}
+@media(max-width:380px){
+  .ms-editor-brand-mark{display:none}
+  .ms-editor-save-label{display:none}
+  .ms-editor-project-name{max-width:clamp(52px,18vw,72px);font-size:11px}
+  .ms-editor-topbar-actions{gap:3px}
+  .ms-editor-icon-button{width:34px;min-width:34px;height:38px}
+  .ms-editor-export-button{width:36px;min-width:36px;min-height:38px}
+  .ms-editor-workspace-tab{min-width:57px;padding-inline:6px;font-size:9px}
+  .ms-editor-pane-switcher button{padding-inline:6px}
+}
+@media(min-width:641px){
+  .ms-editor-project-name{max-width:clamp(180px,24vw,320px)}
+}
+@media(prefers-reduced-motion:reduce){
+  .ms-editor-topbar button,.ms-editor-workspace-tab{transition:none!important}
+}

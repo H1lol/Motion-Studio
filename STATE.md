@@ -251,3 +251,10 @@
 - Verified native CMake configure/build/CTest, strict TypeScript, web UI tests, Android unit tests, debug and release APK builds, and `MotionStudio-debug-apk` artifact upload (42,936,141 bytes).
 - Project Hub now has Projects/Templates navigation, creation-first actions, searchable recent projects, previews using lazy-loaded imported image media when present, template selection, rename/duplicate/download, deliberate delete confirmation, and recoverable empty/search states.
 - No physical Android screenshot/device interaction run was available; viewport behavior still requires actual device validation in final P11-30/P9-08 audit.
+
+
+### 2026-12-14 — Editor shell chrome redesign candidate
+- Replaced the cramped project toolbar and select-based workspace picker with a phone-first project bar, save-state dot/label, compact undo/redo/save/export actions, a labelled More menu, and an icon-labelled horizontal workspace rail.
+- Rare actions (snapshots, composition settings, command palette, shortcuts, settings) moved into the More menu. Escape closes the menu and restores focus to its trigger; outside pointer closes it.
+- The Viewer/Properties choice remains explicit beside the workspace rail, while the rail itself is horizontally scrollable and usable at compact widths.
+- P11-05 is a candidate; wait for CI on the exact pushed head before marking it complete. The broader P11-03 remains open until contextual tool shelves and global navigation behavior are completed.

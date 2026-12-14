@@ -1,14 +1,21 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Activity,
   ArrowLeft,
+  AudioWaveform,
   Box,
+  Code2,
   Command,
   Download,
+  Film,
+  GitBranch,
   History,
   ImagePlus,
   Keyboard,
   Layers,
+  MoreHorizontal,
   MousePointer,
+  Palette,
   Redo2,
   Save,
   Settings,
@@ -160,6 +167,31 @@ export const EditorShell: React.FC<EditorShellProps> = ({
   const [snapshotsOpen, setSnapshotsOpen] = useState(false);
   const [snapshots, setSnapshots] = useState<ProjectSnapshot[]>(() => loadSnapshots(project.id));
   const [webmExport, setWebmExport] = useState<WebmExportState>(IDLE_WEBM_EXPORT);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const moreMenuRef = useRef<HTMLDivElement | null>(null);
+  const moreTriggerRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (!moreMenuOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setMoreMenuOpen(false);
+        moreTriggerRef.current?.focus();
+      }
+    };
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (moreMenuRef.current?.contains(target) || moreTriggerRef.current?.contains(target)) return;
+      setMoreMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('pointerdown', onPointerDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('pointerdown', onPointerDown);
+    };
+  }, [moreMenuOpen]);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const mediaInputRef = useRef<HTMLInputElement>(null);
@@ -1323,198 +1355,168 @@ export const EditorShell: React.FC<EditorShellProps> = ({
         paddingBottom: 'env(safe-area-inset-bottom)',
       }}
     >
-      {/* Top Toolbar */}
-      <header
-        className="min-h-9 px-2 border-b flex items-center justify-between gap-1.5 shrink-0"
-        style={{
-          backgroundColor: 'var(--ms-panel)',
-          borderColor: 'var(--ms-border)',
-          paddingTop: 'env(safe-area-inset-top)',
-        }}
-      >
-        <div className="flex items-center gap-2 min-w-0">
+      {/* Global project bar */}
+      <header className="ms-editor-topbar shrink-0">
+        <div className="ms-editor-topbar-identity">
           <button
             type="button"
             onClick={onBackHome}
             aria-label="Back to projects"
-            className="p-1.5 rounded-[2px] border cursor-pointer hover:opacity-90 shrink-0"
-            style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
+            title="Back to projects"
+            className="ms-editor-icon-button ms-editor-back-button"
           >
-            <ArrowLeft className="w-4 h-4" />
+            <ArrowLeft className="h-5 w-5" />
           </button>
 
           <img
             src="/branding/ic_motion_studio_logo.png"
-            alt="MotionStudio"
-            className="w-6 h-6 rounded-[2px] shrink-0 hidden sm:block"
+            alt=""
+            aria-hidden="true"
+            className="ms-editor-brand-mark"
           />
 
-          <span className="font-display text-[12px] font-semibold truncate max-w-[120px] sm:max-w-[180px]">
-            {project.name}
-          </span>
+          <div className="ms-editor-project-identity">
+            <span className="ms-editor-project-eyebrow">PROJECT</span>
+            <span className="ms-editor-project-name" title={project.name}>{project.name}</span>
+          </div>
 
           <span
-            className="text-[11px] font-mono hidden md:inline whitespace-nowrap"
-            style={{ color: saveStatus === 'Saved' ? 'var(--ms-text-dim)' : '#f59e0b' }}
+            className={`ms-editor-save-state ${saveStatus === 'Saved' ? 'is-saved' : 'is-unsaved'}`}
+            aria-label={`Project ${saveStatus.toLowerCase()}`}
+            title={`Project ${saveStatus.toLowerCase()}`}
           >
-            {saveStatus}
+            <span className="ms-editor-save-dot" />
+            <span className="ms-editor-save-label">{saveStatus}</span>
+            <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+              {saveStatus}
+            </span>
           </span>
         </div>
 
-        {/* Workspace Switcher */}
-        <nav
-          aria-label="Workspaces"
-          className="hidden xl:flex items-stretch gap-0 h-full"
-        >
-          {WORKSPACES.map((ws) => (
-            <button
-              key={ws}
-              type="button"
-              onClick={() => switchWorkspace(ws)}
-              className={`ms-tab ${workspace === ws ? 'is-active' : ''}`}
-              style={{ fontSize: 11 }}
-            >
-              {ws}
-            </button>
-          ))}
-        </nav>
-
-        {/* Right Actions */}
-        <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            onClick={() => setPaletteOpen(true)}
-            aria-label="Command Palette (Ctrl+K)"
-            className="hidden sm:inline-flex items-center gap-1.5 px-2 py-1.5 rounded-[2px] border text-[11px] cursor-pointer"
-            style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)', color: 'var(--ms-text-muted)' }}
-          >
-            <Command className="w-3.5 h-3.5" />
-            <span className="font-mono text-[10px]">Ctrl+K</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setSnapshotsOpen(true)}
-            aria-label="Version Snapshots"
-            className="hidden sm:inline-flex p-1.5 rounded-[2px] border cursor-pointer"
-            style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
-          >
-            <History className="w-4 h-4" />
-          </button>
+        <div className="ms-editor-topbar-actions">
           <button
             type="button"
             onClick={onUndo}
             disabled={!canUndo}
             aria-label="Undo"
-            className="p-1.5 rounded-[2px] border cursor-pointer disabled:opacity-35"
-            style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
+            title="Undo"
+            className="ms-editor-icon-button"
           >
-            <Undo2 className="w-4 h-4" />
+            <Undo2 className="h-4 w-4" />
           </button>
           <button
             type="button"
             onClick={onRedo}
             disabled={!canRedo}
             aria-label="Redo"
-            className="p-1.5 rounded-[2px] border cursor-pointer disabled:opacity-35"
-            style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
+            title="Redo"
+            className="ms-editor-icon-button"
           >
-            <Redo2 className="w-4 h-4" />
+            <Redo2 className="h-4 w-4" />
           </button>
           <button
             type="button"
             onClick={onSave}
             aria-label={`Save project — ${saveStatus}`}
             title={`Save project — ${saveStatus}`}
-            className="inline-flex items-center gap-1 px-2 py-1 rounded-[2px] border text-[11px] font-medium cursor-pointer hover:bg-white/5"
-            style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
+            className="ms-editor-icon-button ms-editor-save-button"
           >
-            <Save className="w-3.5 h-3.5" />
-            <span aria-hidden="true" className="text-[11px] font-bold leading-none">
-              {saveStatus === 'Saved' ? '✓' : '!'}
-            </span>
-            <span className="hidden sm:inline">Save</span>
-            <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">
-              {saveStatus}
-            </span>
+            <Save className="h-4 w-4" />
           </button>
           <button
             type="button"
-            onClick={() => setCompositionSettingsOpen(true)}
-            aria-label="Composition settings"
-            title="Composition settings"
-            className="hidden sm:inline-flex p-1.5 rounded-[2px] border cursor-pointer"
-            style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
-          >
-            <Settings2 className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setShortcutsOpen(true)}
-            aria-label="Keyboard shortcuts"
-            title="Keyboard shortcuts ( ? )"
-            className="hidden sm:inline-flex p-1.5 rounded-[2px] border cursor-pointer"
-            style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
-          >
-            <Keyboard className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={onOpenSettings}
-            aria-label="Open Settings"
-            className="hidden sm:inline-flex p-1.5 rounded-[2px] border cursor-pointer"
-            style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
-          >
-            <Settings className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              switchWorkspace(workspace === 'Export' ? lastWorkspaceRef.current : 'Export')
-            }
+            onClick={() => switchWorkspace(workspace === 'Export' ? lastWorkspaceRef.current : 'Export')}
             aria-label={workspace === 'Export' ? 'Close export panel' : 'Export composition'}
             aria-pressed={workspace === 'Export'}
-            title={workspace === 'Export' ? 'Close export panel (Esc)' : 'Open export panel'}
-            className="ms-btn ms-btn--accent"
+            title={workspace === 'Export' ? 'Close export panel (Esc)' : 'Export composition'}
+            className="ms-editor-export-button"
           >
-            {workspace === 'Export' ? (
-              <ArrowLeft className="w-3.5 h-3.5" />
-            ) : (
-              <Download className="w-3.5 h-3.5" />
-            )}
-            <span className="hidden sm:inline">
-              {workspace === 'Export' ? 'Close' : 'Export'}
-            </span>
+            {workspace === 'Export' ? <ArrowLeft className="h-4 w-4" /> : <Download className="h-4 w-4" />}
+            <span>{workspace === 'Export' ? 'Close' : 'Export'}</span>
           </button>
+
+          <div className="ms-editor-more-wrap">
+            <button
+              ref={moreTriggerRef}
+              type="button"
+              onClick={() => setMoreMenuOpen((open) => !open)}
+              aria-label="More project actions"
+              aria-haspopup="menu"
+              aria-expanded={moreMenuOpen}
+              title="More"
+              className="ms-editor-icon-button"
+            >
+              <MoreHorizontal className="h-5 w-5" />
+            </button>
+
+            {moreMenuOpen && (
+              <div ref={moreMenuRef} role="menu" aria-label="More project actions" className="ms-editor-more-menu">
+                <p className="ms-editor-menu-label">PROJECT</p>
+                <button type="button" role="menuitem" onClick={() => { setMoreMenuOpen(false); setSnapshotsOpen(true); }}>
+                  <History className="h-4 w-4" />
+                  <span>Version snapshots</span>
+                </button>
+                <button type="button" role="menuitem" onClick={() => { setMoreMenuOpen(false); setCompositionSettingsOpen(true); }}>
+                  <Settings2 className="h-4 w-4" />
+                  <span>Composition settings</span>
+                </button>
+                <div className="ms-editor-menu-divider" />
+                <p className="ms-editor-menu-label">STUDIO</p>
+                <button type="button" role="menuitem" onClick={() => { setMoreMenuOpen(false); setPaletteOpen(true); }}>
+                  <Command className="h-4 w-4" />
+                  <span>Command palette</span>
+                  <kbd>Ctrl K</kbd>
+                </button>
+                <button type="button" role="menuitem" onClick={() => { setMoreMenuOpen(false); setShortcutsOpen(true); }}>
+                  <Keyboard className="h-4 w-4" />
+                  <span>Keyboard shortcuts</span>
+                </button>
+                <button type="button" role="menuitem" onClick={() => { setMoreMenuOpen(false); onOpenSettings(); }}>
+                  <Settings className="h-4 w-4" />
+                  <span>Settings</span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </header>
 
-      {/* Compact workspace navigation for phone and tablet widths. */}
-      <div
-        className="ms-workspace-bar xl:hidden flex items-center justify-between gap-2 px-3 py-1.5 border-b shrink-0"
-        style={{ backgroundColor: 'var(--ms-panel-alt)', borderColor: 'var(--ms-border)' }}
-      >
-        <label className="ms-workspace-picker min-w-0 flex-1">
-          <span className="ms-workspace-picker-label">Workspace</span>
-          <select
-            aria-label="Select workspace"
-            className="ms-workspace-select"
-            value={workspace === 'Export' ? lastWorkspaceRef.current : workspace}
-            onChange={(event) => switchWorkspace(event.target.value as WorkspaceId)}
-          >
-            {WORKSPACES.map((ws) => (
-              <option key={`mob_${ws}`} value={ws}>{ws}</option>
-            ))}
-          </select>
-        </label>
+      {/* Workspace rail and contextual viewer/details switch */}
+      <div className="ms-editor-workspace-row shrink-0">
+        <nav className="ms-editor-workspace-nav" aria-label="Workspaces">
+          {WORKSPACES.map((ws) => {
+            const activeWorkspace = workspace === 'Export' ? lastWorkspaceRef.current : workspace;
+            const active = activeWorkspace === ws;
+            const iconClass = "h-4 w-4 shrink-0";
+            const icon = ws === 'Edit' ? <Film className={iconClass} />
+              : ws === 'Animation' ? <Activity className={iconClass} />
+              : ws === 'Compositing' ? <Layers className={iconClass} />
+              : ws === 'Nodes' ? <GitBranch className={iconClass} />
+              : ws === '3D' ? <Box className={iconClass} />
+              : ws === 'Color' ? <Palette className={iconClass} />
+              : ws === 'Audio' ? <AudioWaveform className={iconClass} />
+              : <Code2 className={iconClass} />;
+            return (
+              <button
+                key={ws}
+                type="button"
+                onClick={() => switchWorkspace(ws)}
+                aria-pressed={active}
+                className={`ms-editor-workspace-tab ${active ? 'is-active' : ''}`}
+              >
+                {icon}
+                <span>{ws}</span>
+              </button>
+            );
+          })}
+        </nav>
+
         {workspace !== 'Export' && workspace !== 'Script' && workspace !== 'Nodes' && (
-          <div
-            className="ms-pane-switcher flex lg:hidden items-center p-0.5 rounded-[2px] border shrink-0"
-            style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel)' }}
-          >
+          <div className="ms-editor-pane-switcher" role="group" aria-label="Editor panel">
             <button
               type="button"
               onClick={() => setMobilePane('viewer')}
-              className="ms-pane-switch"
+              className={mobilePane === 'viewer' ? 'is-active' : ''}
               aria-pressed={mobilePane === 'viewer'}
             >
               Viewer
@@ -1522,7 +1524,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
             <button
               type="button"
               onClick={() => setMobilePane('inspector')}
-              className="ms-pane-switch"
+              className={mobilePane === 'inspector' ? 'is-active' : ''}
               aria-pressed={mobilePane === 'inspector'}
             >
               Properties
