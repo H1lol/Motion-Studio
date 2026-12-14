@@ -75,7 +75,6 @@ function tokenize(expr: string): Token[] {
   return tokens;
 }
 
-// Deterministic hash noise in [-1, 1]
 function hashNoise1D(x: number): number {
   const i0 = Math.floor(x);
   const f = x - i0;
@@ -107,8 +106,10 @@ export function evaluateExpression(
 
     const parseAddSub = (): number => {
       let left = parseMulDiv();
-      while (peek()?.type === 'op' && (peek() as { type: 'op'; value: string }).value === '+' ||
-             (peek()?.type === 'op' && (peek() as { type: 'op'; value: string }).value === '-')) {
+      while (
+        (peek()?.type === 'op' && (peek() as { type: 'op'; value: string }).value === '+') ||
+        (peek()?.type === 'op' && (peek() as { type: 'op'; value: string }).value === '-')
+      ) {
         const op = (consume() as { type: 'op'; value: string }).value;
         const right = parseMulDiv();
         left = op === '+' ? left + right : left - right;
@@ -164,10 +165,22 @@ export function evaluateExpression(
           return Math.cos(a);
         case 'tan':
           return Math.tan(a);
+        case 'asin':
+          return Math.asin(Math.min(1, Math.max(-1, a)));
+        case 'acos':
+          return Math.acos(Math.min(1, Math.max(-1, a)));
+        case 'atan':
+          return Math.atan(a);
+        case 'atan2':
+          return Math.atan2(a, b);
         case 'abs':
           return Math.abs(a);
         case 'sqrt':
           return Math.sqrt(Math.max(0, a));
+        case 'exp':
+          return Math.exp(a);
+        case 'log':
+          return a > 0 ? Math.log(a) : 0;
         case 'floor':
           return Math.floor(a);
         case 'ceil':
@@ -184,6 +197,10 @@ export function evaluateExpression(
           return Math.min(c, Math.max(b, a));
         case 'lerp':
           return a + (b - a) * Math.min(1, Math.max(0, c));
+        case 'radians':
+          return (a * Math.PI) / 180;
+        case 'degrees':
+          return (a * 180) / Math.PI;
         case 'linear': {
           const tMin = b;
           const tMax = c;
@@ -193,6 +210,17 @@ export function evaluateExpression(
           const u = Math.min(1, Math.max(0, (a - tMin) / (tMax - tMin)));
           return v1 + (v2 - v1) * u;
         }
+        case 'ease': {
+          // ease(t, tMin, tMax, v1, v2) — cubic ease-in-out between v1 and v2
+          const tMin = b;
+          const tMax = c;
+          const v1 = args[3] ?? 0;
+          const v2 = args[4] ?? 1;
+          if (Math.abs(tMax - tMin) < 1e-9) return v1;
+          let u = Math.min(1, Math.max(0, (a - tMin) / (tMax - tMin)));
+          u = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+          return v1 + (v2 - v1) * u;
+        }
         case 'smoothstep': {
           const edge0 = a;
           const edge1 = b;
@@ -200,6 +228,17 @@ export function evaluateExpression(
           if (Math.abs(edge1 - edge0) < 1e-9) return 0;
           const t = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0)));
           return t * t * (3 - 2 * t);
+        }
+        case 'pingpong': {
+          // pingpong(t, period) oscillates 0..period..0
+          const period = Math.max(1e-6, b || 1);
+          const cycle = ((a % (period * 2)) + period * 2) % (period * 2);
+          return cycle <= period ? cycle : period * 2 - cycle;
+        }
+        case 'posterizetime': {
+          // posterizeTime(fps) — quantize ctx.time as if running at given fps
+          const rate = Math.max(0.001, a || ctx.fps || 30);
+          return Math.floor(ctx.time * rate) / rate;
         }
         case 'wiggle': {
           const freq = a || 2;

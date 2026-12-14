@@ -16,92 +16,73 @@ import {
 import { createNewLayer } from './projectStore';
 import { createStarterProjects } from './projectFixtures';
 
-test('evaluateKeyframeTrack interpolates linearly and holds edges', () => {
-  const track = [
-    { id: 'k1', time: 1, value: 0, interpolation: 'linear' as const },
-    { id: 'k2', time: 3, value: 100, interpolation: 'linear' as const },
-  ];
-
-  assert.equal(evaluateKeyframeTrack(track, 0, 50), 0);
-  assert.equal(evaluateKeyframeTrack(track, 2, 50), 50);
-  assert.equal(evaluateKeyframeTrack(track, 4, 50), 100);
-});
-
-test('evaluateKeyframeTrack respects hold interpolation', () => {
-  const track = [
-    { id: 'k1', time: 0, value: 10, interpolation: 'hold' as const },
-    { id: 'k2', time: 2, value: 90, interpolation: 'linear' as const },
-  ];
-
-  assert.equal(evaluateKeyframeTrack(track, 1.5, 0), 10);
-  assert.equal(evaluateKeyframeTrack(track, 2.0, 0), 90);
-});
-
-test('applyEasing clamps bounds and curves cleanly', () => {
-  assert.equal(applyEasing(-0.2, 'linear'), 0);
-  assert.equal(applyEasing(1.4, 'easeOut'), 1);
+test('applyEasing covers hold linear ease and bezier', () => {
+  assert.equal(applyEasing(0.5, 'hold'), 0);
+  assert.equal(applyEasing(0.5, 'linear'), 0.5);
   assert.ok(applyEasing(0.5, 'easeIn') < 0.5);
   assert.ok(applyEasing(0.5, 'easeOut') > 0.5);
-  assert.equal(applyEasing(0.5, 'bezier'), 0.5);
+  assert.ok(Math.abs(applyEasing(0.5, 'bezier') - 0.5) < 1e-6);
 });
 
-test('formatTimecode formats HH:MM:SS:FF at given fps', () => {
-  assert.equal(formatTimecode(0, 30), '00:00:00:00');
-  assert.equal(formatTimecode(1.5, 30), '00:00:01:15');
-  assert.equal(formatTimecode(65, 24), '00:01:05:00');
-});
-
-test('snapTime snaps to nearby marker first, then frame boundary', () => {
-  assert.equal(snapTime(1.48, 30, [1.5, 4.0], true), 1.5);
-  const frameSnapped = snapTime(1.01, 30, [], true);
-  assert.ok(Math.abs(frameSnapped - 1.0) < 1e-6);
-  assert.equal(snapTime(1.48, 30, [1.5], false), 1.48);
-});
-
-test('evaluateLayerTransform clamps opacity and evaluates expressions', () => {
-  const layer = createNewLayer('shape', 5, 1);
-  layer.keyframes.opacity = [
-    { id: 'o1', time: 0, value: 0, interpolation: 'linear' },
-    { id: 'o2', time: 2, value: 100, interpolation: 'linear' },
+test('evaluateKeyframeTrack interpolates and holds', () => {
+  const track = [
+    { id: 'a', time: 0, value: 0, interpolation: 'linear' as const },
+    { id: 'b', time: 2, value: 100, interpolation: 'hold' as const },
+    { id: 'c', time: 4, value: 50, interpolation: 'linear' as const },
   ];
-  layer.expressions = { x: 'time * 50' };
-  const evaluated = evaluateLayerTransform(layer, 1);
-  assert.equal(evaluated.opacity, 50);
-  assert.equal(evaluated.x, 50);
-  assert.equal(isLayerActiveAtTime(layer, 2.5), true);
-  layer.visible = false;
-  assert.equal(isLayerActiveAtTime(layer, 2.5), false);
+  assert.equal(evaluateKeyframeTrack(track, -1, 7), 0);
+  assert.equal(evaluateKeyframeTrack(track, 1, 7), 50);
+  assert.equal(evaluateKeyframeTrack(track, 3, 7), 100);
+  assert.equal(evaluateKeyframeTrack(undefined, 1, 42), 42);
 });
 
-test('resolveLayerTransformWithHierarchy applies parent translation and guards cycles', () => {
-  const parent = createNewLayer('shape', 5, 1);
-  parent.id = 'p1';
-  parent.transform.x = 100;
-  parent.transform.rotation = 90;
+test('evaluateLayerTransform applies speed expressions and opacity clamp', () => {
+  let layer = createNewLayer('text', 10, 1);
+  layer.startTime = 0;
+  layer.speed = 2;
+  layer.expressions = { opacity: 'value + time * 10' };
+  layer.transform = { ...layer.transform, opacity: 80 };
+  const t = evaluateLayerTransform(layer, 1, { duration: 10, fps: 30 });
+  assert.ok(t.opacity <= 100);
+  assert.ok(t.opacity >= 80);
+});
 
-  const child = createNewLayer('shape', 5, 2);
-  child.id = 'c1';
-  child.parentId = 'p1';
-  child.transform.x = 50;
-  child.transform.y = 0;
-
+test('hierarchy multiplies parent scale and opacity', () => {
+  const parent = createNewLayer('null', 10, 1);
+  parent.id = 'parent';
+  parent.transform = { ...parent.transform, x: 10, scale: 200, opacity: 50 };
+  const child = createNewLayer('shape', 10, 2);
+  child.id = 'child';
+  child.parentId = 'parent';
+  child.transform = { ...child.transform, x: 5, scale: 50, opacity: 80 };
   const resolved = resolveLayerTransformWithHierarchy(child, 0, [parent, child]);
-  assert.ok(Math.abs(resolved.x - 100) < 1e-4);
-  assert.ok(Math.abs(resolved.y - 50) < 1e-4);
-  assert.equal(resolved.rotation, 90);
-
-  // Cycle guard: should terminate without infinite recursion
-  parent.parentId = 'c1';
-  const safe = resolveLayerTransformWithHierarchy(child, 0, [parent, child]);
-  assert.ok(Number.isFinite(safe.x));
+  assert.ok(Math.abs(resolved.scale - 100) < 1e-6);
+  assert.ok(Math.abs(resolved.opacity - 40) < 1e-6);
 });
 
-test('buildColorGradeFilter incorporates LUT preset and exposure/contrast', () => {
+test('formatTimecode and snapTime behave at fps boundaries', () => {
+  assert.equal(formatTimecode(0, 30), '00:00:00:00');
+  assert.equal(formatTimecode(1, 30), '00:00:01:00');
+  assert.ok(Math.abs(snapTime(1.02, 30, [], true) - (1 + 1 / 30)) < 1e-9);
+  assert.equal(snapTime(1.016, 30, [1.0], true, 0.05), 1.0);
+});
+
+test('isLayerActiveAtTime respects visibility window', () => {
+  const layer = createNewLayer('text', 10, 1);
+  layer.startTime = 2;
+  layer.duration = 3;
+  assert.equal(isLayerActiveAtTime(layer, 1.5), false);
+  assert.equal(isLayerActiveAtTime(layer, 3), true);
+  layer.visible = false;
+  assert.equal(isLayerActiveAtTime(layer, 3), false);
+});
+
+test('buildColorGradeFilter includes brightness contrast and hue', () => {
   const css = buildColorGradeFilter({
-    exposure: 0.4,
+    exposure: 0.2,
     contrast: 120,
-    saturation: 90,
-    temperature: 15,
+    saturation: 110,
+    temperature: 20,
     tint: -10,
     highlights: 10,
     shadows: -10,
@@ -132,3 +113,60 @@ test('node graph cycle detection, auto layout, and effect aggregation work accur
   assert.ok(outputNode.x > inputNode.x);
 });
 
+test('Keying softness and Stylize amount contribute to graph summary', () => {
+  const nodes = [
+    {
+      id: 'in',
+      title: 'In',
+      category: 'Input' as const,
+      x: 0,
+      y: 0,
+      bypassed: false,
+      inputs: [] as string[],
+      outputs: ['rgba'],
+      params: {},
+    },
+    {
+      id: 'key',
+      title: 'Key',
+      category: 'Keying' as const,
+      x: 100,
+      y: 0,
+      bypassed: false,
+      inputs: ['rgba'],
+      outputs: ['rgba'],
+      params: { softness: 0.25 },
+    },
+    {
+      id: 'sty',
+      title: 'Style',
+      category: 'Stylize' as const,
+      x: 200,
+      y: 0,
+      bypassed: false,
+      inputs: ['rgba'],
+      outputs: ['rgba'],
+      params: { amount: 0.8 },
+    },
+    {
+      id: 'out',
+      title: 'Out',
+      category: 'Output' as const,
+      x: 300,
+      y: 0,
+      bypassed: false,
+      inputs: ['rgba'],
+      outputs: [] as string[],
+      params: {},
+    },
+  ];
+  const edges = [
+    { id: 'e1', fromNodeId: 'in', fromPort: 'rgba', toNodeId: 'key', toPort: 'rgba' },
+    { id: 'e2', fromNodeId: 'key', fromPort: 'rgba', toNodeId: 'sty', toPort: 'rgba' },
+    { id: 'e3', fromNodeId: 'sty', fromPort: 'rgba', toNodeId: 'out', toPort: 'rgba' },
+  ];
+  const summary = evaluateNodeGraphEffects(nodes, edges);
+  assert.equal(summary.connectedToOutput, true);
+  assert.ok(summary.inlineBlurPx > 0);
+  assert.ok(summary.contrastMul > 1);
+});

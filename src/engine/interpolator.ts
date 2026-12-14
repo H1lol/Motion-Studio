@@ -49,7 +49,6 @@ export function applyEasing(t: number, mode: InterpolationType): number {
       return 1 - inv * inv * inv;
     }
     case 'bezier':
-      // Smooth cubic ease-in-out
       return u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
     default:
       return u;
@@ -61,20 +60,11 @@ export function evaluateKeyframeTrack(
   time: number,
   fallbackValue: number,
 ): number {
-  if (!keyframes || keyframes.length === 0) {
-    return fallbackValue;
-  }
-
+  if (!keyframes || keyframes.length === 0) return fallbackValue;
   const sorted = [...keyframes].sort((a, b) => a.time - b.time);
-
-  if (time <= sorted[0].time) {
-    return sorted[0].value;
-  }
+  if (time <= sorted[0].time) return sorted[0].value;
   const last = sorted[sorted.length - 1];
-  if (time >= last.time) {
-    return last.value;
-  }
-
+  if (time >= last.time) return last.value;
   for (let i = 0; i < sorted.length - 1; i++) {
     const a = sorted[i];
     const b = sorted[i + 1];
@@ -87,7 +77,6 @@ export function evaluateKeyframeTrack(
       return a.value + (b.value - a.value) * eased;
     }
   }
-
   return fallbackValue;
 }
 
@@ -103,7 +92,6 @@ export function evaluateLayerTransform(
   const duration = project?.duration ?? Math.max(1, layer.duration);
   const fps = project?.fps ?? 30;
   const frame = Math.round(localTime * fps);
-
   const evalProp = (prop: KeyframeProperty, fallback: number): number => {
     const kfVal = evaluateKeyframeTrack(layer.keyframes[prop], localTime, fallback);
     const expr = layer.expressions?.[prop];
@@ -120,7 +108,6 @@ export function evaluateLayerTransform(
     }
     return kfVal;
   };
-
   return {
     ...base,
     x: evalProp('x', base.x),
@@ -141,7 +128,6 @@ export function resolveLayerTransformWithHierarchy(
   const idx = allLayers.findIndex((l) => l.id === layer.id);
   const own = evaluateLayerTransform(layer, time, project, Math.max(0, idx));
   if (!layer.parentId) return own;
-
   const visited = new Set<string>([layer.id]);
   let accX = own.x;
   let accY = own.y;
@@ -151,7 +137,6 @@ export function resolveLayerTransformWithHierarchy(
   let accRotX = own.rotationX;
   let accRotY = own.rotationY;
   let accOpacity = own.opacity / 100;
-
   let curParentId: string | null | undefined = layer.parentId;
   while (curParentId && !visited.has(curParentId)) {
     visited.add(curParentId);
@@ -163,7 +148,6 @@ export function resolveLayerTransformWithHierarchy(
     const rad = (pt.rotation * Math.PI) / 180;
     const cosR = Math.cos(rad);
     const sinR = Math.sin(rad);
-
     const sx = accX * pScale;
     const sy = accY * pScale;
     accX = pt.x + sx * cosR - sy * sinR;
@@ -174,10 +158,8 @@ export function resolveLayerTransformWithHierarchy(
     accRotX += pt.rotationX;
     accRotY += pt.rotationY;
     accOpacity *= pt.opacity / 100;
-
     curParentId = parentLayer.parentId;
   }
-
   return {
     ...own,
     x: accX,
@@ -200,7 +182,6 @@ export function formatTimecode(seconds: number, fps: number): string {
   const secs = totalSeconds % 60;
   const mins = Math.floor(totalSeconds / 60) % 60;
   const hours = Math.floor(totalSeconds / 3600);
-
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${pad(hours)}:${pad(mins)}:${pad(secs)}:${pad(frames)}`;
 }
@@ -214,9 +195,7 @@ export function snapTime(
 ): number {
   if (!snapEnabled) return Math.max(0, time);
   for (const m of markers) {
-    if (Math.abs(time - m) <= thresholdSeconds) {
-      return Math.max(0, m);
-    }
+    if (Math.abs(time - m) <= thresholdSeconds) return Math.max(0, m);
   }
   const safeFps = Math.max(1, fps);
   const frameStep = 1 / safeFps;
@@ -231,11 +210,9 @@ export function isLayerActiveAtTime(layer: StudioLayer, time: number): boolean {
 export function buildColorGradeFilter(grade: ColorGradeSettings): string {
   const lut = LOOK_LUTS.find((l) => l.id === grade.lutId) ?? LOOK_LUTS[0];
   const lutWeight = clamp((grade.lutIntensity ?? 100) / 100, 0, 1);
-
   const liftAvg = (grade.lift[0] + grade.lift[1] + grade.lift[2]) / 3;
   const gammaAvg = (grade.gamma[0] + grade.gamma[1] + grade.gamma[2]) / 3;
   const gainAvg = (grade.gain[0] + grade.gain[1] + grade.gain[2]) / 3;
-
   const baseBrightness = clamp(
     (1 + grade.exposure * 0.25 + (grade.highlights - grade.shadows) * 0.002 + liftAvg * 0.4) *
       gainAvg *
@@ -247,13 +224,11 @@ export function buildColorGradeFilter(grade: ColorGradeSettings): string {
   const baseSaturate = clamp(grade.saturation / 100, 0, 3);
   const baseHue = clamp(grade.tint * 0.5 + (grade.gain[2] - grade.gain[0]) * 18, -60, 60);
   const baseSepia = grade.temperature > 0 ? clamp(grade.temperature / 150, 0, 0.35) : 0;
-
   const brightness = clamp(baseBrightness * (1 + (lut.brightnessMul - 1) * lutWeight), 0.2, 2.8);
   const contrast = clamp(baseContrast * (1 + (lut.contrastMul - 1) * lutWeight), 0.2, 2.8);
   const saturate = clamp(baseSaturate * (1 + (lut.saturateMul - 1) * lutWeight), 0, 3.2);
   const hueRotate = clamp(baseHue + lut.hueShiftDeg * lutWeight, -90, 90);
   const sepia = clamp(baseSepia + lut.sepiaAdd * lutWeight, 0, 0.65);
-
   return `brightness(${brightness.toFixed(3)}) contrast(${contrast.toFixed(3)}) saturate(${saturate.toFixed(3)}) hue-rotate(${hueRotate.toFixed(1)}deg) sepia(${sepia.toFixed(3)})`;
 }
 
@@ -267,11 +242,9 @@ export function computeSyntheticScopeData(
   const red = new Array<number>(bins).fill(3);
   const green = new Array<number>(bins).fill(3);
   const blue = new Array<number>(bins).fill(3);
-
   const active = layers.filter((l) => isLayerActiveAtTime(l, time));
   const exposureShift = Math.round(grade.exposure * 4);
   const contrastFactor = grade.contrast / 100;
-
   active.forEach((layer, idx) => {
     const t = evaluateLayerTransform(layer, time);
     const weight = (t.opacity / 100) * 18;
@@ -286,12 +259,10 @@ export function computeSyntheticScopeData(
       blue[b] += val * (1 - grade.temperature * 0.006) * (grade.gain[2] || 1);
     }
   });
-
   const normalize = (arr: number[]) => {
     const peak = Math.max(1, ...arr);
     return arr.map((v) => Math.round((v / peak) * 100));
   };
-
   return {
     luma: normalize(luma),
     red: normalize(red),
@@ -299,10 +270,6 @@ export function computeSyntheticScopeData(
     blue: normalize(blue),
   };
 }
-
-// ---------------------------------------------------------------------------
-// Node Graph Helpers (Cycle guard, Auto-Layout, Active Chain Evaluation)
-// ---------------------------------------------------------------------------
 
 export function wouldCreateEdgeCycle(
   _nodes: GraphNode[],
@@ -333,25 +300,18 @@ export function wouldCreateEdgeCycle(
 
 export function autoLayoutNodes(nodes: GraphNode[], edges: GraphEdge[]): GraphNode[] {
   const depth = new Map<string, number>();
-  for (const n of nodes) {
-    depth.set(n.id, n.category === 'Input' ? 0 : 1);
-  }
+  for (const n of nodes) depth.set(n.id, n.category === 'Input' ? 0 : 1);
   for (let iter = 0; iter < nodes.length; iter++) {
     for (const e of edges) {
       const dFrom = depth.get(e.fromNodeId) ?? 0;
       const dTo = depth.get(e.toNodeId) ?? 0;
-      if (dFrom + 1 > dTo) {
-        depth.set(e.toNodeId, dFrom + 1);
-      }
+      if (dFrom + 1 > dTo) depth.set(e.toNodeId, dFrom + 1);
     }
   }
   const maxDepth = Math.max(1, ...Array.from(depth.values()));
   for (const n of nodes) {
-    if (n.category === 'Output') {
-      depth.set(n.id, maxDepth);
-    }
+    if (n.category === 'Output') depth.set(n.id, maxDepth);
   }
-
   const columns = new Map<number, GraphNode[]>();
   for (const n of nodes) {
     const col = depth.get(n.id) ?? 0;
@@ -359,17 +319,12 @@ export function autoLayoutNodes(nodes: GraphNode[], edges: GraphEdge[]): GraphNo
     arr.push(n);
     columns.set(col, arr);
   }
-
   const posMap = new Map<string, { x: number; y: number }>();
   for (const [col, colNodes] of columns.entries()) {
     colNodes.forEach((n, rowIdx) => {
-      posMap.set(n.id, {
-        x: 60 + col * 220,
-        y: 70 + rowIdx * 110,
-      });
+      posMap.set(n.id, { x: 60 + col * 220, y: 70 + rowIdx * 110 });
     });
   }
-
   return nodes.map((n) => {
     const p = posMap.get(n.id);
     return p ? { ...n, x: p.x, y: p.y } : n;
@@ -431,7 +386,6 @@ export function evaluateNodeGraphEffects(
     reachFromInput.add(cur);
     for (const nxt of adj.get(cur) ?? []) stackF.push(nxt);
   }
-
   if (!reachFromInput.has(outputNode.id)) return summary;
   summary.connectedToOutput = true;
 
@@ -467,11 +421,8 @@ export function evaluateNodeGraphEffects(
           const target = nodeMap.get(e.toNodeId);
           return target?.category === 'Merge' && e.toPort === 'fg';
         });
-        if (feedsMergeFg) {
-          summary.glowPx += r;
-        } else {
-          summary.inlineBlurPx += r;
-        }
+        if (feedsMergeFg) summary.glowPx += r;
+        else summary.inlineBlurPx += r;
       }
     } else if (node.category === 'Glow') {
       const r = Number(node.params.radius ?? 0);
@@ -485,6 +436,15 @@ export function evaluateNodeGraphEffects(
       const sc = Number(node.params.scale ?? 100);
       if (Number.isFinite(rot)) summary.rotationDeg += rot;
       if (Number.isFinite(sc) && sc > 0) summary.scaleMul *= sc / 100;
+    } else if (node.category === 'Keying') {
+      const soft = Number(node.params.softness ?? 0);
+      if (Number.isFinite(soft) && soft > 0) summary.inlineBlurPx += soft * 8;
+    } else if (node.category === 'Stylize') {
+      const amt = Number(node.params.amount ?? 0);
+      if (Number.isFinite(amt) && amt > 0) {
+        summary.contrastMul *= 1 + amt * 0.08;
+        summary.inlineBlurPx += amt * 1.5;
+      }
     }
   }
 

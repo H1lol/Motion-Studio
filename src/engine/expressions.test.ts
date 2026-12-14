@@ -40,6 +40,24 @@ test('evaluateExpression supports clamp, linear, smoothstep, and wiggle', () => 
   assert.ok(w1.value >= 80 && w1.value <= 120);
 });
 
+test('evaluateExpression supports ease, pingpong, posterizeTime, and angle helpers', () => {
+  const eased = evaluateExpression('ease(t, 0, 3, 0, 100)', baseCtx);
+  assert.equal(eased.ok, true);
+  assert.ok(eased.value > 0 && eased.value < 100);
+
+  const pp = evaluateExpression('pingpong(2.5, 2)', baseCtx);
+  assert.ok(Math.abs(pp.value - 1.5) < 1e-6);
+
+  const pt = evaluateExpression('posterizeTime(10)', baseCtx);
+  assert.ok(Math.abs(pt.value - 1.5) < 1e-6);
+
+  const deg = evaluateExpression('degrees(PI)', baseCtx);
+  assert.ok(Math.abs(deg.value - 180) < 1e-6);
+
+  const rad = evaluateExpression('radians(180)', baseCtx);
+  assert.ok(Math.abs(rad.value - Math.PI) < 1e-6);
+});
+
 test('evaluateExpression catches syntax errors cleanly without throwing', () => {
   const bad = evaluateExpression('sin(1 + ', baseCtx);
   assert.equal(bad.ok, false);
