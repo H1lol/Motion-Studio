@@ -10,7 +10,8 @@ export class ProjectHistory {
   private limit: number;
 
   constructor(limit = 80) {
-    this.limit = Math.max(8, limit);
+    // Honour the caller's limit; only reject values that cannot keep a seed.
+    this.limit = Number.isFinite(limit) ? Math.max(2, Math.floor(limit)) : 80;
   }
 
   clear(): void {
