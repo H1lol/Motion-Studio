@@ -12,7 +12,7 @@ import { probeMediaDuration } from './engine/mediaProbe';
 import { createMediaImportProject, inferMediaKind } from './engine/mediaImport';
 import { validateImportedProject } from './engine/projectImport';
 import { persistProjects } from './engine/storagePersistence';
-import { createIndexedDbProjectBackend, loadProjectCollection, saveProjectCollection } from './engine/projectPersistence';
+import { createIndexedDbProjectBackend, loadProjectCollection, saveProjectCollection, PROJECT_AUTOSAVE_INTERVAL_MS } from './engine/projectPersistence';
 import { createUniqueId } from './engine/uniqueId';
 import { NewProjectModal } from './components/NewProjectModal';
 import { SettingsModal } from './components/SettingsModal';
@@ -91,6 +91,7 @@ export function App() {
   const [projectStoreReady, setProjectStoreReady] = useState(false);
   const projectsRef = useRef(projects);
   projectsRef.current = projects;
+  const lastPersistedProjectsRef = useRef<MotionProject[]>(projects);
   const saveSequenceRef = useRef(0);
   const [settings, setSettings] = useState<StudioSettings>(loadStoredSettings);
   const [activeProjectId, setActiveProjectId] = useState<string | null>(() => resolveProjectIdForCollection(projects, null));
@@ -122,6 +123,7 @@ export function App() {
             Array.isArray(project.layers),
         )
         .map(repairProjectMediaLinks);
+      lastPersistedProjectsRef.current = repaired;
       setProjects(repaired);
       setActiveProjectId((current) => resolveProjectIdForCollection(repaired, current));
     }).catch(() => {
@@ -165,38 +167,54 @@ export function App() {
     }
   }, [activeProjectId]);
 
-  const firstSaveRef = useRef(true);
+  const persistProjectSnapshot = (snapshot: MotionProject[]) => {
+    const sequence = ++saveSequenceRef.current;
+    return saveProjectCollection(projectBackend, snapshot, {
+      read: loadStoredProjects,
+      write: writeLegacyProjects,
+      clear: clearLegacyProjects,
+    }).then((result) => {
+      if (result.ok) lastPersistedProjectsRef.current = snapshot;
+      if (sequence !== saveSequenceRef.current) return;
+      if (result.ok) {
+        setSaveStatus(projectsRef.current === snapshot ? 'Saved' : 'Unsaved');
+        setAppFeedback(null);
+      } else {
+        setSaveStatus('Error');
+        setAppFeedback(result.message);
+      }
+    });
+  };
+
+  // Mark every edit unsaved immediately; the periodic writer persists the
+  // latest immutable collection every ten minutes, not on every UI keystroke.
   useEffect(() => {
     if (!projectStoreReady) return;
-    const isInitialProjectLoad = firstSaveRef.current;
-    if (isInitialProjectLoad) firstSaveRef.current = false;
-    if (isInitialProjectLoad) return;
-    if (!settings.autosaveEnabled) {
-      setSaveStatus('Unsaved');
-      return;
-    }
+    if (projects !== lastPersistedProjectsRef.current) setSaveStatus('Unsaved');
+  }, [projects, projectStoreReady]);
 
-    setSaveStatus('Unsaved');
-    const snapshot = projects;
-    const sequence = ++saveSequenceRef.current;
-    const timer = window.setTimeout(() => {
-      void saveProjectCollection(projectBackend, snapshot, {
-        read: loadStoredProjects,
-        write: writeLegacyProjects,
-        clear: clearLegacyProjects,
-      }).then((result) => {
-        if (sequence !== saveSequenceRef.current) return;
-        if (result.ok) {
-          setSaveStatus(projectsRef.current === snapshot ? 'Saved' : 'Unsaved');
-          setAppFeedback(null);
-        } else {
-          setSaveStatus('Error');
-          setAppFeedback(result.message);
-        }
-      });
-    }, 700);
-    return () => window.clearTimeout(timer);
-  }, [projects, settings.autosaveEnabled, projectStoreReady]);
+  useEffect(() => {
+    if (!projectStoreReady || !settings.autosaveEnabled) return;
+    const timer = window.setInterval(() => {
+      const latest = projectsRef.current;
+      if (latest === lastPersistedProjectsRef.current) return;
+      void persistProjectSnapshot(latest);
+    }, PROJECT_AUTOSAVE_INTERVAL_MS);
+    return () => window.clearInterval(timer);
+  }, [projectStoreReady, settings.autosaveEnabled]);
+
+  // Android may pause the timer when the app is backgrounded; make one
+  // best-effort recovery write as soon as the document becomes hidden.
+  useEffect(() => {
+    if (!projectStoreReady) return;
+    const saveWhenHidden = () => {
+      if (!document.hidden) return;
+      const latest = projectsRef.current;
+      if (latest !== lastPersistedProjectsRef.current) void persistProjectSnapshot(latest);
+    };
+    document.addEventListener('visibilitychange', saveWhenHidden);
+    return () => document.removeEventListener('visibilitychange', saveWhenHidden);
+  }, [projectStoreReady]);
 
   const activeProject = projects.find((p) => p.id === activeProjectId) ?? null;
 
@@ -235,22 +253,7 @@ export function App() {
   };
 
   const handleSaveManual = () => {
-    const snapshot = projects;
-    const sequence = ++saveSequenceRef.current;
-    void saveProjectCollection(projectBackend, snapshot, {
-      read: loadStoredProjects,
-      write: writeLegacyProjects,
-      clear: clearLegacyProjects,
-    }).then((result) => {
-      if (sequence !== saveSequenceRef.current) return;
-      if (result.ok) {
-        setSaveStatus(projectsRef.current === snapshot ? 'Saved' : 'Unsaved');
-        setAppFeedback(null);
-      } else {
-        setSaveStatus('Error');
-        setAppFeedback(result.message);
-      }
-    });
+    void persistProjectSnapshot(projectsRef.current);
   };
 
   const handleCreateProject = (opts: Parameters<typeof createEmptyProject>[0]) => {

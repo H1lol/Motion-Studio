@@ -5,6 +5,7 @@ const DATABASE_NAME = 'motion-studio-projects';
 const DATABASE_VERSION = 1;
 const COLLECTION_STORE = 'collections';
 const PROJECTS_COLLECTION_KEY = 'projects-v1';
+export const PROJECT_AUTOSAVE_INTERVAL_MS = 10 * 60 * 1000;
 
 export interface ProjectCollectionBackend<T> {
   read(): Promise<T[] | null>;

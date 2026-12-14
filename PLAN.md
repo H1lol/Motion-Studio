@@ -195,6 +195,8 @@ Only mark bugs complete when reproduced or covered by a regression test. Add new
 
 - [ ] P12-17 Move project collections with embedded media payloads from localStorage into IndexedDB, migrate legacy collections safely, serialize writes, and verify quota fallback.
 
+- [ ] P12-18 Align autosave with the 10-minute project policy; keep edits visibly unsaved, persist on interval, and attempt a recovery save on Android background.
+
 ## Phase 13 — Edit surface implementation units
 These are finer-grained delivery units under P11-06/P11-08/P11-09; completing one does not imply the entire parent workspace is finished.
 

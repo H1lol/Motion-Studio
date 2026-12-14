@@ -509,3 +509,9 @@
 - Added an IndexedDB-backed project collection with a one-time localStorage migration. The old collection is retained until the IndexedDB write commits; if IndexedDB is blocked/unavailable, the app falls back to the existing quota-aware localStorage writer and reports failures rather than claiming success.
 - Project writes are serialized to prevent an earlier slow transaction from overwriting a newer collection. The app waits for collection hydration before allowing project edits, and stale save completions cannot incorrectly mark a newer state as saved.
 - Added regression tests for authoritative IndexedDB reads, safe legacy migration, blocked-database fallback, quota failure, and write ordering. P12-17 remains pending exact-head CI and physical Android storage validation.
+
+
+### 2026-12-14 — Autosave cadence and background recovery candidate
+- Replaced the 700 ms write-after-every-edit debounce with the documented ten-minute autosave interval. Changes become visibly Unsaved immediately; the timer writes only when the current immutable project collection differs from the last persisted snapshot.
+- Manual Save remains immediate. When the page is backgrounded, the app also attempts an immediate recovery write so Android timer throttling does not defer the next scheduled save.
+- The IndexedDB write queue and sequence guard prevent stale save completions from marking newer work as saved. P12-18 remains pending exact-head CI and Android lifecycle validation.
