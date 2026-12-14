@@ -264,3 +264,9 @@
 - Replaced the audio workspace glyph with the long-established `Volume2` icon from the installed Lucide release.
 - Corrected the Viewer/Properties switcher font declaration to valid explicit font-family, font-size, and font-weight properties.
 - P11-05 remains pending the full CI run on this refined head.
+
+
+### 2026-12-14 — Editor chrome verified
+- Completed P11-05 on refined head `bca473258fa83ec1215b4aab6bdcd66efd7c93d3`; Actions run [#192](https://github.com/H1lol/Motion-Studio/actions/runs/49229062932) passed all native and Android jobs.
+- Verification: CMake configure/build/CTest; TypeScript typecheck; web UI tests; Android unit tests; debug/release APK builds; `MotionStudio-debug-apk` artifact upload (42,940,103 bytes).
+- Editor top bar and workspace rail now use compact touch controls, clear project/save identity, persistent undo/redo/save/export, a labelled More menu for low-frequency actions, Escape/outside dismissal, focus restoration, and a horizontally scrollable icon-labelled workspace selector. Viewer/Properties remains an explicit mode switch.

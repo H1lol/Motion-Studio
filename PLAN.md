@@ -143,7 +143,7 @@ A task is complete only when its code/documentation change is committed separate
 - [ ] P11-02 Replace the legacy global style stack with a consistent token and component system; remove conflicting override layers safely.
 - [ ] P11-03 Redesign global app navigation, safe-area handling, workspace switching, and contextual action shelves.
 - [x] P11-04 Rebuild Project Hub: New Project, Open, Import, Recents, Templates, search, deliberate delete confirmation, image-backed previews, and empty/error states. Assets browser remains in P11-07.
-- [ ] P11-05 Rebuild the editor top bar, save/undo/redo/export controls, and labelled overflow.
+- [x] P11-05 Rebuild the editor top bar, save/undo/redo/export controls, and labelled overflow; verified by Actions run #192.
 - [ ] P11-06 Rebuild the Edit screen as a viewer-first, touch-first editing surface.
 - [ ] P11-07 Rebuild the media browser and import tray with thumbnails, type filters, multi-select, and recoverable errors.
 - [ ] P11-08 Rebuild the Edit contextual tool shelf (Media, Audio, Text, Overlay, Effects, Filters, Adjust) using existing capabilities only.
