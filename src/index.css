@@ -1613,3 +1613,10 @@
   .ms-timeline-panel .ms-object-toolbar{height:42px!important;min-height:42px}
   .ms-timeline-panel .ms-object-toolbar button{min-height:38px!important;height:38px!important}
 }
+
+
+@media(max-width:640px){
+  .ms-timeline-clip-actions{display:flex!important;flex:0 0 auto}
+  .ms-timeline-clip-actions button.is-destructive{color:#ff8797;border-color:color-mix(in srgb,#f87171 30%,var(--ms-border))}
+  .ms-timeline-clip-actions button.is-destructive:hover{background:color-mix(in srgb,#f87171 12%,var(--ms-panel))}
+}

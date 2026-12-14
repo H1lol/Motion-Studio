@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createEmptyProject, createNewLayer } from './projectStore';
-import { getPlaybackBounds, rippleDeleteLayer } from './timelineOps';
+import { getPlaybackBounds, rippleDeleteLayer, trimClipEndAtTime, trimClipStartAtTime } from './timelineOps';
 
 function layer(name: string, startTime: number, duration: number) {
   const l = createNewLayer('shape', 10, 1);

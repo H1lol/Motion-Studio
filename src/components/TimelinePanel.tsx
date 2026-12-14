@@ -1135,9 +1135,15 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
               <button type="button" onClick={() => onDuplicateLayer?.(selectedClip.id)} disabled={!onDuplicateLayer} aria-label={`Duplicate ${selectedClip.name}`} title="Duplicate clip">
                 <Copy className="w-3.5 h-3.5" />
               </button>
-              <button type="button" onClick={() => onRippleDeleteLayer ? onRippleDeleteLayer(selectedClip.id) : onDeleteLayer?.(selectedClip.id)} disabled={!onRippleDeleteLayer && !onDeleteLayer} aria-label={`Delete ${selectedClip.name}`} title="Delete selected clip" className="is-destructive">
+              <button type="button" onClick={() => onDeleteLayer?.(selectedClip.id)} disabled={!onDeleteLayer} aria-label={`Delete ${selectedClip.name}`} title="Delete selected clip" className="is-destructive">
                 <Trash2 className="w-3.5 h-3.5" />
               </button>
+              {onRippleDeleteLayer && (
+                <button type="button" onClick={() => onRippleDeleteLayer(selectedClip.id)} aria-label={`Ripple delete ${selectedClip.name}`} title="Ripple delete selected clip" className="is-destructive">
+                  <MoveRight className="w-3.5 h-3.5" />
+                  <span>Ripple</span>
+                </button>
+              )}
             </div>
           )}
         <div className="flex items-center gap-2 shrink-0">

@@ -421,3 +421,10 @@
 - Added pure trim helpers with tests to preserve the original end when trimming in, preserve the original start when trimming out, reject non-shortening gestures, enforce a 0.1s minimum, and reject non-finite values.
 - Increased timeline row/ruler heights, added track/clip/trim test IDs and labels, and strengthened mobile styling for the timeline dock, clip grips, action strip, and track-label buttons. Short-height phone rules now reserve more space for track navigation while keeping collapse available.
 - P13-04 remains pending exact-head CI and later device testing.
+
+
+### 2026-12-14 — Timeline action rail pre-CI review corrections
+- Added the missing named imports for the new trim-helper tests so the test file compiles under strict TypeScript.
+- Explicitly displays the selected-clip action rail at phone widths (Tailwind's `hidden sm:flex` utility otherwise hid it below 640px).
+- Split Delete and Ripple Delete into separate accurately labelled operations; standard Delete now calls `onDeleteLayer`, while Ripple explicitly calls `onRippleDeleteLayer`.
+- P13-04 remains pending the exact final CI run.
