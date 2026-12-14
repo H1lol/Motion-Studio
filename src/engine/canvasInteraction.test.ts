@@ -6,11 +6,24 @@ import {
   computeTimelineTickStep,
   generateTimelineTicks,
   getSelectionHandleRadiusComp,
+  fitCompositionToViewport,
   getLayersAtPoint,
   hitTestLayerAtPoint,
   hitTestSelectionHandles,
 } from './canvasInteraction';
 import { createNewLayer } from './projectStore';
+
+test('fitCompositionToViewport preserves aspect ratio and uses the available content box', () => {
+  assert.deepEqual(fitCompositionToViewport(1920, 1080, 360, 500), { width: 360, height: 202 });
+  assert.deepEqual(fitCompositionToViewport(1080, 1920, 400, 600), { width: 337, height: 600 });
+  assert.deepEqual(fitCompositionToViewport(1000, 1000, 300, 180), { width: 180, height: 180 });
+});
+
+test('fitCompositionToViewport safely handles zero and invalid geometry', () => {
+  assert.deepEqual(fitCompositionToViewport(1920, 1080, 0, 500), { width: 0, height: 0 });
+  assert.deepEqual(fitCompositionToViewport(1920, 1080, 300, Number.NaN), { width: 0, height: 0 });
+  assert.deepEqual(fitCompositionToViewport(-1, 1080, 300, 500), { width: 0, height: 0 });
+});
 
 test('hitTestLayerAtPoint detects rotated layer and cycles overlapping stack', () => {
   const top = createNewLayer('shape', 10, 1);
