@@ -439,3 +439,11 @@
 - Actions run #218 on `fb6c3d79a745be84e4337122763f955f2b075db1` passed TypeScript but failed two new web unit tests: trim-in/out helpers clamped an out-of-range playhead to a 0.1s clip rather than rejecting the operation.
 - Changed both helpers to require the requested playhead to be inside the clip's valid retained interval. Out-of-range requests now return `null` and cannot collapse a clip unexpectedly.
 - Added a positive boundary test confirming exactly 0.1 seconds remains a valid minimum clip duration. P13-04 remains pending exact-head full CI.
+
+
+### 2026-12-14 — Mobile timeline interaction redesign verified
+- Completed P13-04 on exact head `ab0a50f291211cb9587f19e24b7f5be646519271`; Actions run [#219](https://github.com/H1lol/Motion-Studio/actions/runs/49240755435) passed both `build` and `native-tests`.
+- Verified strict TypeScript; all Web UI unit tests including four trim-boundary suites; Android unit tests; native CMake configure/build/CTest; debug and release APK builds; debug APK artifact upload (`42961418` bytes).
+- The top ruler is now the dedicated scrub surface and supports keyboard frame stepping/Home/End. Track/clip areas retain clip selection and drag/trim operations, while empty track/keyframe lanes no longer intercept pointer-down meant for natural scroller navigation.
+- The selected clip exposes Split, Trim In, Trim Out, Duplicate, Delete, and Ripple Delete as separate, labelled actions wired to existing handlers. Trim helpers reject playhead positions outside the clip, preserve the untrimmed edge, and enforce a tested 0.1s minimum.
+- Timeline rows/ruler/trim grips and phone object controls are larger; the short-height layout retains collapse access and more track room than the old 108px lower bound. No physical Android screenshots or touch-device run were available, so P13-04 is CI-complete pending final device validation and parent phase visual audit.
