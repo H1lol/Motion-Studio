@@ -284,3 +284,9 @@
 - Native CMake configure/build/CTest, strict TypeScript, web UI unit tests, Android unit tests, debug/release APK builds, and APK artifact upload all succeeded. Artifact `MotionStudio-debug-apk`: 42,941,260 bytes.
 - P13-01 moves the file input outside the desktop-only tool rail and adds a 44px+ phone tool shelf between stage and timeline, wired to existing media/audio/text/shape/effects/adjust/import operations.
 - Parent P11-06 remains open: composition viewer, stage, layer contextual sheet, and timeline still need full redesign and validation.
+
+
+### 2026-12-14 — Project import validation candidate
+- Replaced the import handler's silent catch/minimal shape check with explicit file-read, abort, empty-file, invalid-JSON, schema-error, and success messages.
+- Added `src/engine/projectImport.ts`: validates composition dimensions/frame rate/duration, layer identity/timing/transforms/keyframes, media records, markers, graph nodes/edges, color grade, and color/audio enum settings. Missing optional fields from older files are filled from stable project defaults; malformed required data is rejected.
+- Added `src/engine/projectImport.test.ts` for valid imports, legacy defaults, malformed shells, invalid transforms/media, and resource bounds. P12-02 remains unchecked until exact-head CI passes.

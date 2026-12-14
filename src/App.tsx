@@ -10,6 +10,7 @@ import { StarterHome } from './components/StarterHome';
 import { createTemplateProject } from './engine/projectTemplates';
 import { probeMediaDuration } from './engine/mediaProbe';
 import { createMediaImportProject, inferMediaKind } from './engine/mediaImport';
+import { validateImportedProject } from './engine/projectImport';
 import { NewProjectModal } from './components/NewProjectModal';
 import { SettingsModal } from './components/SettingsModal';
 import { EditorShell } from './components/EditorShell';
@@ -192,23 +193,46 @@ export function App() {
 
   const handleImportProjectFile = (file: File) => {
     const reader = new FileReader();
-    reader.onload = () => {
-      try {
-        const parsed = JSON.parse(String(reader.result || '')) as MotionProject;
-        if (parsed && parsed.name && Array.isArray(parsed.layers)) {
-          const imported: MotionProject = {
-            ...repairProjectMediaLinks(parsed),
-            id: `proj_imp_${Date.now().toString(36)}`,
-            updatedAt: 'Imported',
-          };
-          setProjects((list) => [imported, ...list]);
-          openProject(imported.id);
-        }
-      } catch {
-        // Ignore invalid JSON files
-      }
+    reader.onerror = () => {
+      setImportFeedback(`Could not open “${file.name}”: the file could not be read.`);
     };
-    reader.readAsText(file);
+    reader.onabort = () => {
+      setImportFeedback(`Import of “${file.name}” was cancelled.`);
+    };
+    reader.onload = () => {
+      let parsed: unknown;
+      try {
+        const source = typeof reader.result === 'string' ? reader.result : '';
+        if (!source.trim()) {
+          setImportFeedback(`Could not open “${file.name}”: the file is empty.`);
+          return;
+        }
+        parsed = JSON.parse(source) as unknown;
+      } catch {
+        setImportFeedback(`Could not open “${file.name}”: this is not valid project JSON.`);
+        return;
+      }
+
+      const validation = validateImportedProject(parsed);
+      if (!validation.ok) {
+        setImportFeedback(`Could not open “${file.name}”: ${validation.message}`);
+        return;
+      }
+
+      const imported: MotionProject = {
+        ...repairProjectMediaLinks(validation.project),
+        id: `proj_imp_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
+        updatedAt: 'Imported',
+      };
+      setProjects((list) => [imported, ...list]);
+      openProject(imported.id);
+      setImportFeedback(`Opened project “${imported.name}”.`);
+    };
+    try {
+      reader.readAsText(file);
+    } catch {
+      setImportFeedback(`Could not open “${file.name}”: the file could not be read.`);
+    }
   };
 
   const handleImportMediaDirect = async (files: FileList) => {

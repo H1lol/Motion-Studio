@@ -1,0 +1,73 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createEmptyProject, createNewLayer } from './projectStore';
+import { validateImportedProject } from './projectImport';
+
+function validProject() {
+  const project = createEmptyProject({
+    name: 'Imported comp',
+    width: 1920,
+    height: 1080,
+    fps: 30,
+    duration: 8,
+  });
+  project.layers = [createNewLayer('text', 8, 1)];
+  return project;
+}
+
+test('validateImportedProject accepts a valid project and preserves its layers', () => {
+  const source = validProject();
+  const result = validateImportedProject(source);
+  assert.equal(result.ok, true);
+  if (!result.ok) return;
+  assert.equal(result.project.name, 'Imported comp');
+  assert.equal(result.project.layers.length, 1);
+  assert.equal(result.project.layers[0].type, 'text');
+  assert.equal(result.project.width, 1920);
+});
+
+test('validateImportedProject supplies safe defaults for older project files', () => {
+  const source = validProject() as unknown as Record<string, unknown>;
+  delete source.media;
+  delete source.markers;
+  delete source.nodes;
+  delete source.edges;
+  delete source.colorGrade;
+  delete source.masterGainDb;
+
+  const result = validateImportedProject(source);
+  assert.equal(result.ok, true);
+  if (!result.ok) return;
+  assert.deepEqual(result.project.media, []);
+  assert.deepEqual(result.project.markers, []);
+  assert.ok(result.project.nodes.length >= 2);
+  assert.ok(result.project.edges.length >= 1);
+  assert.equal(typeof result.project.colorGrade.exposure, 'number');
+});
+
+test('validateImportedProject rejects malformed JSON values and incomplete project shells', () => {
+  assert.equal(validateImportedProject(null).ok, false);
+  assert.equal(validateImportedProject('not a project').ok, false);
+  assert.equal(validateImportedProject({ name: 'Missing layers' }).ok, false);
+  assert.equal(validateImportedProject({ ...validProject(), width: Number.NaN }).ok, false);
+  assert.equal(validateImportedProject({ ...validProject(), fps: 0 }).ok, false);
+});
+
+test('validateImportedProject rejects malformed layers, transforms, and media records', () => {
+  const source = validProject();
+  assert.equal(validateImportedProject({ ...source, layers: [{ id: 'broken' }] }).ok, false);
+
+  const badTransform = {
+    ...source.layers[0],
+    transform: { ...source.layers[0].transform, x: Number.POSITIVE_INFINITY },
+  };
+  assert.equal(validateImportedProject({ ...source, layers: [badTransform] }).ok, false);
+  assert.equal(validateImportedProject({ ...source, media: [{ id: 'media' }] }).ok, false);
+});
+
+test('validateImportedProject rejects unsupported frame rates, oversized arrays, and malformed node links', () => {
+  const source = validProject();
+  assert.equal(validateImportedProject({ ...source, fps: 300 }).ok, false);
+  assert.equal(validateImportedProject({ ...source, layers: new Array(1001).fill(source.layers[0]) }).ok, false);
+  assert.equal(validateImportedProject({ ...source, edges: [{ id: 'bad', fromNodeId: 'n' }] }).ok, false);
+});
