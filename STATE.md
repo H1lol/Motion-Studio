@@ -384,3 +384,10 @@
 - `reconcileSelectedId` preserves a valid selection, falls back when undo/redo/import removes the selected object, selects the first available item when no selection exists, and handles empty collections.
 - EditorShell now reconciles layer selection and resets playhead/playback/pane/menu state on document identity changes. NodesWorkspace reconciles node selection and clears stale pending graph connections and pointer previews.
 - P12-04 is complete for these current React editor/workspace state paths; full Android device lifecycle validation remains part of the overall release audit.
+
+
+### 2026-12-14 — Selected-layer contextual sheet candidate
+- Rebuilt the selected-layer quickbar as a labelled contextual region with persistent layer identity, clear keyboard/screen-reader semantics, active state and control relationships for Move, Style, and Border detail groups.
+- On phones the sheet has a clear selected-layer row, reorder affordances, a horizontally scrolling thumb-friendly action shelf, and bounded detail controls with a separate horizontal scroll surface. The viewer remains visible rather than being buried by an unbounded desktop-style strip.
+- Added 42–46px mobile target sizing, safe-area bottom padding, sticky visual separation, reduced-motion handling, and visible focus styles.
+- P13-03 remains pending exact-head CI and later Android device validation.

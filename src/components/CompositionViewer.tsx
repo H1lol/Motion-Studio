@@ -1529,18 +1529,21 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
       {/* Alight Motion Style Quick Layer Selection & Editing Strip */}
       {selectedLayer && (
         <div
-          aria-label="Selected layer quick actions"
+          role="region"
+          aria-label={`Selected layer tools for ${selectedLayer.name}`}
+          data-testid="selected-layer-context-sheet"
           className="ms-layer-quickbar border-t px-3 py-1.5 flex flex-col gap-1.5 shrink-0"
           style={{ backgroundColor: 'var(--ms-panel-alt)', borderColor: 'var(--ms-border)' }}
         >
           <div className="ms-layer-quickbar-main flex flex-wrap items-center justify-between gap-2 text-[11px]">
             <div className="ms-layer-select flex items-center gap-1.5 min-w-0">
-              <Layers className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--ms-accent)' }} />
+              <Layers className="w-4 h-4 shrink-0" style={{ color: 'var(--ms-accent)' }} />
+              <span className="ms-layer-sheet-kicker">LAYER</span>
               <select
                 aria-label="Quick select layer"
                 value={selectedLayer.id}
                 onChange={(e) => onSelectLayer(e.target.value || null)}
-                className="px-2 py-0.5 rounded-[2px] border text-[11px] font-medium max-w-[160px] truncate"
+                className="ms-layer-current-select px-2 py-0.5 rounded-[2px] border text-[11px] font-medium max-w-[160px] truncate"
                 style={{ backgroundColor: 'var(--ms-panel)', borderColor: 'var(--ms-border)' }}
               >
                 {project.layers.map((l) => (
@@ -1577,6 +1580,8 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
               <button
                 type="button"
                 onClick={() => setQuickPanel(quickPanel === 'move' ? 'none' : 'move')}
+                aria-pressed={quickPanel === 'move'}
+                aria-controls="ms-layer-panel-move"
                 className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] border text-[11px] cursor-pointer"
                 style={{
                   borderColor: quickPanel === 'move' ? 'var(--ms-accent)' : 'var(--ms-border)',
@@ -1590,6 +1595,8 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
               <button
                 type="button"
                 onClick={() => setQuickPanel(quickPanel === 'style' ? 'none' : 'style')}
+                aria-pressed={quickPanel === 'style'}
+                aria-controls="ms-layer-panel-style"
                 className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] border text-[11px] cursor-pointer"
                 style={{
                   borderColor: quickPanel === 'style' ? 'var(--ms-accent)' : 'var(--ms-border)',
@@ -1603,6 +1610,8 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
               <button
                 type="button"
                 onClick={() => setQuickPanel(quickPanel === 'border' ? 'none' : 'border')}
+                aria-pressed={quickPanel === 'border'}
+                aria-controls="ms-layer-panel-border"
                 className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] border text-[11px] cursor-pointer"
                 style={{
                   borderColor: quickPanel === 'border' ? 'var(--ms-accent)' : 'var(--ms-border)',
@@ -1662,7 +1671,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
           </div>
 
           {quickPanel === 'move' && onUpdateLayerTransform && (
-            <div className="flex flex-wrap items-center gap-2 pt-1 border-t text-[11px]" style={{ borderColor: 'var(--ms-border)' }}>
+            <div id="ms-layer-panel-move" role="region" aria-label="Move and transform controls" className="ms-layer-detail-panel flex flex-wrap items-center gap-2 pt-1 border-t text-[11px]" style={{ borderColor: 'var(--ms-border)' }}>
               <button
                 type="button"
                 onClick={() => onUpdateLayerTransform(selectedLayer.id, { x: 0, y: 0 })}
@@ -1708,7 +1717,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
           )}
 
           {quickPanel === 'style' && onUpdateLayer && (
-            <div className="flex flex-wrap items-center gap-2 pt-1 border-t text-[11px]" style={{ borderColor: 'var(--ms-border)' }}>
+            <div id="ms-layer-panel-style" role="region" aria-label="Color and fill controls" className="ms-layer-detail-panel flex flex-wrap items-center gap-2 pt-1 border-t text-[11px]" style={{ borderColor: 'var(--ms-border)' }}>
               {selectedLayer.type === 'text' && (
                 <>
                   <input
@@ -1779,7 +1788,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
           )}
 
           {quickPanel === 'border' && onUpdateLayer && (
-            <div className="flex flex-wrap items-center gap-3 pt-1 border-t text-[11px]" style={{ borderColor: 'var(--ms-border)' }}>
+            <div id="ms-layer-panel-border" role="region" aria-label="Border and shadow controls" className="ms-layer-detail-panel flex flex-wrap items-center gap-3 pt-1 border-t text-[11px]" style={{ borderColor: 'var(--ms-border)' }}>
               <label className="flex items-center gap-1.5">
                 <span style={{ color: 'var(--ms-text-muted)' }}>Stroke {selectedLayer.strokeWidth ?? 0}px</span>
                 <input
