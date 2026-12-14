@@ -34,8 +34,11 @@ test('selection gizmo dimensions stay constant in CSS pixels for portrait, lands
       item.viewport[0],
       item.viewport[1],
     );
-    const scale = getCanvasOverlayScale(fitted.width, fitted.width / 2);
+    const aspect = item.composition[0] / item.composition[1];
+    const intrinsicWidth = aspect >= 1 ? 720 : Math.round(480 * aspect);
+    const scale = getCanvasOverlayScale(intrinsicWidth, fitted.width);
     const intrinsicHandleRadius = 5.5 * scale;
+    assert.ok(scale > 0);
     assert.equal(intrinsicHandleRadius / scale, 5.5, 'a 5.5 CSS-pixel handle radius remains 5.5 CSS pixels');
   }
 });
