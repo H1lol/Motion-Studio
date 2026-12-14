@@ -2,20 +2,32 @@
 
 ## Scope
 
-Engine quality and CI on `main` while UI redesign lives on PR branches.
+Engine quality and procedural depth on `main` while UI redesign lives on PR branches.
+Goal direction: Houdini/Nuke-class **node + expression + NLE** core (not a full DCC rewrite in one day).
 
-## Done this session
+## Done this session (batched)
 
-- Restored `src/engine/interpolator.ts` after a bad placeholder push; Keying/Stylize contribute to graph summary.
-- `timelineOps`: `quantizeTimeToFrame`, `splitLayerAtTime` + unit tests.
-- `effectsCatalog.test.ts`: unique IDs, pipeline registration via `hasRenderableEffect`, smoke `applyEffectChain`.
-- `AGENT_COORD.md` + README multi-agent notes so parallel agents do not stomp redesign PRs.
-- NEXT_STEPS refreshed for Dec 14 lanes.
-- interpolator tests extended for Keying/Stylize graph summary.
+### Timeline / NLE
+- `quantizeTimeToFrame`, `splitLayerAtTime`, `trimLayerEdges`, `rollEdit`, `slipLayer`
+- `closeTimelineGaps`, `findNearestEditPoint`, ripple delete + tests
 
-## Do not touch while PR #1 / #2 are open
+### Expressions
+- ease, pingpong, posterizeTime, radians/degrees, asin/acos/atan2, exp/log
 
-- `EditorShell.tsx`, `TimelinePanel.tsx`, `StarterHome.tsx`, `CompositionViewer.tsx` on main (except emergency one-line build fixes).
+### Scripting
+- removeLayer, listEffects, setEffectParam, setWorkArea, setLayerTiming
+- **applyGraphRecipe** + listGraphRecipes
+- Neon / glitch / grade-stack / glow-merge script presets
+
+### Node graph (procedural)
+- `src/engine/nodeGraph.ts` — operator catalog, topo sort, upstream collect
+- Recipes: grade stack, chroma key chain, glow merge, transform cascade
+- Unit tests for operators, cycles, recipes
+
+### Safety
+- No auto-seeded samples on home
+- Avoid `EditorShell` / `TimelinePanel` / `StarterHome` / `CompositionViewer` while PR #1/#2 open
+- `AGENT_COORD.md` documents lanes
 
 ## Verify
 
@@ -26,6 +38,7 @@ npm run lint && npm test
 
 ## Next on main
 
-- Watch CI for this tip; fix any test/API mismatches.
-- After redesign merge: wire `splitLayerAtTime` into EditorShell split path.
-- Device export/share smoke on a physical APK.
+- Wire recipe picker into Nodes UI after redesign merge
+- Device export/share smoke
+- More native C++ effect parity if catalogue gaps appear
+- Nested comps / GPU path (larger milestones)
