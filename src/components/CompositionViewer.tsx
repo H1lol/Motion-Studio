@@ -133,7 +133,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
 
   const mediaInputRef = useRef<HTMLInputElement>(null);
   const viewerOverflowRef = useRef<HTMLDetailsElement | null>(null);
-  const viewerOverflowTriggerRef = useRef<HTMLSummaryElement | null>(null);
+  const viewerOverflowTriggerRef = useRef<HTMLElement | null>(null);
   const imageCacheRef = useRef<Map<string, HTMLImageElement>>(new Map());
   const nativeFrameRef = useRef<{ version: number; img: HTMLImageElement } | null>(null);
   const renderVersionRef = useRef(0);
