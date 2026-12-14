@@ -367,3 +367,7 @@
 - EditorShell now reconciles the layer selection after project updates and resets time/play state/pane/quick panel when the project ID changes.
 - NodesWorkspace now reconciles selected nodes, clears stale pending connection sources, and resets graph mobile pane/link preview when the project changes.
 - P12-04 remains pending exact-head CI and review of effect timing.
+
+
+### 2026-12-14 — Selection patch import correction
+- Source review caught a missed named React hook import in `NodesWorkspace.tsx` before the current candidate completed validation. Added the `useEffect` import explicitly; selection reconciliation remains pending exact-head CI.
