@@ -8,6 +8,13 @@ import type {
 } from './types';
 import { createNewLayer, upsertLayerKeyframe } from './projectStore';
 import { EFFECTS_CATALOG, instantiateEffect } from './effectsCatalog';
+import {
+  applyRecipeToGraph,
+  recipeChromaKeyChain,
+  recipeGlowMerge,
+  recipeGradeStack,
+  recipeTransformCascade,
+} from './nodeGraph';
 
 export interface ScriptExecutionResult {
   ok: boolean;
@@ -15,6 +22,13 @@ export interface ScriptExecutionResult {
   logs: string[];
   error?: string;
 }
+
+const RECIPE_BUILDERS: Record<string, () => ReturnType<typeof recipeGradeStack>> = {
+  grade_stack: recipeGradeStack,
+  chroma_key_chain: recipeChromaKeyChain,
+  glow_merge: recipeGlowMerge,
+  transform_cascade: recipeTransformCascade,
+};
 
 export const SAMPLE_SCRIPTS: { id: string; title: string; code: string }[] = [
   {
@@ -56,6 +70,16 @@ export const SAMPLE_SCRIPTS: { id: string; title: string; code: string }[] = [
     id: 'glitch-pass',
     title: 'Glitch + Poster Edge',
     code: `// Stylize plate with poster edge and grain for a broadcast glitch look\nconst id = ms.addLayer("shape", { name: "Glitch Plate", shapeKind: "rect", width: 1280, height: 720, fillColor: "#0b0d12" });\nms.addEffect(id, "org.motionstudio.poster_edge");\nms.addEffect(id, "org.motionstudio.noise");\nms.setExpression(id, "x", "wiggle(6, 8)");\nms.setWorkArea(0, 4);\nms.log("Glitch plate + work area 0-4s");`,
+  },
+  {
+    id: 'node-grade-recipe',
+    title: 'Apply Grade Stack Graph',
+    code: `// Replace the node graph with a Houdini-style grade stack recipe\nms.applyGraphRecipe("grade_stack");\nms.log("Node graph replaced with grade stack recipe");`,
+  },
+  {
+    id: 'node-glow-recipe',
+    title: 'Apply Glow Merge Graph',
+    code: `ms.applyGraphRecipe("glow_merge");\nms.log("Node graph replaced with glow merge recipe");`,
   },
 ];
 
@@ -164,6 +188,18 @@ export function runStudioScript(
       working.inPoint = Math.max(0, inPoint);
       working.outPoint = Math.max(working.inPoint + 0.1, outPoint);
     },
+    applyGraphRecipe: (recipeId: string) => {
+      const builder = RECIPE_BUILDERS[recipeId];
+      if (!builder) {
+        throw new Error(
+          `Unknown graph recipe: ${recipeId}. Available: ${Object.keys(RECIPE_BUILDERS).join(', ')}`,
+        );
+      }
+      const graph = applyRecipeToGraph(builder());
+      working.nodes = graph.nodes;
+      working.edges = graph.edges;
+    },
+    listGraphRecipes: () => Object.keys(RECIPE_BUILDERS),
     addNode: (category: GraphNode['category'], title?: string): string => {
       const id = `node_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`;
       working.nodes.push({
