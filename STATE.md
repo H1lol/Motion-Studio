@@ -526,3 +526,9 @@
 ### 2026-12-14 — Authoritative project-store cleanup isolation
 - Separated IndexedDB reads from best-effort localStorage cleanup. A successful read from the primary database remains authoritative even when WebView storage cleanup fails; cleanup errors no longer redirect startup to an older fallback snapshot.
 - Added a regression test for blocked legacy cleanup. P12-19 remains pending exact-head CI and Android storage validation.
+
+
+### 2026-12-14 — Native export queue honesty and cleanup
+- Removed unused native-export timer/cancellation refs after removing unsupported controls.
+- Queue rows now show an actual Rendering/Completed/Failed state rather than a fabricated percentage. Retry is available only after a confirmed failure. The current synchronous native WebView export still requires the app to remain open; true asynchronous progress and cancellation require a separate bridge redesign.
+- P12-20 remains pending exact-head CI and Android in-device responsiveness validation.

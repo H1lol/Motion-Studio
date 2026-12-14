@@ -384,8 +384,8 @@ export const ExportWorkspace: React.FC<ExportWorkspaceProps> = ({
                         {job.status === 'completed'
                           ? 'Done'
                           : job.status === 'failed'
-                            ? 'Fail'
-                            : `${Math.round(job.progress)}%`}
+                            ? 'Failed'
+                            : 'Rendering'}
                       </span>
                       {job.status === 'completed' && job.downloadUrl && (
                         <a
@@ -398,7 +398,7 @@ export const ExportWorkspace: React.FC<ExportWorkspaceProps> = ({
                           <Download className="w-3 h-3" />
                         </a>
                       )}
-                      {(job.status === 'canceled' || job.status === 'failed') && (
+                      {job.status === 'failed' && (
                         <button
                           type="button"
                           onClick={() => onJobAction(job.id, 'retry')}
