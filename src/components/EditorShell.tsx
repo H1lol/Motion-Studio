@@ -355,9 +355,8 @@ export const EditorShell: React.FC<EditorShellProps> = ({
     return () => cancelAnimationFrame(raf);
   }, [isPlaying, loop, playbackRate, project.duration, project.fps, project.inPoint, project.outPoint]);
 
-  // Clean up any in-flight export creep timers and audio on unmount
+  // Clean up active media resources if the editor is removed.
   useEffect(() => {
-    const timers = exportTimersRef.current;
     return () => {
       studioAudioEngine.stopAll();
       webmAbortRef.current = true;
@@ -370,41 +369,12 @@ export const EditorShell: React.FC<EditorShellProps> = ({
       }
       webmRecorderRef.current = null;
       studioAudioEngine.stopExportCapture();
-      for (const id of timers.values()) {
-        window.clearInterval(id);
-      }
-      timers.clear();
     };
   }, []);
 
-  const clearExportTimer = (jobId: string) => {
-    const existing = exportTimersRef.current.get(jobId);
-    if (existing !== undefined) {
-      window.clearInterval(existing);
-      exportTimersRef.current.delete(jobId);
-    }
-  };
-
   const startNativeExport = async (job: RenderJob) => {
-    canceledJobsRef.current.delete(job.id);
-    clearExportTimer(job.id);
-
-    const creepTimer = window.setInterval(() => {
-      setRenderQueue((prev) =>
-        prev.map((j) =>
-          j.id === job.id && j.status === 'rendering'
-            ? { ...j, progress: Math.min(88, j.progress + 7) }
-            : j,
-        ),
-      );
-    }, 320);
-    exportTimersRef.current.set(job.id, creepTimer);
-
     try {
       const res = await exportViaNativeEngine(project, job);
-      clearExportTimer(job.id);
-      if (canceledJobsRef.current.has(job.id)) return;
-
       if (res.ok && res.downloadUrl) {
         setRenderQueue((prev) =>
           prev.map((j) =>
@@ -428,15 +398,13 @@ export const EditorShell: React.FC<EditorShellProps> = ({
                   ...j,
                   status: 'failed',
                   progress: 0,
-                  errorMessage: res.error || 'Native FFmpeg export failed',
+                  errorMessage: res.error || 'Native export failed',
                 }
               : j,
           ),
         );
       }
     } catch (err) {
-      clearExportTimer(job.id);
-      if (canceledJobsRef.current.has(job.id)) return;
       setRenderQueue((prev) =>
         prev.map((j) =>
           j.id === job.id
@@ -1274,30 +1242,22 @@ export const EditorShell: React.FC<EditorShellProps> = ({
     URL.revokeObjectURL(url);
   };
 
-  const handleJobAction = (id: string, action: 'pause' | 'resume' | 'cancel' | 'retry') => {
-    if (action === 'cancel') {
-      canceledJobsRef.current.add(id);
-      clearExportTimer(id);
-    }
-    const targetJob = renderQueue.find((j) => j.id === id);
+  const handleJobAction = (id: string, action: 'retry') => {
+    const targetJob = renderQueue.find((job) => job.id === id);
+    if (!targetJob || action !== 'retry') return;
     setRenderQueue((prev) =>
-      prev.map((j) => {
-        if (j.id !== id) return j;
-        if (action === 'pause') return { ...j, status: 'paused' };
-        if (action === 'resume') return { ...j, status: 'rendering' };
-        if (action === 'cancel') return { ...j, status: 'canceled' };
-        return { ...j, status: 'rendering', progress: 10, errorMessage: undefined, downloadUrl: undefined };
-      }),
+      prev.map((job) => job.id === id
+        ? { ...job, status: 'rendering', progress: 0, errorMessage: undefined, downloadUrl: undefined }
+        : job,
+      ),
     );
-    if (action === 'retry' && targetJob) {
-      void startNativeExport({
-        ...targetJob,
-        status: 'rendering',
-        progress: 10,
-        errorMessage: undefined,
-        downloadUrl: undefined,
-      });
-    }
+    void startNativeExport({
+      ...targetJob,
+      status: 'rendering',
+      progress: 0,
+      errorMessage: undefined,
+      downloadUrl: undefined,
+    });
   };
 
   const createSnapshot = (label: string) => {
@@ -1680,7 +1640,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
           project={project}
           renderQueue={renderQueue}
           onQueueRender={(job) => {
-            const queued: RenderJob = { ...job, status: 'rendering', progress: 12 };
+            const queued: RenderJob = { ...job, status: 'rendering', progress: 0 };
             setRenderQueue((q) => [queued, ...q]);
             void startNativeExport(queued);
           }}

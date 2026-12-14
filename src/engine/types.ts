@@ -267,7 +267,7 @@ export interface RenderJob {
   fps: number;
   codec: 'H.264' | 'H.265' | 'ProRes 422' | 'PNG Sequence' | 'WebM VP9';
   bitrateMbps: number;
-  status: 'queued' | 'rendering' | 'completed' | 'paused' | 'canceled' | 'failed';
+  status: 'queued' | 'rendering' | 'completed' | 'failed';
   progress: number; // 0..100
   createdAt: string;
   outputName: string;

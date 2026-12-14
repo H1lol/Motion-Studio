@@ -7,7 +7,6 @@ import {
   FileText,
   Film,
   ImageDown,
-  Pause,
   Play,
   RotateCw,
   Subtitles,
@@ -28,7 +27,7 @@ interface ExportWorkspaceProps {
   project: MotionProject;
   renderQueue: RenderJob[];
   onQueueRender: (job: RenderJob) => void;
-  onJobAction: (id: string, action: 'pause' | 'resume' | 'cancel' | 'retry') => void;
+  onJobAction: (id: string, action: 'retry') => void;
   onExportFramePng: () => void;
   onExportWebM: () => void;
   webmExport: WebmExportState;
@@ -131,7 +130,7 @@ export const ExportWorkspace: React.FC<ExportWorkspaceProps> = ({
       codec,
       bitrateMbps,
       status: 'rendering',
-      progress: 8,
+      progress: 0,
       createdAt: 'Just now',
       outputName: `${safeSlug}_${preset.toLowerCase()}.${ext}`,
     });
@@ -399,28 +398,6 @@ export const ExportWorkspace: React.FC<ExportWorkspaceProps> = ({
                           <Download className="w-3 h-3" />
                         </a>
                       )}
-                      {job.status === 'rendering' && (
-                        <button
-                          type="button"
-                          onClick={() => onJobAction(job.id, 'pause')}
-                          aria-label={`Pause ${job.outputName}`}
-                          className="p-1 rounded-[2px] border cursor-pointer"
-                          style={{ borderColor: 'var(--ms-border)' }}
-                        >
-                          <Pause className="w-3 h-3" />
-                        </button>
-                      )}
-                      {job.status === 'paused' && (
-                        <button
-                          type="button"
-                          onClick={() => onJobAction(job.id, 'resume')}
-                          aria-label={`Resume ${job.outputName}`}
-                          className="p-1 rounded-[2px] border cursor-pointer"
-                          style={{ borderColor: 'var(--ms-border)' }}
-                        >
-                          <Play className="w-3 h-3" />
-                        </button>
-                      )}
                       {(job.status === 'canceled' || job.status === 'failed') && (
                         <button
                           type="button"
@@ -432,35 +409,15 @@ export const ExportWorkspace: React.FC<ExportWorkspaceProps> = ({
                           <RotateCw className="w-3 h-3" />
                         </button>
                       )}
-                      {job.status !== 'completed' &&
-                        job.status !== 'canceled' &&
-                        job.status !== 'failed' && (
-                          <button
-                            type="button"
-                            onClick={() => onJobAction(job.id, 'cancel')}
-                            aria-label={`Cancel ${job.outputName}`}
-                            className="p-1 rounded-[2px] border text-rose-400 cursor-pointer"
-                            style={{ borderColor: 'var(--ms-border)' }}
-                          >
-                            <X className="w-3 h-3" />
-                          </button>
-                        )}
+
                     </div>
                   </div>
-                  {job.status === 'rendering' || job.status === 'paused' ? (
-                    <div
-                      className="h-1 rounded-full overflow-hidden"
-                      style={{ backgroundColor: 'var(--ms-border)' }}
-                    >
-                      <div
-                        className="h-full rounded-full"
-                        style={{
-                          width: `${Math.min(100, job.progress)}%`,
-                          backgroundColor: 'var(--ms-accent)',
-                        }}
-                      />
-                    </div>
+                  {job.status === 'rendering' ? (
+                    <p className="text-[10px] leading-relaxed" style={{ color: 'var(--ms-text-muted)' }}>
+                      Native render is running. Keep Motion Studio open until it finishes.
+                    </p>
                   ) : null}
+
                   {job.errorMessage && (
                     <div className="text-[10px] text-rose-400">{job.errorMessage}</div>
                   )}
