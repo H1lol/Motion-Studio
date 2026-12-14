@@ -194,6 +194,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
   nativePumpRef.current.onData = onNativeFrameData;
 
   const dragRef = useRef<{
+    projectId: string;
     layerId: string;
     mode: TransformHandleKind;
     startClientX: number;
@@ -210,6 +211,25 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
   } | null>(null);
 
   const drawCanvasRef = useRef<() => void>(() => {});
+  const latestProjectIdRef = useRef(project.id);
+  latestProjectIdRef.current = project.id;
+  const latestLayerUpdateRef = useRef(onUpdateLayer);
+  latestLayerUpdateRef.current = onUpdateLayer;
+
+  useEffect(() => {
+    return () => {
+      const drag = dragRef.current;
+      dragRef.current = null;
+      if (!drag || latestProjectIdRef.current !== drag.projectId) return;
+      // Workspace teardown is equivalent to pointer cancellation: restore
+      // the captured transform/keyframe snapshot without creating history.
+      latestLayerUpdateRef.current?.(
+        drag.layerId,
+        { transform: drag.origTransform, keyframes: drag.origKeyframes },
+        false,
+      );
+    };
+  }, []);
 
   useEffect(() => {
     const stage = viewerStageRef.current;
@@ -1008,6 +1028,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
       if (handleHit && (handleHit !== 'move' || getLayersAtPoint(project.layers, currentTime, px, py, project)[0]?.id === selectedLayer.id)) {
         const resolved = resolveLayerTransformWithHierarchy(selectedLayer, currentTime, project.layers, project);
         dragRef.current = {
+          projectId: project.id,
           layerId: selectedLayer.id,
           mode: handleHit,
           startClientX: e.clientX,
@@ -1037,6 +1058,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
       onSelectLayer(hit.id);
       const resolved = resolveLayerTransformWithHierarchy(hit, currentTime, project.layers, project);
       dragRef.current = {
+        projectId: project.id,
         layerId: hit.id,
         mode: 'move',
         startClientX: e.clientX,

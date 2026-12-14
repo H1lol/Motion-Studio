@@ -6,4 +6,5 @@ test('only pointerup commits a gesture', () => {
   assert.equal(resolvePointerEndAction('pointerup'), 'commit');
   assert.equal(resolvePointerEndAction('pointercancel'), 'rollback');
   assert.equal(resolvePointerEndAction('lostpointercapture'), 'rollback');
+  assert.equal(resolvePointerEndAction('unmount'), 'rollback');
 });

@@ -178,7 +178,7 @@ Only mark bugs complete when reproduced or covered by a regression test. Add new
 - [x] P12-03 Make save/autosave failures observable and test storage quota / unavailable storage behavior; show retry guidance and a distinct failed state.
 - [x] P12-04 Audit project/layer/node selection for stale IDs after project changes, deletion, undo/redo, and workspace remounts; reconciles to a valid object, clears stale node-link sources, and resets project-specific editor state.
 - [ ] P12-05 Audit data-URL media storage, memory pressure, and cache cleanup on Android.
-- [ ] P12-06 Audit pointer capture, cancellation, lost capture, and component unmount cleanup across viewer, timeline, and graph.
+- [ ] P12-06 Audit pointer capture, cancellation, lost capture, and component unmount cleanup across viewer, timeline, and graph (current candidate explicitly rolls back gestures on unmount).
 - [ ] P12-07 Audit ID generation for collision safety in graph nodes, edges, layers, media, and imported projects.
 - [ ] P12-08 Audit stale async media/render responses and object URL cleanup.
 - [ ] P12-09 Audit playback/audio scheduling and Android foreground/background lifecycle.

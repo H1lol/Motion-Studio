@@ -120,6 +120,27 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
   const [graphZoom, setGraphZoom] = useState(1);
   const [mobileNodePane, setMobileNodePane] = useState<'graph' | 'inspector'>('graph');
   const graphViewportRef = useRef<HTMLDivElement | null>(null);
+  const latestProjectRef = useRef(project);
+  latestProjectRef.current = project;
+  const latestNodesUpdateRef = useRef(onUpdateNodes);
+  latestNodesUpdateRef.current = onUpdateNodes;
+
+  useEffect(() => {
+    return () => {
+      const drag = dragRef.current;
+      dragRef.current = null;
+      const latestProject = latestProjectRef.current;
+      if (!drag || latestProject.id !== drag.projectId) return;
+      // If the graph workspace disappears mid-drag, restore the node's
+      // original position in the same document rather than keeping a partial move.
+      latestNodesUpdateRef.current(
+        latestProject.nodes.map((node) =>
+          node.id === drag.id ? { ...node, x: drag.origX, y: drag.origY } : node,
+        ),
+        latestProject.edges,
+      );
+    };
+  }, []);
 
   useEffect(() => {
     const projectChanged = previousProjectIdRef.current !== project.id;
@@ -141,6 +162,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
   }, [project.id, project.nodes]);
 
   const dragRef = useRef<{
+    projectId: string;
     id: string;
     pointerId: number;
     startX: number;
@@ -497,6 +519,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
                     if ((e.target as HTMLElement).closest('button') || dragRef.current) return;
                     e.preventDefault();
                     dragRef.current = {
+                      projectId: project.id,
                       id: node.id,
                       pointerId: e.pointerId,
                       startX: e.clientX,

@@ -398,3 +398,11 @@
 - Verification: CMake configure/build/CTest; strict TypeScript; web UI tests; Android unit tests; debug/release APK builds; `MotionStudio-debug-apk` upload (42,955,385 bytes).
 - The selected-layer region now keeps a persistent layer selector and reorder controls, offers touch-sized Move, Style, Border, Keyframe, Effects, Duplicate and Delete actions, exposes pressed state/control relationships for detail panels, and provides bounded horizontally scrollable details on phones.
 - Android device screenshots and in-hand layout validation remain unperformed; P13-03 is code/CI complete, not a claim of physical-device sign-off.
+
+
+### 2026-12-14 — Gesture teardown rollback candidate
+- Extended pointer end semantics with an explicit `unmount` cancellation reason; only normal `pointerup` commits.
+- Timeline now cancels queued RAF movement and rolls back in-progress clip trim/move, gain drag, or playhead scrub before removing global pointer listeners on unmount.
+- CompositionViewer stores the source document ID in transform-drag snapshots and restores original transform/keyframes if its workspace unmounts mid-gesture, without creating a new history entry or applying the rollback to another project.
+- NodesWorkspace stores the source document ID and uses refs to the latest project/update callback to restore the node's original position on unmount, preventing stale-closure writes.
+- Added regression assertion that owner unmount is a rollback event. P12-06 remains pending exact-head CI.

@@ -666,6 +666,12 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
     return () => {
       cancelQueuedMove();
       pendingPointerRef.current = null;
+      // A workspace can unmount while the finger is still down (for example,
+      // navigation, Android lifecycle interruption, or a panel switch). Treat
+      // that as cancellation so partial clip/gain/scrub edits are restored.
+      if (activePointerIdRef.current !== null) {
+        finishPointerInteraction(resolvePointerEndAction('unmount'));
+      }
       activePointerIdRef.current = null;
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
