@@ -223,6 +223,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
   const layerClipboardRef = useRef<StudioLayer | null>(null);
   const exportTimersRef = useRef<Map<string, number>>(new Map());
   const webmAbortRef = useRef(false);
+  const webmExportActiveRef = useRef(false);
   const webmRecorderRef = useRef<MediaRecorder | null>(null);
   const webmRafRef = useRef<number | null>(null);
   const webmStopResolveRef = useRef<(() => void) | null>(null);
@@ -268,7 +269,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
       const action = resolveDocumentVisibilityAction(
         document.hidden,
         isPlaying,
-        webmRecordingAudioRef.current,
+        webmExportActiveRef.current,
       );
       if (!action.pausePlayback && !action.cancelWebmRecording) return;
 
@@ -360,6 +361,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
     return () => {
       studioAudioEngine.stopAll();
       webmAbortRef.current = true;
+      webmExportActiveRef.current = false;
       webmStopResolveRef.current?.();
       if (webmRafRef.current !== null) cancelAnimationFrame(webmRafRef.current);
       const recorder = webmRecorderRef.current;
@@ -1122,6 +1124,8 @@ export const EditorShell: React.FC<EditorShellProps> = ({
     const chunks: BlobPart[] = [];
     let stream: MediaStream | null = null;
     webmRecordingAudioRef.current = withAudio;
+    webmExportActiveRef.current = true;
+    webmAbortRef.current = false;
     try {
       const videoStream = canvas.captureStream(fps);
       const audioStream = withAudio ? studioAudioEngine.startExportCapture() : null;
@@ -1182,6 +1186,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
 
       // Stop the mix before the last settle, so the tail carries no blip.
       webmRecordingAudioRef.current = false;
+      webmExportActiveRef.current = false;
       studioAudioEngine.stopAll();
       setCurrentTime(start);
       await new Promise((resolve) => setTimeout(resolve, 150));
