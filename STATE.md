@@ -244,3 +244,10 @@
 - Added lazy-loaded image covers from the project's existing imported image media so recents have a meaningful visual preview without introducing a new thumbnail pipeline.
 - Corrected invalid CSS font shorthand in the Hub menu and rename field to explicit inherited font-family plus size/weight.
 - This polish is part of P11-04 and must pass its own exact-head CI run before the Project Hub is marked complete.
+
+
+### 2026-12-14 — Project Hub verified
+- Completed P11-04 on commit `a072fc8f757f65cdb1f1a6039989c885217fa792`; Actions run [#189](https://github.com/H1lol/Motion-Studio/actions/runs/49228093751) passed both native-tests and build jobs.
+- Verified native CMake configure/build/CTest, strict TypeScript, web UI tests, Android unit tests, debug and release APK builds, and `MotionStudio-debug-apk` artifact upload (42,936,141 bytes).
+- Project Hub now has Projects/Templates navigation, creation-first actions, searchable recent projects, previews using lazy-loaded imported image media when present, template selection, rename/duplicate/download, deliberate delete confirmation, and recoverable empty/search states.
+- No physical Android screenshot/device interaction run was available; viewport behavior still requires actual device validation in final P11-30/P9-08 audit.
