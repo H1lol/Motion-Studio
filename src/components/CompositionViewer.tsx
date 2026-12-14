@@ -142,7 +142,9 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
   const mediaInputRef = useRef<HTMLInputElement>(null);
   const viewerOverflowRef = useRef<HTMLDetailsElement | null>(null);
   const viewerOverflowTriggerRef = useRef<HTMLElement | null>(null);
-  const imageCacheRef = useRef<Map<string, HTMLImageElement>>(new Map());
+  const imageCacheRef = useRef<Map<string, { src: string; image: HTMLImageElement }>>(new Map());
+  const imageLoadRef = useRef<Map<string, { src: string; image: HTMLImageElement }>>(new Map());
+  const imageAssetSourcesRef = useRef<Map<string, string>>(new Map());
   const nativeFrameRef = useRef<{ version: number; img: HTMLImageElement } | null>(null);
   const renderVersionRef = useRef(0);
   const overlayStateRef = useRef({
@@ -257,19 +259,64 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
     };
   }, []);
 
-  // Preload image media assets into HTMLImageElement cache
+  // Keep decoded image memory bounded to the current project's image assets.
+  // Cancel obsolete loads and ignore late completions after a media item is removed
+  // or replaced while its previous data URL is still decoding.
   useEffect(() => {
+    const activeSources = new Map(
+      project.media.filter((asset) => asset.kind === 'image').map((asset) => [asset.id, asset.dataUrl]),
+    );
+    imageAssetSourcesRef.current = activeSources;
+
+    for (const [id, entry] of imageCacheRef.current) {
+      if (activeSources.get(id) !== entry.src) imageCacheRef.current.delete(id);
+    }
+    for (const [id, entry] of imageLoadRef.current) {
+      if (activeSources.get(id) === entry.src) continue;
+      entry.image.onload = null;
+      entry.image.onerror = null;
+      entry.image.src = '';
+      imageLoadRef.current.delete(id);
+    }
+
     for (const asset of project.media) {
-      if (asset.kind === 'image' && !imageCacheRef.current.has(asset.id)) {
-        const img = new Image();
-        img.src = asset.dataUrl;
-        img.onload = () => {
-          imageCacheRef.current.set(asset.id, img);
-          drawCanvasRef.current();
-        };
-      }
+      if (asset.kind !== 'image') continue;
+      const cached = imageCacheRef.current.get(asset.id);
+      if (cached?.src === asset.dataUrl) continue;
+      const pending = imageLoadRef.current.get(asset.id);
+      if (pending?.src === asset.dataUrl) continue;
+
+      const img = new Image();
+      const entry = { src: asset.dataUrl, image: img };
+      imageLoadRef.current.set(asset.id, entry);
+      img.onload = () => {
+        if (
+          imageLoadRef.current.get(asset.id)?.image !== img ||
+          imageAssetSourcesRef.current.get(asset.id) !== asset.dataUrl
+        ) return;
+        imageLoadRef.current.delete(asset.id);
+        imageCacheRef.current.set(asset.id, entry);
+        drawCanvasRef.current();
+      };
+      img.onerror = () => {
+        if (imageLoadRef.current.get(asset.id)?.image === img) {
+          imageLoadRef.current.delete(asset.id);
+        }
+      };
+      img.src = asset.dataUrl;
     }
   }, [project.media]);
+
+  useEffect(() => () => {
+    for (const { image } of imageLoadRef.current.values()) {
+      image.onload = null;
+      image.onerror = null;
+      image.src = '';
+    }
+    imageLoadRef.current.clear();
+    imageCacheRef.current.clear();
+    imageAssetSourcesRef.current.clear();
+  }, []);
 
   const aspect = project.width / project.height;
   const renderSize = getCompositionRenderSize(project.width, project.height, aspect >= 1 ? 720 : 480);
@@ -502,7 +549,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
             target.setLineDash([]);
           }
         } else if (layer.type === 'image' && layer.mediaId) {
-          const img = imageCacheRef.current.get(layer.mediaId);
+          const img = imageCacheRef.current.get(layer.mediaId)?.image;
           const w = (layer.width ?? 480) * scaleX;
           const h = (layer.height ?? 270) * scaleY;
           if (img && img.complete) {

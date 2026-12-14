@@ -473,3 +473,9 @@
 - Project import now rejects duplicate IDs across layers, media, markers, graph nodes/edges, effects, masks, keyframes, and captions; it also rejects dangling graph edges, missing media references, missing parent-layer references, and malformed caption timing. This prevents ambiguous selections, wrong-object edits, and broken graph references after importing externally authored files.
 - Text-based export downloads now keep their object URL alive for a short handoff window and attach the anchor before clicking. Immediate same-task revocation could race Android WebView/mobile browser download handling.
 - Regression tests added for duplicate IDs, dangling references, malformed caption ranges. CI validation pending.
+
+
+### 2026-12-14 — Viewer image cache lifecycle fix
+- The composition viewer now evicts decoded image entries when their media item is removed or replaced, cancels obsolete pending decodes, and ignores late image-load callbacks that no longer match the active project media source.
+- Viewer teardown clears pending image handlers and releases cached image references, preventing media from prior projects from remaining pinned by a long-lived editor session.
+- Added regression coverage for removed/replaced media sources and empty-cache/project cases. CI validation pending.
