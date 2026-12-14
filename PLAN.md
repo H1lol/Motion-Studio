@@ -205,4 +205,4 @@ These are finer-grained delivery units under P11-06/P11-08/P11-09; completing on
 - [ ] P14-03 Reject imported duplicate IDs and dangling graph connections with clear import errors and regression tests.
 
 
-- [ ] P14-02 Migrate remaining user-created mask, caption, snapshot, template, effect-instance, script-generated, and render-job IDs to the shared generator.
+- [x] P14-02 Migrate mask, roto, caption, template, effect-instance, script-generated, and render-job IDs to the shared generator. Snapshot and job IDs are included in this pass.

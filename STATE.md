@@ -459,3 +459,10 @@
 ### 2026-12-14 — Remaining UI object IDs migrated, candidate
 - Migrated inspector masks, viewer roto masks, export jobs, timeline caption cues, and template-created project IDs to `createUniqueId`; the template-local ID helper now delegates to the same generator.
 - P14-02 remains open for script-generated node/caption IDs and effect-instance IDs before the second validation pass.
+
+
+### 2026-12-14 — Script/effect object ID migration candidate
+- Migrated script-created graph nodes and caption cues to `createUniqueId`.
+- Migrated effect instances to prefixed UUID-backed IDs instead of short random-only suffixes.
+- Added script integration coverage for distinct node/caption IDs and a rapid 1,200-instance effect ID uniqueness test.
+- P14-02 remains pending the exact-head CI run; P12-07 remains open until imported duplicate IDs are rejected too.
