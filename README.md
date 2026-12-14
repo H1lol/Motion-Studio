@@ -11,8 +11,8 @@ Open-source NLE + motion graphics engine.
 
 ## Install the debug APK
 
-1. [GitHub Actions](https://github.com/H1lol/Motion-Studio/actions) → latest **Android APK** run  
-2. Artifact **MotionStudio-debug-apk** → install on device  
+1. [GitHub Actions](https://github.com/H1lol/Motion-Studio/actions) → latest **Android APK** run on `main`  
+2. Artifact **MotionStudio-debug-apk** (and release when published) → install on device  
 3. Package id: `com.motionstudio.app`
 
 See **[GETTING_STARTED.md](GETTING_STARTED.md)** for bridge methods, export, and desktop builds.
@@ -21,6 +21,8 @@ See **[GETTING_STARTED.md](GETTING_STARTED.md)** for bridge methods, export, and
 
 ```bash
 npm install
+npm run lint    # tsc --noEmit
+npm test        # engine unit tests
 npm run dev
 npm run build   # Gradle syncs dist/ into the APK
 ```
@@ -40,5 +42,14 @@ ctest --test-dir build --output-on-failure
 - Dense NLE chrome: timeline, nodes (Keying / Stylize / Glow / Utility), color scopes, audio mixer, export queue.
 - Effects: chroma key + spill, unsharp, poster-edge, light leak, grain, and more (CPU path).
 - Device export: MediaCodec MP4 via bridge + FileProvider share sheet.
+
+## Contributing / multi-agent
+
+Several agents work in parallel. Read **[AGENT_COORD.md](AGENT_COORD.md)** before large UI edits.
+
+Open review branches:
+
+- [PR #1](https://github.com/H1lol/Motion-Studio/pull/1) — mobile workstation redesign  
+- [PR #2](https://github.com/H1lol/Motion-Studio/pull/2) — mobile timeline + viewer fit  
 
 Engine detail and milestones: `ms/MotionStudio_Rebuild/README.md`.
