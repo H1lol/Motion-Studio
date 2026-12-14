@@ -128,3 +128,31 @@ test('does not write a stale localStorage shadow after IndexedDB becomes authori
   if (!result.ok) assert.equal(result.reason, 'unavailable');
   assert.deepEqual(legacy.values, [{ id: 'stale-copy' }]);
 });
+
+
+test('does not open a stale fallback copy when the marked primary IndexedDB cannot be read', async () => {
+  const db: ProjectCollectionBackend<{ id: string }> = {
+    async read() { throw new Error('database temporarily unavailable'); },
+    async write() { throw new Error('database temporarily unavailable'); },
+  };
+  const legacy = legacyStorage([{ id: 'stale-local-copy' }], false, 'indexeddb');
+  await assert.rejects(
+    loadProjectCollection(db, legacy.legacy),
+    /saved project database is temporarily unavailable/i,
+  );
+  assert.deepEqual(legacy.values, [{ id: 'stale-local-copy' }]);
+  assert.equal(legacy.cleared, false);
+});
+
+test('does not replace a missing marked primary database with a stale fallback collection', async () => {
+  const db: ProjectCollectionBackend<{ id: string }> = {
+    async read() { return null; },
+    async write() { throw new Error('database missing'); },
+  };
+  const legacy = legacyStorage([{ id: 'stale-local-copy' }], false, 'indexeddb');
+  await assert.rejects(
+    loadProjectCollection(db, legacy.legacy),
+    /saved project database is temporarily unavailable/i,
+  );
+  assert.equal(legacy.cleared, false);
+});

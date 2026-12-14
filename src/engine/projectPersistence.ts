@@ -146,7 +146,7 @@ export async function loadProjectCollection<T>(
       return stored;
     }
 
-    if (preference === 'indexeddb' && previous.length === 0) {
+    if (preference === 'indexeddb') {
       throw new Error('The saved project database is temporarily unavailable or its collection is missing. Your projects have not been deleted; reopen Motion Studio and retry before creating or importing new projects.');
     }
 
@@ -160,7 +160,7 @@ export async function loadProjectCollection<T>(
     }
     return previous;
   } catch (error) {
-    if (preference === 'indexeddb' && previous.length === 0) throw error;
+    if (preference === 'indexeddb') throw error;
     // Unsupported/blocked IndexedDB on a legacy installation must not block opening.
     return previous;
   }
