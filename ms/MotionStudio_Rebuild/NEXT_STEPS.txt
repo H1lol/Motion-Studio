@@ -1,31 +1,29 @@
-Motion Studio — next steps (2026-12-12 night)
+Motion Studio — next steps (2026-12-14)
 
-Architecture (current):
+Architecture:
 - UI: TypeScript + Tailwind at repository root (WebView on Android)
 - Engine: C++17 in native/cpp
-- Bridge: JNI + window.MotionStudioNative JS bridge
-- No Compose / no Flutter UI path
+- Bridge: JNI + window.MotionStudioNative
+- Multi-agent coordination: see /AGENT_COORD.md
 
-Completed this session:
-1. Sample projects removed — home opens empty
-2. Home + design tokens densified (NLE chrome)
-3. Node graph expanded: Keying, Stylize, Glow, Utility operators
-4. Command palette, script console, settings, shortcuts, snapshots densified
-5. Export + Color + Audio workspaces densified
-6. New Project + Composition Settings modals densified
-7. Script presets: light leak stack, chroma key plate, title cascade
-8. Root README + android README (JS bridge path, not HTTP)
-9. Effects catalog includes chromakey+spill, unsharp, poster-edge, light leak, etc.
-10. JS bridge health/init/seek/render/export path on device
+Parallel lanes (do not stomp):
+- redesign/mobile-workstation-v2 — PR #1 mobile workstation redesign
+- fix/mobile-timeline-viewer — PR #2 timeline touch + viewer fit
+- main — engine quality, CI, timeline ops, effects tests, docs
 
-Next priority order:
-1. EditorShell header / workspace tab density pass
-2. TimelinePanel track density + marker chrome
-3. InspectorPanel effect-stack density (file is large — surgical pass)
-4. Device validation of APK export/share from WebView
-5. Golden-image re-baseline (CI continue-on-error today)
-6. Cache/proxy system (milestone 11+)
-7. Full GPU compositor path (not started)
-8. Nested sequences / multicam (not started)
+Completed on main (recent):
+- interpolator restored + Keying/Stylize graph summary evaluation
+- timelineOps: quantizeTimeToFrame, splitLayerAtTime + tests
+- effects catalog integrity tests (unique ids, pipeline wiring)
+- ScriptWorkspace JSX prompt fix (Vite build)
+- AGENT_COORD.md for multi-agent safety
+
+Next priority:
+1. Keep main CI green (npm test + Android APK)
+2. Merge redesign PRs when review-ready — avoid double-editing EditorShell/Timeline on main
+3. Device validation of export/share from WebView
+4. Wire splitLayerAtTime into EditorShell when redesign lands
+5. GPU compositor path (not started)
+6. Nested sequences / multicam (not started)
 
 Do not reintroduce auto-seeded sample compositions.
