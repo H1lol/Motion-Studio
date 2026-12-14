@@ -19,6 +19,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.core.content.FileProvider
 import com.motionstudio.app.export.BridgeExporter
+import com.motionstudio.app.export.ExportCancellationController
 import com.motionstudio.app.export.ExportSettings
 import com.motionstudio.app.native.NativeEngine
 import java.io.ByteArrayInputStream
@@ -38,6 +39,7 @@ import org.json.JSONObject
 class MainActivity : Activity() {
 
     private lateinit var webView: WebView
+    private val exportCancellation = ExportCancellationController()
     // Android WebView does not open <input type="file"> without a WebChromeClient.
     // Keep the callback until the system document picker returns a URI selection.
     private var pendingFileChooser: ValueCallback<Array<Uri>>? = null
@@ -126,7 +128,15 @@ class MainActivity : Activity() {
         return super.onKeyDown(keyCode, event)
     }
 
+    override fun onStop() {
+        // The native exporter polls this token once per frame. Leaving the
+        // foreground therefore cancels the encode and deletes its partial file.
+        exportCancellation.cancelActive()
+        super.onStop()
+    }
+
     override fun onDestroy() {
+        exportCancellation.cancelActive()
         pendingFileChooser?.onReceiveValue(null)
         pendingFileChooser = null
         try {
@@ -447,6 +457,8 @@ class MainActivity : Activity() {
          */
         @JavascriptInterface
         fun export(json: String): String {
+            val cancellation = exportCancellation.begin()
+                ?: return JSONObject().put("ok", false).put("error", "another native export is already running").toString()
             return try {
                 if (!NativeEngine.available) {
                     return JSONObject().put("ok", false).put("error", "native missing").toString()
@@ -494,6 +506,7 @@ class MainActivity : Activity() {
                     outFile = outFile,
                     settings = settings,
                     timelineEnd = timelineEnd,
+                    isCancelled = { exportCancellation.isCancelled(cancellation) },
                 )
 
                 if (result.cancelled) {
@@ -520,6 +533,8 @@ class MainActivity : Activity() {
                     .toString()
             } catch (t: Throwable) {
                 JSONObject().put("ok", false).put("error", t.message ?: "export failed").toString()
+            } finally {
+                exportCancellation.finish(cancellation)
             }
         }
 
