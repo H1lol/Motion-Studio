@@ -321,3 +321,8 @@
 ### 2026-12-14 — Save feedback typecheck correction
 - Actions run #200 on `58d89bb00c14f605932fcf9681ecb40b6220b0ee` passed native CMake/CTest but caught a setter-name mismatch after renaming the shared feedback state from import-only to app-wide feedback.
 - Renamed the remaining React state setter to `setAppFeedback`. P12-03 remains unverified until the corrected exact-head CI run passes.
+
+
+### 2026-12-14 — Save feedback rename completion
+- Actions run #201 on `3657b699b2e2df9539d49ee816dbf91fab0a9081` found remaining calls to the previous `setImportFeedback` name in import error/success paths; native tests had passed, TypeScript blocked the build.
+- Updated all remaining import and storage feedback call sites to the single `setAppFeedback` setter. P12-03 remains pending exact-head full CI.

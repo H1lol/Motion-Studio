@@ -198,28 +198,28 @@ export function App() {
   const handleImportProjectFile = (file: File) => {
     const reader = new FileReader();
     reader.onerror = () => {
-      setImportFeedback(`Could not open “${file.name}”: the file could not be read.`);
+      setAppFeedback(`Could not open “${file.name}”: the file could not be read.`);
     };
     reader.onabort = () => {
-      setImportFeedback(`Import of “${file.name}” was cancelled.`);
+      setAppFeedback(`Import of “${file.name}” was cancelled.`);
     };
     reader.onload = () => {
       let parsed: unknown;
       try {
         const source = typeof reader.result === 'string' ? reader.result : '';
         if (!source.trim()) {
-          setImportFeedback(`Could not open “${file.name}”: the file is empty.`);
+          setAppFeedback(`Could not open “${file.name}”: the file is empty.`);
           return;
         }
         parsed = JSON.parse(source) as unknown;
       } catch {
-        setImportFeedback(`Could not open “${file.name}”: this is not valid project JSON.`);
+        setAppFeedback(`Could not open “${file.name}”: this is not valid project JSON.`);
         return;
       }
 
       const validation = validateImportedProject(parsed);
       if (!validation.ok) {
-        setImportFeedback(`Could not open “${file.name}”: ${validation.message}`);
+        setAppFeedback(`Could not open “${file.name}”: ${validation.message}`);
         return;
       }
 
@@ -230,12 +230,12 @@ export function App() {
       };
       setProjects((list) => [imported, ...list]);
       openProject(imported.id);
-      setImportFeedback(`Opened project “${imported.name}”.`);
+      setAppFeedback(`Opened project “${imported.name}”.`);
     };
     try {
       reader.readAsText(file);
     } catch {
-      setImportFeedback(`Could not open “${file.name}”: the file could not be read.`);
+      setAppFeedback(`Could not open “${file.name}”: the file could not be read.`);
     }
   };
 
@@ -243,7 +243,7 @@ export function App() {
     const selectedFiles = Array.from(files);
     if (selectedFiles.length === 0) return;
 
-    setImportFeedback(null);
+    setAppFeedback(null);
     const importedAssets: MediaAsset[] = [];
     let unsupportedCount = 0;
     let unreadableCount = 0;
@@ -286,7 +286,7 @@ export function App() {
 
     const project = createMediaImportProject(importedAssets);
     if (!project) {
-      setImportFeedback(
+      setAppFeedback(
         `No media was imported. ${unsupportedCount + unreadableCount} file(s) were unsupported or unreadable.`,
       );
       return;
@@ -295,7 +295,7 @@ export function App() {
     setProjects((list) => [project, ...list]);
     openProject(project.id);
     const skipped = unsupportedCount + unreadableCount;
-    setImportFeedback(
+    setAppFeedback(
       `Imported ${importedAssets.length} media file(s) into “${project.name}”.${skipped > 0 ? ` Skipped ${skipped} unsupported or unreadable file(s).` : ''}`,
     );
   };
@@ -376,7 +376,7 @@ export function App() {
           <button
             type="button"
             aria-label="Dismiss message"
-            onClick={() => setImportFeedback(null)}
+            onClick={() => setAppFeedback(null)}
             className="shrink-0 min-w-11 min-h-11 rounded-lg border"
             style={{ borderColor: 'var(--ms-border)', color: 'var(--ms-text-muted)' }}
           >
