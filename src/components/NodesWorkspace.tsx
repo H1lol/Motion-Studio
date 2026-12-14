@@ -111,6 +111,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(
     project.nodes[0]?.id ?? null,
   );
+  const previousProjectIdRef = useRef(project.id);
   const [linkingFrom, setLinkingFrom] = useState<{ nodeId: string; port: string } | null>(null);
   const [linkNotice, setLinkNotice] = useState<string | null>(null);
   const [linkPointer, setLinkPointer] = useState<{ x: number; y: number } | null>(null);
@@ -118,6 +119,25 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
   const [graphZoom, setGraphZoom] = useState(1);
   const [mobileNodePane, setMobileNodePane] = useState<'graph' | 'inspector'>('graph');
   const graphViewportRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const projectChanged = previousProjectIdRef.current !== project.id;
+    previousProjectIdRef.current = project.id;
+
+    setSelectedNodeId((current) =>
+      projectChanged
+        ? project.nodes[0]?.id ?? null
+        : reconcileSelectedId(current, project.nodes),
+    );
+    setLinkingFrom((current) =>
+      current && project.nodes.some((node) => node.id === current.nodeId) ? current : null,
+    );
+    if (projectChanged) {
+      setLinkPointer(null);
+      setLinkNotice(null);
+      setMobileNodePane('graph');
+    }
+  }, [project.id, project.nodes]);
 
   const dragRef = useRef<{
     id: string;

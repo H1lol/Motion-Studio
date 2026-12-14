@@ -359,3 +359,11 @@
 - Verification: native CMake configure/build/CTest; TypeScript typecheck; Web UI tests; Android unit tests; debug/release APK builds; `MotionStudio-debug-apk` upload (42,952,866 bytes).
 - Viewer now has a distinct Viewer identity and composition-dimensions pill, a labelled toolbar, more legible channel/zoom controls, a clearer Tools overflow for advanced controls, larger touch targets, and a viewport-fixed mobile overflow surface that respects safe-area/header offsets.
 - The viewer maintains its existing composition rendering and aspect-ratio/backing-store logic. Physical Android viewport checks remain part of final device validation.
+
+
+### 2026-12-14 — Stale selection recovery candidate
+- Found that `EditorShell.selectedLayerId` and `NodesWorkspace.selectedNodeId` were initialized once but not reconciled when undo/redo replaced object arrays or the active project changed. A selected object can disappear while the inspector/graph keeps its old ID.
+- Added pure `reconcileSelectedId` helper and tests for preserved, deleted, null, empty, and cross-document selections.
+- EditorShell now reconciles the layer selection after project updates and resets time/play state/pane/quick panel when the project ID changes.
+- NodesWorkspace now reconciles selected nodes, clears stale pending connection sources, and resets graph mobile pane/link preview when the project changes.
+- P12-04 remains pending exact-head CI and review of effect timing.

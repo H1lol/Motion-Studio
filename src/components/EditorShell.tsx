@@ -65,6 +65,7 @@ import {
   type WebmExportState,
 } from '../engine/webmExport';
 import { CompositionViewer } from './CompositionViewer';
+import { reconcileSelectedId } from '../engine/selectionState';
 import { TimelinePanel, type TimelineObjectKind } from './TimelinePanel';
 import { InspectorPanel } from './InspectorPanel';
 import { NodesWorkspace } from './NodesWorkspace';
@@ -152,6 +153,24 @@ export const EditorShell: React.FC<EditorShellProps> = ({
   const [selectedLayerId, setSelectedLayerId] = useState<string | null>(
     project.layers[0]?.id ?? null,
   );
+  const previousProjectIdRef = useRef(project.id);
+  useEffect(() => {
+    const projectChanged = previousProjectIdRef.current !== project.id;
+    previousProjectIdRef.current = project.id;
+
+    setSelectedLayerId((current) =>
+      projectChanged
+        ? project.layers[0]?.id ?? null
+        : reconcileSelectedId(current, project.layers),
+    );
+    if (projectChanged) {
+      setCurrentTime(0);
+      setIsPlaying(false);
+      setMobilePane('viewer');
+      setQuickPanel('none');
+      setMoreMenuOpen(false);
+    }
+  }, [project.id, project.layers]);
   const [snapEnabled, setSnapEnabled] = useState(settings.defaultSnap);
   const [showGrid, setShowGrid] = useState(false);
   const [showSafeAreas, setShowSafeAreas] = useState(settings.showSafeAreas);
