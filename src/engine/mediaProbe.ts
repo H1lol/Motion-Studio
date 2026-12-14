@@ -16,7 +16,17 @@ export function probeMediaDuration(
       if (settled) return;
       settled = true;
       window.clearTimeout(timer);
-      el.removeAttribute('src');
+      el.onloadedmetadata = null;
+      el.onerror = null;
+      try {
+        el.pause();
+        el.removeAttribute('src');
+        // load() aborts any pending metadata/decode work and releases the
+        // detached media element's source after a successful probe or timeout.
+        el.load();
+      } catch {
+        // Some WebViews reject load() during teardown; the probe is settled.
+      }
       resolve(value);
     };
     const timer = window.setTimeout(() => finish(null), timeoutMs);

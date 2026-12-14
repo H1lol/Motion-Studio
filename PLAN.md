@@ -191,6 +191,8 @@ Only mark bugs complete when reproduced or covered by a regression test. Add new
 
 - [ ] P12-15 Pause transport/audio and cancel WebM recording when Android backgrounds the editor; test lifecycle policy and recorder cleanup.
 
+- [ ] P12-16 Reject stale native render responses after project/version changes, release late decoded images, and dispose metadata-only media probes; add async lifecycle regression tests.
+
 ## Phase 13 — Edit surface implementation units
 These are finer-grained delivery units under P11-06/P11-08/P11-09; completing one does not imply the entire parent workspace is finished.
 

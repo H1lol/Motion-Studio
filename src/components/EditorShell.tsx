@@ -1171,7 +1171,8 @@ export const EditorShell: React.FC<EditorShellProps> = ({
             webmRafRef.current = requestAnimationFrame(tick);
           }
         };
-        webmRafRef.current = requestAnimationFrame(tick);
+        if (webmAbortRef.current || document.hidden) resolve();
+        else webmRafRef.current = requestAnimationFrame(tick);
       });
       webmStopResolveRef.current = null;
       if (webmRafRef.current !== null) {

@@ -496,3 +496,9 @@
 - Added an explicit document-visibility policy. When Android backgrounds the editor, active transport is paused, audio is stopped, the WebM frame loop is canceled/resolved, and an active MediaRecorder is stopped. Recorder/RAF references and audio capture are also cleaned on completion or editor teardown.
 - The in-editor media import path now uses the shared MIME/extension classifier; unknown files are no longer silently treated as images. Empty files and FileReader errors/aborts are counted and surfaced through the existing global feedback message while successfully imported items are retained.
 - Added deterministic policy tests for visible/hidden, active/idle and recording states. P12-15 remains pending exact-head CI and Android device lifecycle validation.
+
+
+### 2026-12-14 — Async render and media-probe lifecycle fix candidate
+- Native viewer render responses and decoded image callbacks now verify both request version and active project identity before updating the viewer. Late/stale images have their handlers cleared and source released instead of overwriting the newest decoded frame.
+- Metadata-only audio/video probes now remove event handlers, pause the detached element, clear its source and call `load()` to abort pending decode/fetch work on success, error or timeout.
+- Added pure regression coverage for stale version, stale project, unmounted viewer, and current render acceptance. P12-16 remains pending exact-head CI and Android device validation.

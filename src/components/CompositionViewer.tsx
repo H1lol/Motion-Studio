@@ -55,6 +55,7 @@ import {
 } from '../engine/canvasInteraction';
 import { renderFrameViaNativeEngine, type NativeRenderResponse } from '../engine/nativeClient';
 import { resolvePointerEndAction, type PointerEndEvent } from '../engine/pointerLifecycle';
+import { isCurrentRenderResult } from '../engine/renderLifecycle';
 import { createUniqueId } from '../engine/uniqueId';
 import {
   applyEffectChain,
@@ -964,16 +965,33 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
 
       renderFrameViaNativeEngine(req.project, req.currentTime, req.width, req.height)
         .then((res) => {
-          if (!nativePumpRef.current.mounted) return;
+          const requestIsCurrent = () => isCurrentRenderResult({
+            mounted: nativePumpRef.current.mounted,
+            requestVersion: req.version,
+            currentVersion: renderVersionRef.current,
+            requestProjectId: req.project.id,
+            currentProjectId: latestProjectIdRef.current,
+          });
+          if (!requestIsCurrent()) return;
           if (res.ok && res.framePngDataUrl) {
             nativePumpRef.current.onData?.(res);
             const img = new Image();
-            img.src = res.framePngDataUrl;
             img.onload = () => {
-              if (!nativePumpRef.current.mounted) return;
+              if (!requestIsCurrent()) {
+                img.onload = null;
+                img.onerror = null;
+                img.src = '';
+                return;
+              }
               nativeFrameRef.current = { version: req.version, img };
               drawCanvasRef.current();
             };
+            img.onerror = () => {
+              img.onload = null;
+              img.onerror = null;
+              if (nativeFrameRef.current?.img === img) nativeFrameRef.current = null;
+            };
+            img.src = res.framePngDataUrl;
           }
         })
         .catch(() => {
