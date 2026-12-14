@@ -74,6 +74,7 @@ export function App() {
   const [newProjectOpen, setNewProjectOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [saveStatus, setSaveStatus] = useState<'Saved' | 'Unsaved'>('Saved');
+  const [storageWarning, setStorageWarning] = useState<string | null>(null);
   const [undoStack, setUndoStack] = useState<MotionProject[]>([]);
   const [redoStack, setRedoStack] = useState<MotionProject[]>([]);
 
@@ -122,8 +123,12 @@ export function App() {
       try {
         localStorage.setItem(PROJECTS_KEY, JSON.stringify(projects));
         setSaveStatus('Saved');
+        setStorageWarning(null);
       } catch {
-        // Ignore quota errors
+        // Do not pretend the edit was saved when the browser storage is full.
+        setStorageWarning(
+          'Storage is full. Your last edits are not saved. Export the project, or remove large media and save again.',
+        );
       }
     }, 700);
     return () => window.clearTimeout(timer);
@@ -169,8 +174,11 @@ export function App() {
     try {
       localStorage.setItem(PROJECTS_KEY, JSON.stringify(projects));
       setSaveStatus('Saved');
+      setStorageWarning(null);
     } catch {
-      // Ignore
+      setStorageWarning(
+        'Storage is full. Your edits are not saved. Export the project, or remove large media and save again.',
+      );
     }
   };
 
@@ -299,6 +307,31 @@ export function App() {
           }
           onOpenSettings={() => setSettingsOpen(true)}
         />
+      )}
+
+      {storageWarning && (
+        <div
+          role="alert"
+          className="fixed left-2 right-2 z-[100] flex items-start gap-2 rounded-[8px] border px-3 py-2 text-[12px]"
+          style={{
+            top: 'calc(58px + env(safe-area-inset-top))',
+            backgroundColor: 'var(--ms-panel)',
+            borderColor: '#f59e0b',
+            color: 'var(--ms-text)',
+            boxShadow: 'var(--ms-shadow-elevated)',
+          }}
+        >
+          <span className="flex-1 leading-snug">{storageWarning}</span>
+          <button
+            type="button"
+            aria-label="Dismiss storage warning"
+            onClick={() => setStorageWarning(null)}
+            className="shrink-0 cursor-pointer px-1"
+            style={{ color: 'var(--ms-text-muted)' }}
+          >
+            ✕
+          </button>
+        </div>
       )}
 
       <NewProjectModal
