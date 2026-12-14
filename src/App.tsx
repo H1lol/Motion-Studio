@@ -19,6 +19,7 @@ import { SettingsModal } from './components/SettingsModal';
 import { EditorShell } from './components/EditorShell';
 
 const PROJECTS_KEY = 'motionstudio_projects_v1';
+const PROJECTS_BACKEND_KEY = 'motionstudio_projects_backend_v1';
 const SETTINGS_KEY = 'motionstudio_settings_v1';
 const LAST_PROJECT_KEY = 'motionstudio_last_project_v1';
 const projectBackend = createIndexedDbProjectBackend();
@@ -48,14 +49,33 @@ function loadStoredProjects(): MotionProject[] {
 }
 
 function writeLegacyProjects(projects: MotionProject[]) {
-  return persistProjects(PROJECTS_KEY, projects, () => window.localStorage);
+  const result = persistProjects(PROJECTS_KEY, projects, () => window.localStorage);
+  if (!result.ok) return result;
+  try {
+    localStorage.setItem(PROJECTS_BACKEND_KEY, 'legacy');
+    return result;
+  } catch {
+    return {
+      ok: false as const,
+      reason: 'unavailable' as const,
+      message: 'Save failed: the fallback storage marker could not be written. Keep this session open and export a project backup before retrying.',
+    };
+  }
 }
 
 function clearLegacyProjects() {
+  // Write the primary-store marker before deleting the old copy. If marking the
+  // database fails, leave the fallback untouched so it remains recoverable.
+  localStorage.setItem(PROJECTS_BACKEND_KEY, 'indexeddb');
+  localStorage.removeItem(PROJECTS_KEY);
+}
+
+function getLegacyProjectPreference(): 'legacy' | 'indexeddb' | 'none' {
   try {
-    localStorage.removeItem(PROJECTS_KEY);
+    const value = localStorage.getItem(PROJECTS_BACKEND_KEY);
+    return value === 'legacy' || value === 'indexeddb' ? value : 'none';
   } catch {
-    // IndexedDB already holds the project collection; cleanup is best effort.
+    return 'none';
   }
 }
 
@@ -89,6 +109,7 @@ function loadStoredSettings(): StudioSettings {
 export function App() {
   const [projects, setProjects] = useState<MotionProject[]>(loadStoredProjects);
   const [projectStoreReady, setProjectStoreReady] = useState(false);
+  const [projectStoreError, setProjectStoreError] = useState<string | null>(null);
   const projectsRef = useRef(projects);
   projectsRef.current = projects;
   const lastPersistedProjectsRef = useRef<MotionProject[]>(projects);
@@ -112,6 +133,7 @@ export function App() {
       read: loadStoredProjects,
       write: writeLegacyProjects,
       clear: clearLegacyProjects,
+      preference: getLegacyProjectPreference,
     }).then((stored) => {
       if (cancelled) return;
       const repaired = stored
@@ -126,8 +148,8 @@ export function App() {
       lastPersistedProjectsRef.current = repaired;
       setProjects(repaired);
       setActiveProjectId((current) => resolveProjectIdForCollection(repaired, current));
-    }).catch(() => {
-      // The legacy collection remains readable if IndexedDB cannot be opened.
+    }).catch((error) => {
+      setProjectStoreError(error instanceof Error ? error.message : 'Saved project storage could not be opened.');
     }).finally(() => {
       if (!cancelled) setProjectStoreReady(true);
     });
@@ -173,6 +195,7 @@ export function App() {
       read: loadStoredProjects,
       write: writeLegacyProjects,
       clear: clearLegacyProjects,
+      preference: getLegacyProjectPreference,
     }).then((result) => {
       if (result.ok) lastPersistedProjectsRef.current = snapshot;
       if (sequence !== saveSequenceRef.current) return;
@@ -374,6 +397,18 @@ export function App() {
       `Imported ${importedAssets.length} media file(s) into “${project.name}”.${skipped > 0 ? ` Skipped ${skipped} unsupported or unreadable file(s).` : ''}`,
     );
   };
+
+  if (projectStoreError) {
+    return (
+      <main className="min-h-screen flex items-center justify-center p-6" style={{ backgroundColor: 'var(--ms-bg)', color: 'var(--ms-text)' }} role="alert">
+        <section className="w-full max-w-md rounded-2xl border p-5 flex flex-col gap-4" style={{ backgroundColor: 'var(--ms-panel)', borderColor: 'var(--ms-border)' }}>
+          <h1 className="text-lg font-semibold">Saved projects are temporarily unavailable</h1>
+          <p className="text-sm leading-relaxed" style={{ color: 'var(--ms-text-muted)' }}>{projectStoreError}</p>
+          <button type="button" onClick={() => window.location.reload()} className="min-h-11 rounded-xl px-4 font-semibold" style={{ backgroundColor: 'var(--ms-accent)', color: 'var(--ms-accent-fg)' }}>Retry project storage</button>
+        </section>
+      </main>
+    );
+  }
 
   if (!projectStoreReady) {
     return (

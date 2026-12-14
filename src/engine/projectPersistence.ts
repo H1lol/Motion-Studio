@@ -10,12 +10,14 @@ export const PROJECT_AUTOSAVE_INTERVAL_MS = 10 * 60 * 1000;
 export interface ProjectCollectionBackend<T> {
   read(): Promise<T[] | null>;
   write(projects: T[]): Promise<void>;
+  canFallbackToLegacy?: () => boolean;
 }
 
 export interface LegacyProjectCollection<T> {
   read(): T[];
   write(projects: T[]): PersistenceResult;
   clear(): void;
+  preference?: () => 'legacy' | 'indexeddb' | 'none';
 }
 
 function openDatabase(factory: IDBFactory): Promise<IDBDatabase> {
@@ -53,8 +55,10 @@ export function createIndexedDbProjectBackend(
   },
 ): ProjectCollectionBackend<MotionProject> {
   const open = () => openDatabase(factoryProvider());
+  let indexedDbIsAuthoritative = false;
 
   return {
+    canFallbackToLegacy: () => !indexedDbIsAuthoritative,
     async read() {
       const database = await open();
       return new Promise<MotionProject[] | null>((resolve, reject) => {
@@ -73,6 +77,7 @@ export function createIndexedDbProjectBackend(
           const request = transaction.objectStore(COLLECTION_STORE).get(PROJECTS_COLLECTION_KEY);
           request.onsuccess = () => {
             value = Array.isArray(request.result) ? request.result as MotionProject[] : null;
+            if (value !== null) indexedDbIsAuthoritative = true;
           };
           request.onerror = () => finish(request.error ?? new Error('Could not read saved projects.'));
           transaction.oncomplete = () => finish();
@@ -98,7 +103,10 @@ export function createIndexedDbProjectBackend(
         try {
           const transaction = database.transaction(COLLECTION_STORE, 'readwrite');
           transaction.objectStore(COLLECTION_STORE).put(projects, PROJECTS_COLLECTION_KEY);
-          transaction.oncomplete = () => finish();
+          transaction.oncomplete = () => {
+            indexedDbIsAuthoritative = true;
+            finish();
+          };
           transaction.onerror = () => finish(transaction.error ?? new Error('Could not save projects.'));
           transaction.onabort = () => finish(transaction.error ?? new Error('Project save was aborted.'));
         } catch (error) {
@@ -116,6 +124,21 @@ export async function loadProjectCollection<T>(
   backend: ProjectCollectionBackend<T>,
   legacy: LegacyProjectCollection<T>,
 ): Promise<T[]> {
+  const previous = legacy.read();
+  const preference = legacy.preference?.() ?? 'none';
+
+  // A marked fallback was written after the IndexedDB snapshot failed.
+  // Restore it first; otherwise a stale database read could discard newer work.
+  if (preference === 'legacy' && previous.length > 0) {
+    try {
+      await backend.write(previous);
+      legacy.clear();
+    } catch {
+      // Keep the newer fallback as the readable source.
+    }
+    return previous;
+  }
+
   try {
     const stored = await backend.read();
     if (stored !== null) {
@@ -123,7 +146,10 @@ export async function loadProjectCollection<T>(
       return stored;
     }
 
-    const previous = legacy.read();
+    if (preference === 'indexeddb' && previous.length === 0) {
+      throw new Error('The saved project database is temporarily unavailable or its collection is missing. Your projects have not been deleted; reopen Motion Studio and retry before creating or importing new projects.');
+    }
+
     if (previous.length > 0) {
       try {
         await backend.write(previous);
@@ -133,9 +159,10 @@ export async function loadProjectCollection<T>(
       }
     }
     return previous;
-  } catch {
-    // Unsupported/blocked IndexedDB must never prevent the user opening a project.
-    return legacy.read();
+  } catch (error) {
+    if (preference === 'indexeddb' && previous.length === 0) throw error;
+    // Unsupported/blocked IndexedDB on a legacy installation must not block opening.
+    return previous;
   }
 }
 
@@ -151,8 +178,13 @@ export function saveProjectCollection<T>(
       legacy.clear();
       return { ok: true } as const;
     } catch {
-      // Old browsers/private modes can block IndexedDB. Retain the tested,
-      // quota-aware localStorage fallback for small documents.
+      if (backend.canFallbackToLegacy && !backend.canFallbackToLegacy()) {
+        return {
+          ok: false,
+          reason: 'unavailable',
+          message: 'Save failed: the existing project database could not be updated. Your last committed project copy is kept intact; the latest edits are still unsaved. Reopen the app or retry when device storage is available.',
+        };
+      }
       return legacy.write(projects);
     }
   });

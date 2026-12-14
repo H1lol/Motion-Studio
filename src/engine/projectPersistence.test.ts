@@ -16,7 +16,7 @@ function memoryBackend<T>(initial: T[] | null = null): ProjectCollectionBackend<
   };
 }
 
-function legacyStorage<T>(initial: T[] = [], failWrite = false) {
+function legacyStorage<T>(initial: T[] = [], failWrite = false, source: 'legacy' | 'indexeddb' | 'none' = 'none') {
   let values = initial;
   let cleared = false;
   const legacy: LegacyProjectCollection<T> = {
@@ -31,6 +31,7 @@ function legacyStorage<T>(initial: T[] = [], failWrite = false) {
       return { ok: true };
     },
     clear: () => { values = []; cleared = true; },
+    preference: () => source,
   };
   return { legacy, get values() { return values; }, get cleared() { return cleared; } };
 }
@@ -93,4 +94,37 @@ test('serializes project saves in call order and saves the latest collection las
     saveProjectCollection(backend, [{ id: 'second' }], legacy.legacy),
   ]);
   assert.deepEqual(saved, [['first'], ['second']]);
+});
+
+
+test('a newer marked fallback is restored before an older IndexedDB snapshot', async () => {
+  const db = memoryBackend([{ id: 'older-database-copy' }]);
+  const legacy = legacyStorage([{ id: 'newer-fallback-copy' }], false, 'legacy');
+  const loaded = await loadProjectCollection(db, legacy.legacy);
+  assert.deepEqual(loaded, [{ id: 'newer-fallback-copy' }]);
+  assert.deepEqual(await db.read(), [{ id: 'newer-fallback-copy' }]);
+  assert.equal(legacy.cleared, true);
+});
+
+test('does not present an empty collection when known primary storage is unavailable', async () => {
+  const db: ProjectCollectionBackend<{ id: string }> = {
+    async read() { throw new Error('database closed'); },
+    async write() { throw new Error('database closed'); },
+    canFallbackToLegacy: () => false,
+  };
+  const legacy = legacyStorage<{ id: string }>([], false, 'indexeddb');
+  await assert.rejects(loadProjectCollection(db, legacy.legacy), /saved project database is temporarily unavailable/i);
+});
+
+test('does not write a stale localStorage shadow after IndexedDB becomes authoritative', async () => {
+  const db: ProjectCollectionBackend<{ id: string }> = {
+    async read() { return [{ id: 'last-saved' }]; },
+    async write() { throw new Error('quota'); },
+    canFallbackToLegacy: () => false,
+  };
+  const legacy = legacyStorage<{ id: string }>([{ id: 'stale-copy' }], false, 'indexeddb');
+  const result = await saveProjectCollection(db, [{ id: 'unsaved-new' }], legacy.legacy);
+  assert.equal(result.ok, false);
+  if (!result.ok) assert.equal(result.reason, 'unavailable');
+  assert.deepEqual(legacy.values, [{ id: 'stale-copy' }]);
 });

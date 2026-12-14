@@ -515,3 +515,9 @@
 - Replaced the 700 ms write-after-every-edit debounce with the documented ten-minute autosave interval. Changes become visibly Unsaved immediately; the timer writes only when the current immutable project collection differs from the last persisted snapshot.
 - Manual Save remains immediate. When the page is backgrounded, the app also attempts an immediate recovery write so Android timer throttling does not defer the next scheduled save.
 - The IndexedDB write queue and sequence guard prevent stale save completions from marking newer work as saved. P12-18 remains pending exact-head CI and Android lifecycle validation.
+
+
+### 2026-12-14 — IndexedDB stale-fallback protection candidate
+- Added a source marker for legacy fallback versus primary IndexedDB storage. A marked localStorage fallback is restored into IndexedDB before an older database snapshot can supersede it.
+- Once IndexedDB is primary, failed writes no longer create competing stale localStorage copies. If the primary store becomes unreadable and no fallback is available, app startup shows a retry/error surface instead of an empty Project Hub that could overwrite hidden data.
+- Added regression tests for newer fallback precedence, fail-closed recovery, and refusing a stale fallback after IndexedDB becomes authoritative. P12-19 remains pending exact-head CI and physical Android storage validation.

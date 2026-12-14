@@ -197,6 +197,8 @@ Only mark bugs complete when reproduced or covered by a regression test. Add new
 
 - [ ] P12-18 Align autosave with the 10-minute project policy; keep edits visibly unsaved, persist on interval, and attempt a recovery save on Android background.
 
+- [ ] P12-19 Prevent stale localStorage fallback copies from overwriting newer IndexedDB projects after an outage; fail closed when known primary storage is unavailable.
+
 ## Phase 13 — Edit surface implementation units
 These are finer-grained delivery units under P11-06/P11-08/P11-09; completing one does not imply the entire parent workspace is finished.
 
