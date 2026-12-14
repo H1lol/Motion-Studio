@@ -521,3 +521,8 @@
 - Added a source marker for legacy fallback versus primary IndexedDB storage. A marked localStorage fallback is restored into IndexedDB before an older database snapshot can supersede it.
 - Once IndexedDB is primary, failed writes no longer create competing stale localStorage copies. If the primary store becomes unreadable and no fallback is available, app startup shows a retry/error surface instead of an empty Project Hub that could overwrite hidden data.
 - Added regression tests for newer fallback precedence, fail-closed recovery, and refusing a stale fallback after IndexedDB becomes authoritative. P12-19 remains pending exact-head CI and physical Android storage validation.
+
+
+### 2026-12-14 — Authoritative project-store cleanup isolation
+- Separated IndexedDB reads from best-effort localStorage cleanup. A successful read from the primary database remains authoritative even when WebView storage cleanup fails; cleanup errors no longer redirect startup to an older fallback snapshot.
+- Added a regression test for blocked legacy cleanup. P12-19 remains pending exact-head CI and Android storage validation.

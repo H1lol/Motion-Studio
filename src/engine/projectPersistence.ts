@@ -127,43 +127,60 @@ export async function loadProjectCollection<T>(
   const previous = legacy.read();
   const preference = legacy.preference?.() ?? 'none';
 
-  // A marked fallback was written after the IndexedDB snapshot failed.
-  // Restore it first; otherwise a stale database read could discard newer work.
+  // A marked fallback was written after an IndexedDB snapshot failed. Restore
+  // it before reading the older primary record.
   if (preference === 'legacy' && previous.length > 0) {
     try {
       await backend.write(previous);
-      legacy.clear();
-    } catch {
-      // Keep the newer fallback as the readable source.
-    }
-    return previous;
-  }
-
-  try {
-    const stored = await backend.read();
-    if (stored !== null) {
-      legacy.clear();
-      return stored;
-    }
-
-    if (preference === 'indexeddb') {
-      throw new Error('The saved project database is temporarily unavailable or its collection is missing. Your projects have not been deleted; reopen Motion Studio and retry before creating or importing new projects.');
-    }
-
-    if (previous.length > 0) {
       try {
-        await backend.write(previous);
         legacy.clear();
       } catch {
-        // Keep the old copy intact; the caller can continue with the fallback.
+        // IndexedDB now contains the fallback copy; failed cleanup must not
+        // make this loader return a potentially stale record.
       }
+    } catch {
+      // The newer fallback remains the readable source.
     }
     return previous;
+  }
+
+  let stored: T[] | null;
+  try {
+    stored = await backend.read();
   } catch (error) {
     if (preference === 'indexeddb') throw error;
-    // Unsupported/blocked IndexedDB on a legacy installation must not block opening.
+    // Old installations can continue from their legacy collection if IndexedDB
+    // is unavailable. A known primary IndexedDB store must fail closed.
     return previous;
   }
+
+  if (stored !== null) {
+    try {
+      legacy.clear();
+    } catch {
+      // The read result is already authoritative. A failed best-effort cleanup
+      // must never cause an older localStorage copy to replace it.
+    }
+    return stored;
+  }
+
+  if (preference === 'indexeddb') {
+    throw new Error('The saved project database is temporarily unavailable or its collection is missing. Your projects have not been deleted; reopen Motion Studio and retry before creating or importing new projects.');
+  }
+
+  if (previous.length > 0) {
+    try {
+      await backend.write(previous);
+      try {
+        legacy.clear();
+      } catch {
+        // The committed IndexedDB copy remains authoritative on next launch.
+      }
+    } catch {
+      // Keep the old copy intact; the caller can continue with the fallback.
+    }
+  }
+  return previous;
 }
 
 /** Serialize writes so a slow earlier save cannot overwrite a newer project list. */

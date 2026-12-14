@@ -156,3 +156,21 @@ test('does not replace a missing marked primary database with a stale fallback c
   );
   assert.equal(legacy.cleared, false);
 });
+
+
+test('uses authoritative IndexedDB data even when clearing a stale fallback fails', async () => {
+  const backend: ProjectCollectionBackend<{ id: string }> = {
+    async read() { return [{ id: 'new-database-project' }]; },
+    async write() {},
+  };
+  const legacy: LegacyProjectCollection<{ id: string }> = {
+    read: () => [{ id: 'stale-local-project' }],
+    write: () => ({ ok: true }),
+    clear: () => { throw new Error('localStorage cleanup blocked'); },
+    preference: () => 'none',
+  };
+  assert.deepEqual(
+    await loadProjectCollection(backend, legacy),
+    [{ id: 'new-database-project' }],
+  );
+});

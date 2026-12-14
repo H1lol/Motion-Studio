@@ -199,6 +199,8 @@ Only mark bugs complete when reproduced or covered by a regression test. Add new
 
 - [ ] P12-19 Prevent stale localStorage fallback copies from overwriting newer IndexedDB projects after an outage; fail closed when known primary storage is unavailable.
 
+- [ ] P12-20 Remove misleading native render pause/cancel/progress controls until the bridge exposes real asynchronous progress and cancellation; report actual completion/failure state.
+
 ## Phase 13 — Edit surface implementation units
 These are finer-grained delivery units under P11-06/P11-08/P11-09; completing one does not imply the entire parent workspace is finished.
 
