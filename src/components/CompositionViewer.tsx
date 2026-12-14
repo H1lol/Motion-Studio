@@ -1602,7 +1602,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
           role="region"
           aria-label={`Selected layer tools for ${selectedLayer.name}`}
           data-testid="selected-layer-context-sheet"
-          className="ms-layer-quickbar border-t px-3 py-1.5 flex flex-col gap-1.5 shrink-0"
+          className={`ms-layer-quickbar ${quickPanel !== 'none' ? 'is-expanded' : ''} border-t px-3 py-1.5 flex flex-col gap-1.5 shrink-0`}
           style={{ backgroundColor: 'var(--ms-panel-alt)', borderColor: 'var(--ms-border)' }}
         >
           <div className="ms-layer-quickbar-main flex flex-wrap items-center justify-between gap-2 text-[11px]">

@@ -485,3 +485,8 @@
 - User-provided Android screenshot exposed a viewer stage constrained by a multi-row selected-layer strip and a redundant timeline object-creation rail. The canvas was correctly using Fit, but Fit only had a short measured stage available.
 - Phone CSS now makes the viewer and stage consume remaining flex space, keeps layer identity and actions on one horizontally scrollable row, moves expanded detail controls into a bounded scroll region, hides the duplicate object shelf (the Edit action shelf and Add Layer menu remain), and gives the timeline a compact but usable track area.
 - Added a named timeline toolbar landmark. P13-06 remains pending exact-head CI and physical-device screenshot validation; no claim is made that a browser screenshot has been captured after the change.
+
+
+### 2026-12-14 — Expanded layer tool reachability correction
+- The compact one-row phone layer strip now advertises its expanded state to CSS. Opening Move, Style, or Border keeps the corresponding controls reachable in a bounded vertically scrollable surface instead of clipping them behind the compact-strip height cap.
+- This follow-up is part of P13-06 and is pending exact-head CI.

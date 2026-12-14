@@ -1658,3 +1658,5 @@
   .ms-timeline-panel:not(.ms-timeline-collapsed){height:clamp(144px,28dvh,184px)!important;min-height:144px!important;max-height:31dvh!important}
 }
 @media(prefers-reduced-motion:reduce){.ms-layer-actions button{transition:none!important}}
+
+@media(max-width:640px){.ms-layer-quickbar.is-expanded{max-height:min(36dvh,280px)!important;overflow-y:auto!important;overscroll-behavior:contain!important}.ms-layer-quickbar.is-expanded .ms-layer-detail-panel{max-height:none!important;overflow:visible!important}}
