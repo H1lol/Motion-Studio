@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {
   exportCaptionsToSrt,
   exportCaptionsToVtt,
+  exportMarkersToCsv,
+  exportMarkersToFcpxml,
   exportProjectToEdl,
   exportProjectToLottie,
   exportProjectToObj,
@@ -49,4 +51,21 @@ test('exportProjectToEdl and exportProjectToObj emit valid CMX3600 EDL and Wavef
   assert.match(obj, /^# MotionStudio 3D Scene Export/m);
   assert.match(obj, /^v /m);
   assert.match(obj, /^f /m);
+});
+
+test('marker CSV and FCPXML-lite export include labels and timing', () => {
+  const markers = [
+    { id: 'm1', time: 1.25, label: 'Hit', color: '#ff00aa' },
+    { id: 'm2', time: 0.5, label: 'Intro', color: '#00ffaa' },
+  ];
+  const csv = exportMarkersToCsv(markers);
+  assert.match(csv, /time_sec,label,color/);
+  assert.ok(csv.indexOf('0.500') < csv.indexOf('1.250'));
+
+  const project = createStarterProjects()[0];
+  project.markers = markers;
+  const xml = exportMarkersToFcpxml(project);
+  assert.match(xml, /fcpxml version="1.9"/);
+  assert.match(xml, /value="Intro"/);
+  assert.match(xml, /value="Hit"/);
 });
