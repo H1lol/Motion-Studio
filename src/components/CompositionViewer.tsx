@@ -43,6 +43,7 @@ import {
   computeRotationAngleDeg,
   computeScaledTransform,
   getLayerBaseBounds,
+  getSelectionHandleRadiusComp,
   getLayersAtPoint,
   hitTestLayerAtPoint,
   hitTestSelectionHandles,
@@ -945,7 +946,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
 
     // 1. Check active selection gizmo handles first (Rotate knob / Corner Scale / Move)
     const selectedLayer = project.layers.find((l) => l.id === selectedLayerId);
-    const handleRadiusComp = Math.max(30, (project.width / Math.max(300, canvas.getBoundingClientRect().width)) * 18);
+    const handleRadiusComp = getSelectionHandleRadiusComp(project.width, canvas.getBoundingClientRect().width);
     if (selectedLayer && !e.altKey) {
       const handleHit = hitTestSelectionHandles(
         selectedLayer,
@@ -1049,7 +1050,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
     if (!drag) {
       const sel = project.layers.find((l) => l.id === selectedLayerId);
       if (sel && !rotoEdit) {
-        const handleRadiusComp = Math.max(30, (project.width / Math.max(300, rect.width)) * 18);
+        const handleRadiusComp = getSelectionHandleRadiusComp(project.width, rect.width);
         const h = hitTestSelectionHandles(sel, currentTime, px, py, project.layers, project, handleRadiusComp);
         if (h === 'rotate') setHoverCursor('grab');
         else if (h === 'scale-nw' || h === 'scale-se') setHoverCursor('nwse-resize');
