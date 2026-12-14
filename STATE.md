@@ -326,3 +326,10 @@
 ### 2026-12-14 — Save feedback rename completion
 - Actions run #201 on `3657b699b2e2df9539d49ee816dbf91fab0a9081` found remaining calls to the previous `setImportFeedback` name in import error/success paths; native tests had passed, TypeScript blocked the build.
 - Updated all remaining import and storage feedback call sites to the single `setAppFeedback` setter. P12-03 remains pending exact-head full CI.
+
+
+### 2026-12-14 — Save/autosave failure reporting verified
+- Completed P12-03 on exact head `10635ba10ac641876b78d38c306d602606dd09a5`; Actions run [#202](https://github.com/H1lol/Motion-Studio/actions/runs/49233106119) passed both jobs.
+- Validation: CMake configure/build/CTest, TypeScript typecheck, Web UI tests (including `storagePersistence.test.ts`), Android unit tests, debug/release APK builds, `MotionStudio-debug-apk` upload (42,949,399 bytes).
+- Manual Save and autosave now report serialization, storage-quota, and blocked-storage failures. The editor marks save failure visibly and exposes recovery guidance rather than silently reporting success.
+- Manual save clears the error state on success. The autosave initial-load guard now works when autosave starts disabled and is enabled later.
