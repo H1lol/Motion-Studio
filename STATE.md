@@ -391,3 +391,10 @@
 - On phones the sheet has a clear selected-layer row, reorder affordances, a horizontally scrolling thumb-friendly action shelf, and bounded detail controls with a separate horizontal scroll surface. The viewer remains visible rather than being buried by an unbounded desktop-style strip.
 - Added 42–46px mobile target sizing, safe-area bottom padding, sticky visual separation, reduced-motion handling, and visible focus styles.
 - P13-03 remains pending exact-head CI and later Android device validation.
+
+
+### 2026-12-14 — Selected-layer contextual sheet verified
+- Completed P13-03 on exact head `6b0b6d9f85a1f99fcf98d48b76377fac8057fd8a`; Actions run [#212](https://github.com/H1lol/Motion-Studio/actions/runs/49237164135) passed both jobs.
+- Verification: CMake configure/build/CTest; strict TypeScript; web UI tests; Android unit tests; debug/release APK builds; `MotionStudio-debug-apk` upload (42,955,385 bytes).
+- The selected-layer region now keeps a persistent layer selector and reorder controls, offers touch-sized Move, Style, Border, Keyframe, Effects, Duplicate and Delete actions, exposes pressed state/control relationships for detail panels, and provides bounded horizontally scrollable details on phones.
+- Android device screenshots and in-hand layout validation remain unperformed; P13-03 is code/CI complete, not a claim of physical-device sign-off.
