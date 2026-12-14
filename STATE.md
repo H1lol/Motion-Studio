@@ -270,3 +270,10 @@
 - Completed P11-05 on refined head `bca473258fa83ec1215b4aab6bdcd66efd7c93d3`; Actions run [#192](https://github.com/H1lol/Motion-Studio/actions/runs/49229062932) passed all native and Android jobs.
 - Verification: CMake configure/build/CTest; TypeScript typecheck; web UI tests; Android unit tests; debug/release APK builds; `MotionStudio-debug-apk` artifact upload (42,940,103 bytes).
 - Editor top bar and workspace rail now use compact touch controls, clear project/save identity, persistent undo/redo/save/export, a labelled More menu for low-frequency actions, Escape/outside dismissal, focus restoration, and a horizontally scrollable icon-labelled workspace selector. Viewer/Properties remains an explicit mode switch.
+
+
+### 2026-12-14 — Mobile Edit action shelf candidate
+- Added a touch-first horizontal action shelf to the Edit workspace, placed between the main stage and timeline dock. It exposes only existing operations: selection, Media inspector, Audio workspace, add Text, add Shape, Effects inspector, Adjust/Properties inspector, and multi-file Import.
+- Moved the hidden media file input outside the desktop-only tool rail so the phone Import action is backed by a visible DOM owner rather than relying on an input nested under a hidden rail.
+- Added 44px+ hit areas, active/pressed state for panel actions, horizontal scrolling, safe-area padding, and reduced-motion behavior.
+- This is the first P11-06 Edit-surface candidate; CI and follow-up interaction review are required before completion.

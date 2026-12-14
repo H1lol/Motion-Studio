@@ -1640,20 +1640,21 @@ export const EditorShell: React.FC<EditorShellProps> = ({
               >
                 <Layers className="w-4 h-4" />
               </button>
-              <input
-                ref={mediaInputRef}
-                type="file"
-                accept="image/*,video/*,audio/*"
-                multiple
-                className="hidden"
-                onChange={(e) => {
-                  if (e.target.files && e.target.files.length > 0) {
-                    handleImportMedia(e.target.files);
-                  }
-                  e.target.value = '';
-                }}
-              />
+
             </div>
+            <input
+              ref={mediaInputRef}
+              type="file"
+              accept="image/*,video/*,audio/*"
+              multiple
+              className="hidden"
+              onChange={(e) => {
+                if (e.target.files && e.target.files.length > 0) {
+                  handleImportMedia(e.target.files);
+                }
+                e.target.value = '';
+              }}
+            />
 
             {/* Center Viewport: Script, Nodes, 3D Stage, or Composition Viewer */}
             <div className={`ms-editor-viewport ${mobilePane === 'viewer' || workspace === 'Script' || workspace === 'Nodes' ? 'flex' : 'hidden lg:flex'} flex-1 min-h-0 min-w-0 flex-col`}>
@@ -1831,6 +1832,72 @@ export const EditorShell: React.FC<EditorShellProps> = ({
               </div>
             )}
           </div>
+
+          {workspace === 'Edit' && (
+            <nav className="ms-mobile-action-shelf" aria-label="Editing tools">
+              <button
+                type="button"
+                onClick={() => setActiveTool('select')}
+                aria-pressed={activeTool === 'select'}
+                className={activeTool === 'select' ? 'is-active' : ''}
+              >
+                <MousePointer className="h-5 w-5" />
+                <span>Select</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => { setInspectorTab('media'); setMobilePane('inspector'); }}
+                aria-pressed={mobilePane === 'inspector' && inspectorTab === 'media'}
+                className={mobilePane === 'inspector' && inspectorTab === 'media' ? 'is-active' : ''}
+              >
+                <ImagePlus className="h-5 w-5" />
+                <span>Media</span>
+              </button>
+              <button type="button" onClick={() => switchWorkspace('Audio')}>
+                <Volume2 className="h-5 w-5" />
+                <span>Audio</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => { addLayer('text'); setMobilePane('viewer'); }}
+              >
+                <Type className="h-5 w-5" />
+                <span>Text</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => { addLayer('shape'); setMobilePane('viewer'); }}
+              >
+                <Square className="h-5 w-5" />
+                <span>Shape</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => { setInspectorTab('effects'); setMobilePane('inspector'); }}
+                aria-pressed={mobilePane === 'inspector' && inspectorTab === 'effects'}
+                className={mobilePane === 'inspector' && inspectorTab === 'effects' ? 'is-active' : ''}
+              >
+                <Sparkles className="h-5 w-5" />
+                <span>Effects</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => { setInspectorTab('inspector'); setMobilePane('inspector'); }}
+                aria-pressed={mobilePane === 'inspector' && inspectorTab === 'inspector'}
+                className={mobilePane === 'inspector' && inspectorTab === 'inspector' ? 'is-active' : ''}
+              >
+                <Sliders className="h-5 w-5" />
+                <span>Adjust</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => mediaInputRef.current?.click()}
+              >
+                <Download className="h-5 w-5" />
+                <span>Import</span>
+              </button>
+            </nav>
+          )}
 
           {/* Bottom Dock: Color, Audio, or Timeline */}
           <div className="ms-editor-bottom-dock">
