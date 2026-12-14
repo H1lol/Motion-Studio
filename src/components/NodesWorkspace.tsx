@@ -1,13 +1,19 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Eye,
   EyeOff,
+  Crosshair,
   LayoutGrid,
+  Maximize2,
   Plus,
   Trash2,
   Unlink,
 } from 'lucide-react';
 import type { GraphEdge, GraphNode, GraphNodeCategory, MotionProject } from '../engine/types';
+import { resolvePointerEndAction, type PointerEndEvent } from '../engine/pointerLifecycle';
+import { clientPointToGraphSpace, getGraphCanvasSize, getGraphFitZoom } from '../engine/graphViewport';
+import { reconcileSelectedId } from '../engine/selectionState';
+import { createUniqueId } from '../engine/uniqueId';
 import {
   autoLayoutNodes,
   evaluateNodeGraphEffects,
@@ -107,23 +113,109 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(
     project.nodes[0]?.id ?? null,
   );
+  const previousProjectIdRef = useRef(project.id);
   const [linkingFrom, setLinkingFrom] = useState<{ nodeId: string; port: string } | null>(null);
   const [linkNotice, setLinkNotice] = useState<string | null>(null);
+  const [linkPointer, setLinkPointer] = useState<{ x: number; y: number } | null>(null);
   const [addMenuOpen, setAddMenuOpen] = useState(false);
+  const [graphZoom, setGraphZoom] = useState(1);
+  const [mobileNodePane, setMobileNodePane] = useState<'graph' | 'inspector'>('graph');
+  const graphViewportRef = useRef<HTMLDivElement | null>(null);
+  const latestProjectRef = useRef(project);
+  latestProjectRef.current = project;
+  const latestNodesUpdateRef = useRef(onUpdateNodes);
+  latestNodesUpdateRef.current = onUpdateNodes;
+
+  useEffect(() => {
+    return () => {
+      const drag = dragRef.current;
+      dragRef.current = null;
+      const latestProject = latestProjectRef.current;
+      if (!drag || latestProject.id !== drag.projectId) return;
+      // If the graph workspace disappears mid-drag, restore the node's
+      // original position in the same document rather than keeping a partial move.
+      latestNodesUpdateRef.current(
+        latestProject.nodes.map((node) =>
+          node.id === drag.id ? { ...node, x: drag.origX, y: drag.origY } : node,
+        ),
+        latestProject.edges,
+      );
+    };
+  }, []);
+
+  useEffect(() => {
+    const projectChanged = previousProjectIdRef.current !== project.id;
+    previousProjectIdRef.current = project.id;
+
+    setSelectedNodeId((current) =>
+      projectChanged
+        ? project.nodes[0]?.id ?? null
+        : reconcileSelectedId(current, project.nodes),
+    );
+    setLinkingFrom((current) =>
+      current && project.nodes.some((node) => node.id === current.nodeId) ? current : null,
+    );
+    if (projectChanged) {
+      setLinkPointer(null);
+      setLinkNotice(null);
+      setMobileNodePane('graph');
+    }
+  }, [project.id, project.nodes]);
 
   const dragRef = useRef<{
+    projectId: string;
     id: string;
+    pointerId: number;
     startX: number;
     startY: number;
     origX: number;
     origY: number;
   } | null>(null);
 
+  const finishNodeGesture = (pointerId: number, endEvent: PointerEndEvent) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== pointerId) return;
+    dragRef.current = null;
+    if (resolvePointerEndAction(endEvent) === 'rollback') {
+      onUpdateNodes(
+        project.nodes.map((node) =>
+          node.id === drag.id ? { ...node, x: drag.origX, y: drag.origY } : node,
+        ),
+        project.edges,
+      );
+    }
+  };
+
   const selectedNode = project.nodes.find((n) => n.id === selectedNodeId) ?? null;
   const graphSummary = evaluateNodeGraphEffects(project.nodes, project.edges);
+  const graphSize = getGraphCanvasSize(project.nodes);
+
+  const fitGraph = () => {
+    const viewport = graphViewportRef.current;
+    if (!viewport) return;
+    setGraphZoom(getGraphFitZoom(
+      viewport.clientWidth,
+      viewport.clientHeight,
+      graphSize.width,
+      graphSize.height,
+    ));
+    viewport.scrollTo({ left: 0, top: 0, behavior: 'smooth' });
+  };
+
+  const frameSelectedNode = () => {
+    const viewport = graphViewportRef.current;
+    if (!viewport || !selectedNode) return;
+    const centerX = (selectedNode.x + 84) * graphZoom;
+    const centerY = (selectedNode.y + 60) * graphZoom;
+    viewport.scrollTo({
+      left: Math.max(0, centerX - viewport.clientWidth / 2),
+      top: Math.max(0, centerY - viewport.clientHeight / 2),
+      behavior: 'smooth',
+    });
+  };
 
   const addNode = (category: GraphNodeCategory) => {
-    const id = `node_${Date.now().toString(36)}`;
+    const id = createUniqueId('node');
     const def = defaultsFor(category);
     const newNode: GraphNode = {
       id,
@@ -138,6 +230,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
     };
     onUpdateNodes([...project.nodes, newNode], project.edges);
     setSelectedNodeId(id);
+    setMobileNodePane('graph');
     setAddMenuOpen(false);
   };
 
@@ -151,6 +244,10 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
   const deleteNode = (id: string) => {
     const target = project.nodes.find((n) => n.id === id);
     if (!target || target.category === 'Input' || target.category === 'Output') return;
+    if (linkingFrom?.nodeId === id) {
+      setLinkingFrom(null);
+      setLinkPointer(null);
+    }
     onUpdateNodes(
       project.nodes.filter((n) => n.id !== id),
       project.edges.filter((e) => e.fromNodeId !== id && e.toNodeId !== id),
@@ -163,13 +260,14 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
     if (wouldCreateEdgeCycle(project.nodes, project.edges, linkingFrom.nodeId, toNodeId)) {
       setLinkNotice('Cycle blocked — graph must stay acyclic.');
       setLinkingFrom(null);
+      setLinkPointer(null);
       return;
     }
     const filtered = project.edges.filter(
       (e) => !(e.toNodeId === toNodeId && e.toPort === toPort),
     );
     const nextEdge: GraphEdge = {
-      id: `ed_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+      id: createUniqueId('ed'),
       fromNodeId: linkingFrom.nodeId,
       fromPort: linkingFrom.port,
       toNodeId,
@@ -177,6 +275,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
     };
     onUpdateNodes(project.nodes, [...filtered, nextEdge]);
     setLinkingFrom(null);
+    setLinkPointer(null);
     setLinkNotice(null);
   };
 
@@ -198,10 +297,10 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
 
   return (
     <div
-      className="flex-1 min-h-0 min-w-0 flex flex-col md:flex-row"
+      className="ms-node-workspace flex-1 min-h-0 min-w-0 flex flex-col md:flex-row"
       style={{ backgroundColor: 'var(--ms-viewer-bg)' }}
     >
-      <div className="flex-1 min-h-0 min-w-0 flex flex-col">
+      <div className={`ms-node-graph-panel flex-1 min-h-0 min-w-0 flex flex-col ${mobileNodePane === "graph" ? "flex" : "hidden"} md:flex`}>
         <div
           className="flex items-center justify-between gap-2 px-2 h-7 border-b shrink-0 overflow-x-auto"
           style={{ backgroundColor: 'var(--ms-panel)', borderColor: 'var(--ms-border)' }}
@@ -216,7 +315,17 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
                 · click input to connect
               </span>
             )}
-            {linkNotice && <span className="text-rose-400 font-normal">· {linkNotice}</span>}
+            {linkNotice && <span role="status" aria-live="polite" className="text-rose-400 font-normal">· {linkNotice}</span>}
+            {linkingFrom && (
+              <button
+                type="button"
+                onClick={() => { setLinkingFrom(null); setLinkPointer(null); }}
+                aria-label="Cancel node connection"
+                className="ms-btn min-h-[36px] px-2"
+              >
+                Cancel link
+              </button>
+            )}
           </div>
 
           <div className="flex items-center gap-1 shrink-0">
@@ -224,7 +333,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={() => setAddMenuOpen((v) => !v)}
-                className="ms-btn h-6 px-2"
+                className="ms-node-graph-action ms-btn h-6 px-2 min-h-[44px]"
               >
                 <Plus className="w-3 h-3" />
                 <span>Add</span>
@@ -265,34 +374,118 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
               <LayoutGrid className="w-3 h-3" />
               <span>Layout</span>
             </button>
+            <select
+              aria-label="Node graph zoom"
+              value={graphZoom}
+              onChange={(event) => setGraphZoom(Number(event.target.value))}
+              className="ms-node-graph-action ms-btn h-6 px-1 text-[10px] min-h-[44px]"
+              style={{ minWidth: 62, backgroundColor: 'var(--ms-panel-alt)', color: 'var(--ms-text)' }}
+            >
+              <option value={0.5}>50%</option>
+              <option value={0.75}>75%</option>
+              <option value={1}>100%</option>
+              <option value={1.25}>125%</option>
+              <option value={1.5}>150%</option>
+            </select>
+            <button
+              type="button"
+              onClick={fitGraph}
+              aria-label="Fit node graph to viewport"
+              title="Fit graph to viewport"
+              className="ms-node-graph-action ms-btn h-6 px-2 min-h-[44px]"
+            >
+              <Maximize2 className="w-3 h-3" />
+              <span className="hidden sm:inline">Fit</span>
+            </button>
+            <button
+              type="button"
+              onClick={frameSelectedNode}
+              disabled={!selectedNode}
+              aria-label="Frame selected node"
+              title="Frame selected node"
+              className="ms-node-graph-action ms-btn h-6 px-2 min-h-[44px]"
+            >
+              <Crosshair className="w-3 h-3" />
+              <span className="hidden sm:inline">Frame</span>
+            </button>
           </div>
         </div>
 
+        <div className="ms-node-mobile-tabs md:hidden" role="group" aria-label="Node graph panels">
+          <button type="button" onClick={() => setMobileNodePane('graph')} aria-pressed={mobileNodePane === 'graph'}>Graph</button>
+          <button type="button" onClick={() => setMobileNodePane('inspector')} aria-pressed={mobileNodePane === 'inspector'}>Properties</button>
+        </div>
+
         <div
+          ref={graphViewportRef}
           className="relative flex-1 min-h-0 overflow-auto"
           data-testid="node-graph-canvas"
           onPointerMove={(e) => {
             const d = dragRef.current;
-            if (!d) return;
-            const dx = e.clientX - d.startX;
-            const dy = e.clientY - d.startY;
-            onUpdateNodes(
-              project.nodes.map((n) =>
-                n.id === d.id
-                  ? { ...n, x: Math.max(12, d.origX + dx), y: Math.max(12, d.origY + dy) }
-                  : n,
-              ),
-              project.edges,
-            );
+            if (d && d.pointerId === e.pointerId) {
+              const dx = (e.clientX - d.startX) / graphZoom;
+              const dy = (e.clientY - d.startY) / graphZoom;
+              onUpdateNodes(
+                project.nodes.map((n) =>
+                  n.id === d.id
+                    ? { ...n, x: Math.max(12, d.origX + dx), y: Math.max(12, d.origY + dy) }
+                    : n,
+                ),
+                project.edges,
+              );
+            }
+            if (linkingFrom) {
+              const rect = e.currentTarget.getBoundingClientRect();
+              setLinkPointer(clientPointToGraphSpace(
+                e.clientX,
+                e.clientY,
+                rect.left,
+                rect.top,
+                e.currentTarget.scrollLeft,
+                e.currentTarget.scrollTop,
+                graphZoom,
+              ));
+            }
           }}
-          onPointerUp={() => {
-            dragRef.current = null;
-          }}
+          onPointerUp={(e) => finishNodeGesture(e.pointerId, 'pointerup')}
+          onPointerCancel={(e) => finishNodeGesture(e.pointerId, 'pointercancel')}
           onClick={() => {
             if (addMenuOpen) setAddMenuOpen(false);
           }}
         >
-          <svg className="absolute inset-0 w-full h-full min-w-[1100px] min-h-[420px] pointer-events-none">
+          <div
+            className="relative shrink-0"
+            style={{ width: graphSize.width * graphZoom, height: graphSize.height * graphZoom }}
+          >
+            <div
+              className="relative"
+              style={{
+                width: graphSize.width,
+                height: graphSize.height,
+                transform: `scale(${graphZoom})`,
+                transformOrigin: 'top left',
+              }}
+            >
+          <svg className="absolute inset-0 pointer-events-none" style={{ width: graphSize.width, height: graphSize.height }}>
+            {linkingFrom && linkPointer && (() => {
+              const source = project.nodes.find((node) => node.id === linkingFrom.nodeId);
+              if (!source) return null;
+              const x1 = source.x + 168;
+              const y1 = source.y + 40;
+              const x2 = linkPointer.x;
+              const y2 = linkPointer.y;
+              const cx = (x1 + x2) / 2;
+              return (
+                <path
+                  d={`M ${x1} ${y1} C ${cx} ${y1}, ${cx} ${y2}, ${x2} ${y2}`}
+                  fill="none"
+                  stroke="var(--ms-accent)"
+                  strokeWidth={2.5}
+                  strokeDasharray="7 5"
+                  opacity={0.95}
+                />
+              );
+            })()}
             {project.edges.map((edge) => {
               const from = project.nodes.find((n) => n.id === edge.fromNodeId);
               const to = project.nodes.find((n) => n.id === edge.toNodeId);
@@ -315,7 +508,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
             })}
           </svg>
 
-          <div className="relative min-w-[1100px] min-h-[420px]">
+          <div className="relative" style={{ width: graphSize.width, height: graphSize.height }}>
             {project.nodes.map((node) => {
               const accent = nodeColor(node.category);
               const selected = selectedNodeId === node.id;
@@ -324,9 +517,12 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
                   key={node.id}
                   data-testid={`graph-node-${node.id}`}
                   onPointerDown={(e) => {
-                    if ((e.target as HTMLElement).closest('button')) return;
+                    if ((e.target as HTMLElement).closest('button') || dragRef.current) return;
+                    e.preventDefault();
                     dragRef.current = {
+                      projectId: project.id,
                       id: node.id,
+                      pointerId: e.pointerId,
                       startX: e.clientX,
                       startY: e.clientY,
                       origX: node.x,
@@ -335,7 +531,10 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
                     setSelectedNodeId(node.id);
                     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
                   }}
-                  className="absolute w-[168px] rounded-[2px] border text-[11px] select-none"
+                  onLostPointerCapture={(e) =>
+                    finishNodeGesture(e.pointerId, 'lostpointercapture')
+                  }
+                  className="ms-node-card absolute w-[168px] rounded-[2px] border text-[11px] select-none"
                   style={{
                     left: node.x,
                     top: node.y,
@@ -367,7 +566,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
                           toggleBypass(node.id);
                         }}
                         aria-label={`Bypass ${node.title}`}
-                        className="p-0.5 rounded-[1px] hover:bg-white/10 cursor-pointer"
+                        className="ms-node-control p-0.5 rounded-[1px] hover:bg-white/10 cursor-pointer"
                       >
                         {node.bypassed ? (
                           <EyeOff className="w-2.5 h-2.5" />
@@ -383,7 +582,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
                             deleteNode(node.id);
                           }}
                           aria-label={`Delete ${node.title}`}
-                          className="p-0.5 rounded-[1px] text-rose-400 hover:bg-white/10 cursor-pointer"
+                          className="ms-node-control p-0.5 rounded-[1px] text-rose-400 hover:bg-white/10 cursor-pointer"
                         >
                           <Trash2 className="w-2.5 h-2.5" />
                         </button>
@@ -420,7 +619,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
                                     ? `Disconnect ${port}`
                                     : `${port}`
                               }
-                              className="inline-flex items-center gap-1 text-left cursor-pointer hover:text-white"
+                              className="ms-node-control inline-flex items-center gap-1 text-left cursor-pointer hover:text-white"
                             >
                               <span
                                 className="ms-port shrink-0"
@@ -454,10 +653,11 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
                               onClick={(e) => {
                                 e.stopPropagation();
                                 setLinkNotice(null);
+                                setLinkPointer(null);
                                 setLinkingFrom(activeStart ? null : { nodeId: node.id, port });
                               }}
                               title={`Link from ${node.title}.${port}`}
-                              className="inline-flex items-center gap-1 cursor-pointer hover:text-white"
+                              className="ms-node-control inline-flex items-center gap-1 cursor-pointer hover:text-white"
                             >
                               <span className="font-mono">{port}</span>
                               <span
@@ -478,11 +678,13 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
               );
             })}
           </div>
+            </div>
+          </div>
         </div>
       </div>
 
       <div
-        className="w-full md:w-56 border-t md:border-t-0 md:border-l p-2.5 flex flex-col gap-2 overflow-y-auto shrink-0"
+        className={`ms-node-inspector-panel w-full md:w-56 flex-1 md:flex-none min-h-0 border-t md:border-t-0 md:border-l p-2.5 flex flex-col gap-2 overflow-y-auto shrink-0 ${mobileNodePane === "inspector" ? "flex" : "hidden"} md:flex`}
         style={{ backgroundColor: 'var(--ms-panel)', borderColor: 'var(--ms-border)' }}
       >
         <div className="ms-label">Inspector</div>

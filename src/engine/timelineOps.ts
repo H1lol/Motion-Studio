@@ -1,5 +1,57 @@
 import type { MotionProject, StudioLayer } from './types';
 
+const TIMELINE_MAX_DURATION = 600;
+const MIN_CLIP_DURATION = 0.1;
+
+function safeTime(value: number): boolean {
+  return Number.isFinite(value) && value >= 0;
+}
+
+/** Trim the leading edge while preserving the original clip end. */
+export function trimClipStartAtTime(
+  startTime: number,
+  duration: number,
+  playheadTime: number,
+): { startTime: number; duration: number } | null {
+  if (!safeTime(startTime) || !Number.isFinite(duration) || duration < MIN_CLIP_DURATION || !safeTime(playheadTime)) {
+    return null;
+  }
+  const endTime = Math.min(TIMELINE_MAX_DURATION, startTime + duration);
+  const nextStart = Math.round(playheadTime * 100) / 100;
+  if (
+    endTime - startTime < MIN_CLIP_DURATION ||
+    nextStart <= startTime + 0.009 ||
+    nextStart > endTime - MIN_CLIP_DURATION + 0.001
+  ) {
+    return null;
+  }
+  return {
+    startTime: nextStart,
+    duration: Math.round((endTime - nextStart) * 100) / 100,
+  };
+}
+
+/** Trim the trailing edge; null means the playhead would not shorten the clip. */
+export function trimClipEndAtTime(
+  startTime: number,
+  duration: number,
+  playheadTime: number,
+): number | null {
+  if (!safeTime(startTime) || !Number.isFinite(duration) || duration < MIN_CLIP_DURATION || !safeTime(playheadTime)) {
+    return null;
+  }
+  const currentEnd = Math.min(TIMELINE_MAX_DURATION, startTime + duration);
+  const nextEnd = Math.round(playheadTime * 100) / 100;
+  if (
+    currentEnd - startTime < MIN_CLIP_DURATION ||
+    nextEnd < startTime + MIN_CLIP_DURATION - 0.001 ||
+    nextEnd >= currentEnd - 0.009
+  ) {
+    return null;
+  }
+  return Math.round((nextEnd - startTime) * 100) / 100;
+}
+
 /** Playback loops inside the work area when one is set. */
 export function getPlaybackBounds(project: MotionProject): { start: number; end: number } {
   const duration = Math.max(0.1, project.duration);

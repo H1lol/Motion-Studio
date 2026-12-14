@@ -1,14 +1,21 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Activity,
   ArrowLeft,
+  Volume2,
   Box,
+  Code2,
   Command,
   Download,
+  Film,
+  GitBranch,
   History,
   ImagePlus,
   Keyboard,
   Layers,
+  MoreHorizontal,
   MousePointer,
+  Palette,
   Redo2,
   Save,
   Settings,
@@ -36,6 +43,8 @@ import type {
   WorkspaceId,
 } from '../engine/types';
 import { createNewLayer, upsertLayerKeyframe } from '../engine/projectStore';
+import { createUniqueId } from '../engine/uniqueId';
+import { resolveMobilePaneAfterWorkspaceChange } from '../engine/workspaceNavigation';
 import { getPlaybackBounds, rippleDeleteLayer as rippleDeleteLayers } from '../engine/timelineOps';
 import { probeMediaDuration } from '../engine/mediaProbe';
 import { evaluateLayerTransform } from '../engine/interpolator';
@@ -57,6 +66,7 @@ import {
   type WebmExportState,
 } from '../engine/webmExport';
 import { CompositionViewer } from './CompositionViewer';
+import { reconcileSelectedId } from '../engine/selectionState';
 import { TimelinePanel, type TimelineObjectKind } from './TimelinePanel';
 import { InspectorPanel } from './InspectorPanel';
 import { NodesWorkspace } from './NodesWorkspace';
@@ -78,7 +88,7 @@ interface EditorShellProps {
   onRedo: () => void;
   canUndo: boolean;
   canRedo: boolean;
-  saveStatus: 'Saved' | 'Unsaved';
+  saveStatus: 'Saved' | 'Unsaved' | 'Error';
   onSave: () => void;
   onBackHome: () => void;
   onOpenSettings: () => void;
@@ -144,6 +154,23 @@ export const EditorShell: React.FC<EditorShellProps> = ({
   const [selectedLayerId, setSelectedLayerId] = useState<string | null>(
     project.layers[0]?.id ?? null,
   );
+  const previousProjectIdRef = useRef(project.id);
+  useEffect(() => {
+    const projectChanged = previousProjectIdRef.current !== project.id;
+    previousProjectIdRef.current = project.id;
+
+    setSelectedLayerId((current) =>
+      projectChanged
+        ? project.layers[0]?.id ?? null
+        : reconcileSelectedId(current, project.layers),
+    );
+    if (projectChanged) {
+      setCurrentTime(0);
+      setIsPlaying(false);
+      setMobilePane('viewer');
+      setMoreMenuOpen(false);
+    }
+  }, [project.id, project.layers]);
   const [snapEnabled, setSnapEnabled] = useState(settings.defaultSnap);
   const [showGrid, setShowGrid] = useState(false);
   const [showSafeAreas, setShowSafeAreas] = useState(settings.showSafeAreas);
@@ -159,6 +186,31 @@ export const EditorShell: React.FC<EditorShellProps> = ({
   const [snapshotsOpen, setSnapshotsOpen] = useState(false);
   const [snapshots, setSnapshots] = useState<ProjectSnapshot[]>(() => loadSnapshots(project.id));
   const [webmExport, setWebmExport] = useState<WebmExportState>(IDLE_WEBM_EXPORT);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const moreMenuRef = useRef<HTMLDivElement | null>(null);
+  const moreTriggerRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (!moreMenuOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setMoreMenuOpen(false);
+        moreTriggerRef.current?.focus();
+      }
+    };
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (moreMenuRef.current?.contains(target) || moreTriggerRef.current?.contains(target)) return;
+      setMoreMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('pointerdown', onPointerDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('pointerdown', onPointerDown);
+    };
+  }, [moreMenuOpen]);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const mediaInputRef = useRef<HTMLInputElement>(null);
@@ -177,6 +229,9 @@ export const EditorShell: React.FC<EditorShellProps> = ({
 
   const switchWorkspace = (ws: WorkspaceId) => {
     if (ws !== 'Export') lastWorkspaceRef.current = ws;
+    setMobilePane((currentPane) =>
+      resolveMobilePaneAfterWorkspaceChange(workspace, ws, currentPane),
+    );
     setWorkspace(ws);
     if (ws === 'Animation') {
       setShowGraphEditor(true);
@@ -601,7 +656,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
     );
     const copy: StudioLayer = {
       ...structuredClone(src),
-      id: `lyr_paste_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+      id: createUniqueId('lyr_paste'),
       name: `${src.name} Copy`,
       startTime: start,
       duration: Math.min(
@@ -622,7 +677,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
     if (!src) return;
     const copy: StudioLayer = {
       ...structuredClone(src),
-      id: `lyr_copy_${Date.now().toString(36)}`,
+      id: createUniqueId('lyr_copy'),
       name: `${src.name} Copy`,
       transform: { ...src.transform, x: src.transform.x + 28, y: src.transform.y + 28 },
     };
@@ -669,7 +724,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
     const rightDur = Math.round((target.duration - leftDur) * 100) / 100;
     const rightHalf: StudioLayer = {
       ...structuredClone(target),
-      id: `lyr_split_${Date.now().toString(36)}`,
+      id: createUniqueId('lyr_split'),
       name: `${target.name} (2)`,
       startTime: currentTime,
       duration: rightDur,
@@ -721,7 +776,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
       markers: [
         ...project.markers,
         {
-          id: `mk_${Date.now().toString(36)}`,
+          id: createUniqueId('mk'),
           time: currentTime,
           label: `Marker ${project.markers.length + 1}`,
           color: '#a78bfa',
@@ -840,7 +895,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
           : 'image';
       const duration = kind === 'image' ? null : await probeMediaDuration(dataUrl, kind);
       const asset: MediaAsset = {
-        id: `med_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+        id: createUniqueId('med'),
         name: file.name,
         kind,
         dataUrl,
@@ -1126,7 +1181,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
 
   const createSnapshot = (label: string) => {
     const snap: ProjectSnapshot = {
-      id: `snap_${Date.now().toString(36)}`,
+      id: createUniqueId('snap'),
       label,
       createdAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       projectJson: JSON.stringify(project),
@@ -1319,211 +1374,179 @@ export const EditorShell: React.FC<EditorShellProps> = ({
         paddingBottom: 'env(safe-area-inset-bottom)',
       }}
     >
-      {/* Top Toolbar */}
-      <header
-        className="min-h-9 px-2 border-b flex items-center justify-between gap-1.5 shrink-0"
-        style={{
-          backgroundColor: 'var(--ms-panel)',
-          borderColor: 'var(--ms-border)',
-          paddingTop: 'env(safe-area-inset-top)',
-        }}
-      >
-        <div className="flex items-center gap-2 min-w-0">
+      {/* Global project bar */}
+      <header className="ms-editor-topbar shrink-0">
+        <div className="ms-editor-topbar-identity">
           <button
             type="button"
             onClick={onBackHome}
             aria-label="Back to projects"
-            className="p-1.5 rounded-[2px] border cursor-pointer hover:opacity-90 shrink-0"
-            style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
+            title="Back to projects"
+            className="ms-editor-icon-button ms-editor-back-button"
           >
-            <ArrowLeft className="w-4 h-4" />
+            <ArrowLeft className="h-5 w-5" />
           </button>
 
           <img
             src="/branding/ic_motion_studio_logo.png"
-            alt="MotionStudio"
-            className="w-6 h-6 rounded-[2px] shrink-0 hidden sm:block"
+            alt=""
+            aria-hidden="true"
+            className="ms-editor-brand-mark"
           />
 
-          <span className="font-display text-[12px] font-semibold truncate max-w-[120px] sm:max-w-[180px]">
-            {project.name}
-          </span>
+          <div className="ms-editor-project-identity">
+            <span className="ms-editor-project-eyebrow">PROJECT</span>
+            <span className="ms-editor-project-name" title={project.name}>{project.name}</span>
+          </div>
 
           <span
-            className="text-[11px] font-mono hidden md:inline whitespace-nowrap"
-            style={{ color: saveStatus === 'Saved' ? 'var(--ms-text-dim)' : '#f59e0b' }}
+            className={`ms-editor-save-state ${saveStatus === 'Saved' ? 'is-saved' : saveStatus === 'Error' ? 'is-error' : 'is-unsaved'}`}
+            aria-label={saveStatus === 'Error' ? 'Project save failed' : `Project ${saveStatus.toLowerCase()}`}
+            title={saveStatus === 'Error' ? 'Project save failed' : `Project ${saveStatus.toLowerCase()}`}
           >
-            {saveStatus}
+            <span className="ms-editor-save-dot" />
+            <span className="ms-editor-save-label">{saveStatus === 'Error' ? 'Save failed' : saveStatus}</span>
+            <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+              {saveStatus === 'Error' ? 'Save failed. Your latest edits are not stored.' : saveStatus}
+            </span>
           </span>
         </div>
 
-        {/* Workspace Switcher */}
-        <nav
-          aria-label="Workspaces"
-          className="hidden xl:flex items-stretch gap-0 h-full"
-        >
-          {WORKSPACES.map((ws) => (
-            <button
-              key={ws}
-              type="button"
-              onClick={() => switchWorkspace(ws)}
-              className={`ms-tab ${workspace === ws ? 'is-active' : ''}`}
-              style={{ fontSize: 11 }}
-            >
-              {ws}
-            </button>
-          ))}
-        </nav>
-
-        {/* Right Actions */}
-        <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            onClick={() => setPaletteOpen(true)}
-            aria-label="Command Palette (Ctrl+K)"
-            className="hidden sm:inline-flex items-center gap-1.5 px-2 py-1.5 rounded-[2px] border text-[11px] cursor-pointer"
-            style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)', color: 'var(--ms-text-muted)' }}
-          >
-            <Command className="w-3.5 h-3.5" />
-            <span className="font-mono text-[10px]">Ctrl+K</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setSnapshotsOpen(true)}
-            aria-label="Version Snapshots"
-            className="hidden sm:inline-flex p-1.5 rounded-[2px] border cursor-pointer"
-            style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
-          >
-            <History className="w-4 h-4" />
-          </button>
+        <div className="ms-editor-topbar-actions">
           <button
             type="button"
             onClick={onUndo}
             disabled={!canUndo}
             aria-label="Undo"
-            className="p-1.5 rounded-[2px] border cursor-pointer disabled:opacity-35"
-            style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
+            title="Undo"
+            className="ms-editor-icon-button"
           >
-            <Undo2 className="w-4 h-4" />
+            <Undo2 className="h-4 w-4" />
           </button>
           <button
             type="button"
             onClick={onRedo}
             disabled={!canRedo}
             aria-label="Redo"
-            className="p-1.5 rounded-[2px] border cursor-pointer disabled:opacity-35"
-            style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
+            title="Redo"
+            className="ms-editor-icon-button"
           >
-            <Redo2 className="w-4 h-4" />
+            <Redo2 className="h-4 w-4" />
           </button>
           <button
             type="button"
             onClick={onSave}
-            aria-label="Save project"
-            className="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-[2px] border text-[11px] font-medium cursor-pointer hover:bg-white/5"
-            style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
+            aria-label={saveStatus === 'Error' ? 'Retry saving project' : 'Save project'}
+            title={saveStatus === 'Error' ? 'Retry saving project' : 'Save project'}
+            className="ms-editor-icon-button ms-editor-save-button"
           >
-            <Save className="w-3.5 h-3.5" />
-            <span>Save</span>
+            <Save className="h-4 w-4" />
           </button>
           <button
             type="button"
-            onClick={() => setCompositionSettingsOpen(true)}
-            aria-label="Composition settings"
-            title="Composition settings"
-            className="hidden sm:inline-flex p-1.5 rounded-[2px] border cursor-pointer"
-            style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
-          >
-            <Settings2 className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setShortcutsOpen(true)}
-            aria-label="Keyboard shortcuts"
-            title="Keyboard shortcuts ( ? )"
-            className="hidden sm:inline-flex p-1.5 rounded-[2px] border cursor-pointer"
-            style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
-          >
-            <Keyboard className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={onOpenSettings}
-            aria-label="Open Settings"
-            className="hidden sm:inline-flex p-1.5 rounded-[2px] border cursor-pointer"
-            style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
-          >
-            <Settings className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              switchWorkspace(workspace === 'Export' ? lastWorkspaceRef.current : 'Export')
-            }
+            onClick={() => switchWorkspace(workspace === 'Export' ? lastWorkspaceRef.current : 'Export')}
             aria-label={workspace === 'Export' ? 'Close export panel' : 'Export composition'}
             aria-pressed={workspace === 'Export'}
-            title={workspace === 'Export' ? 'Close export panel (Esc)' : 'Open export panel'}
-            className="ms-btn ms-btn--accent"
+            title={workspace === 'Export' ? 'Close export panel (Esc)' : 'Export composition'}
+            className="ms-editor-export-button"
           >
-            {workspace === 'Export' ? (
-              <ArrowLeft className="w-3.5 h-3.5" />
-            ) : (
-              <Download className="w-3.5 h-3.5" />
-            )}
-            <span className="hidden sm:inline">
-              {workspace === 'Export' ? 'Close' : 'Export'}
-            </span>
+            {workspace === 'Export' ? <ArrowLeft className="h-4 w-4" /> : <Download className="h-4 w-4" />}
+            <span>{workspace === 'Export' ? 'Close' : 'Export'}</span>
           </button>
+
+          <div className="ms-editor-more-wrap">
+            <button
+              ref={moreTriggerRef}
+              type="button"
+              onClick={() => setMoreMenuOpen((open) => !open)}
+              aria-label="More project actions"
+              aria-haspopup="menu"
+              aria-expanded={moreMenuOpen}
+              title="More"
+              className="ms-editor-icon-button"
+            >
+              <MoreHorizontal className="h-5 w-5" />
+            </button>
+
+            {moreMenuOpen && (
+              <div ref={moreMenuRef} role="menu" aria-label="More project actions" className="ms-editor-more-menu">
+                <p className="ms-editor-menu-label">PROJECT</p>
+                <button type="button" role="menuitem" onClick={() => { setMoreMenuOpen(false); setSnapshotsOpen(true); }}>
+                  <History className="h-4 w-4" />
+                  <span>Version snapshots</span>
+                </button>
+                <button type="button" role="menuitem" onClick={() => { setMoreMenuOpen(false); setCompositionSettingsOpen(true); }}>
+                  <Settings2 className="h-4 w-4" />
+                  <span>Composition settings</span>
+                </button>
+                <div className="ms-editor-menu-divider" />
+                <p className="ms-editor-menu-label">STUDIO</p>
+                <button type="button" role="menuitem" onClick={() => { setMoreMenuOpen(false); setPaletteOpen(true); }}>
+                  <Command className="h-4 w-4" />
+                  <span>Command palette</span>
+                  <kbd>Ctrl K</kbd>
+                </button>
+                <button type="button" role="menuitem" onClick={() => { setMoreMenuOpen(false); setShortcutsOpen(true); }}>
+                  <Keyboard className="h-4 w-4" />
+                  <span>Keyboard shortcuts</span>
+                </button>
+                <button type="button" role="menuitem" onClick={() => { setMoreMenuOpen(false); onOpenSettings(); }}>
+                  <Settings className="h-4 w-4" />
+                  <span>Settings</span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </header>
 
-      {/* Scrollable Compact Workspace Bar (Mobile / Tablet / Narrow Desktop) */}
-      <div
-        className="ms-workspace-bar xl:hidden flex items-center justify-between gap-2 px-3 py-1.5 border-b shrink-0"
-        style={{ backgroundColor: 'var(--ms-panel-alt)', borderColor: 'var(--ms-border)' }}
-      >
-        <div className="flex items-center gap-1 overflow-x-auto">
-          {WORKSPACES.map((ws) => (
-            <button
-              key={`mob_${ws}`}
-              type="button"
-              onClick={() => switchWorkspace(ws)}
-              className="px-2.5 py-1 rounded-[2px] text-[11px] font-medium cursor-pointer whitespace-nowrap shrink-0"
-              style={{
-                backgroundColor: workspace === ws ? 'var(--ms-surface)' : 'transparent',
-                color: workspace === ws ? 'var(--ms-accent)' : 'var(--ms-text-muted)',
-              }}
-            >
-              {ws}
-            </button>
-          ))}
-        </div>
+      {/* Workspace rail and contextual viewer/details switch */}
+      <div className="ms-editor-workspace-row shrink-0">
+        <nav className="ms-editor-workspace-nav" aria-label="Workspaces">
+          {WORKSPACES.map((ws) => {
+            const activeWorkspace = workspace === 'Export' ? lastWorkspaceRef.current : workspace;
+            const active = activeWorkspace === ws;
+            const iconClass = "h-4 w-4 shrink-0";
+            const icon = ws === 'Edit' ? <Film className={iconClass} />
+              : ws === 'Animation' ? <Activity className={iconClass} />
+              : ws === 'Compositing' ? <Layers className={iconClass} />
+              : ws === 'Nodes' ? <GitBranch className={iconClass} />
+              : ws === '3D' ? <Box className={iconClass} />
+              : ws === 'Color' ? <Palette className={iconClass} />
+              : ws === 'Audio' ? <Volume2 className={iconClass} />
+              : <Code2 className={iconClass} />;
+            return (
+              <button
+                key={ws}
+                type="button"
+                onClick={() => switchWorkspace(ws)}
+                aria-pressed={active}
+                className={`ms-editor-workspace-tab ${active ? 'is-active' : ''}`}
+              >
+                {icon}
+                <span>{ws}</span>
+              </button>
+            );
+          })}
+        </nav>
+
         {workspace !== 'Export' && workspace !== 'Script' && workspace !== 'Nodes' && (
-          <div
-            className="flex lg:hidden items-center p-0.5 rounded-[2px] border shrink-0"
-            style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel)' }}
-          >
+          <div className="ms-editor-pane-switcher" role="group" aria-label="Editor panel">
             <button
               type="button"
               onClick={() => setMobilePane('viewer')}
-              className="px-2 py-0.5 rounded-[2px] text-[11px] font-medium cursor-pointer"
-              style={{
-                backgroundColor: mobilePane === 'viewer' ? 'var(--ms-surface)' : 'transparent',
-                color: mobilePane === 'viewer' ? 'var(--ms-accent)' : 'var(--ms-text-muted)',
-              }}
+              className={mobilePane === 'viewer' ? 'is-active' : ''}
+              aria-pressed={mobilePane === 'viewer'}
             >
               Viewer
             </button>
             <button
               type="button"
               onClick={() => setMobilePane('inspector')}
-              className="px-2 py-0.5 rounded-[2px] text-[11px] font-medium cursor-pointer"
-              style={{
-                backgroundColor: mobilePane === 'inspector' ? 'var(--ms-surface)' : 'transparent',
-                color: mobilePane === 'inspector' ? 'var(--ms-accent)' : 'var(--ms-text-muted)',
-              }}
+              className={mobilePane === 'inspector' ? 'is-active' : ''}
+              aria-pressed={mobilePane === 'inspector'}
             >
-              Panel
+              Properties
             </button>
           </div>
         )}
@@ -1531,7 +1554,8 @@ export const EditorShell: React.FC<EditorShellProps> = ({
 
       {/* Main Editor Area */}
       {workspace === 'Export' ? (
-        <ExportWorkspace
+        <main className="ms-editor-main ms-export-workspace flex-1 min-h-0" aria-label="Export workspace">
+          <ExportWorkspace
           project={project}
           renderQueue={renderQueue}
           onQueueRender={(job) => {
@@ -1544,9 +1568,10 @@ export const EditorShell: React.FC<EditorShellProps> = ({
           onExportWebM={exportWebM}
           webmExport={webmExport}
           onDownloadProjectJson={downloadProjectJson}
-        />
+          />
+        </main>
       ) : (
-        <div className="ms-editor-main flex-1 min-h-0 flex flex-col">
+        <main className="ms-editor-main flex-1 min-h-0 flex flex-col" aria-label={`${workspace} workspace`}>
           <div className="ms-editor-stage flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
             {/* Left Vertical Tool Rail (Desktop) */}
             <div
@@ -1634,20 +1659,21 @@ export const EditorShell: React.FC<EditorShellProps> = ({
               >
                 <Layers className="w-4 h-4" />
               </button>
-              <input
-                ref={mediaInputRef}
-                type="file"
-                accept="image/*,video/*,audio/*"
-                multiple
-                className="hidden"
-                onChange={(e) => {
-                  if (e.target.files && e.target.files.length > 0) {
-                    handleImportMedia(e.target.files);
-                  }
-                  e.target.value = '';
-                }}
-              />
+
             </div>
+            <input
+              ref={mediaInputRef}
+              type="file"
+              accept="image/*,video/*,audio/*"
+              multiple
+              className="hidden"
+              onChange={(e) => {
+                if (e.target.files && e.target.files.length > 0) {
+                  handleImportMedia(e.target.files);
+                }
+                e.target.value = '';
+              }}
+            />
 
             {/* Center Viewport: Script, Nodes, 3D Stage, or Composition Viewer */}
             <div className={`ms-editor-viewport ${mobilePane === 'viewer' || workspace === 'Script' || workspace === 'Nodes' ? 'flex' : 'hidden lg:flex'} flex-1 min-h-0 min-w-0 flex-col`}>
@@ -1710,7 +1736,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
                   onSelectLayer={(id) => setSelectedLayerId(id)}
                   onUpdateLayerPosition={(id, x, y) => handleUpdateLayerTransform(id, { x, y })}
                   onUpdateLayerTransform={handleUpdateLayerTransform}
-                  onUpdateLayer={(id, patch) => updateLayer(id, patch)}
+                  onUpdateLayer={(id, patch, recordHistory) => updateLayer(id, patch, recordHistory ?? true)}
                   onToggleKeyframe={toggleKeyframeAtPlayhead}
                   onDuplicateLayer={duplicateLayer}
                   onDeleteLayer={deleteLayer}
@@ -1826,7 +1852,74 @@ export const EditorShell: React.FC<EditorShellProps> = ({
             )}
           </div>
 
+          {workspace === 'Edit' && (
+            <nav className="ms-mobile-action-shelf" aria-label="Editing tools">
+              <button
+                type="button"
+                onClick={() => setActiveTool('select')}
+                aria-pressed={activeTool === 'select'}
+                className={activeTool === 'select' ? 'is-active' : ''}
+              >
+                <MousePointer className="h-5 w-5" />
+                <span>Select</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => { setInspectorTab('media'); setMobilePane('inspector'); }}
+                aria-pressed={mobilePane === 'inspector' && inspectorTab === 'media'}
+                className={mobilePane === 'inspector' && inspectorTab === 'media' ? 'is-active' : ''}
+              >
+                <ImagePlus className="h-5 w-5" />
+                <span>Media</span>
+              </button>
+              <button type="button" onClick={() => switchWorkspace('Audio')}>
+                <Volume2 className="h-5 w-5" />
+                <span>Audio</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => { addLayer('text'); setMobilePane('viewer'); }}
+              >
+                <Type className="h-5 w-5" />
+                <span>Text</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => { addLayer('shape'); setMobilePane('viewer'); }}
+              >
+                <Square className="h-5 w-5" />
+                <span>Shape</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => { setInspectorTab('effects'); setMobilePane('inspector'); }}
+                aria-pressed={mobilePane === 'inspector' && inspectorTab === 'effects'}
+                className={mobilePane === 'inspector' && inspectorTab === 'effects' ? 'is-active' : ''}
+              >
+                <Sparkles className="h-5 w-5" />
+                <span>Effects</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => { setInspectorTab('inspector'); setMobilePane('inspector'); }}
+                aria-pressed={mobilePane === 'inspector' && inspectorTab === 'inspector'}
+                className={mobilePane === 'inspector' && inspectorTab === 'inspector' ? 'is-active' : ''}
+              >
+                <Sliders className="h-5 w-5" />
+                <span>Adjust</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => mediaInputRef.current?.click()}
+              >
+                <Download className="h-5 w-5" />
+                <span>Import</span>
+              </button>
+            </nav>
+          )}
+
           {/* Bottom Dock: Color, Audio, or Timeline */}
+          <div className="ms-editor-bottom-dock">
           {workspace === 'Color' ? (
             <ColorWorkspace
               project={project}
@@ -1870,6 +1963,17 @@ export const EditorShell: React.FC<EditorShellProps> = ({
               onClearPlayRange={clearPlayRange}
               onUpdateLayer={updateLayer}
               onUpdateDuration={handleUpdateDuration}
+              onRestoreLayerAndDuration={(layerId, patch, duration) => {
+                onChangeProject({
+                  ...project,
+                  updatedAt: 'Just now',
+                  duration,
+                  layers: project.layers.map((layer) =>
+                    layer.id === layerId ? { ...layer, ...patch } : layer,
+                  ),
+                }, false);
+                setCurrentTime((time) => Math.min(duration, Math.max(0, time)));
+              }}
               onUpdateLayerAndDuration={handleUpdateLayerAndDuration}
               onReorderLayer={reorderLayer}
               onDuplicateLayer={duplicateLayer}
@@ -1886,7 +1990,8 @@ export const EditorShell: React.FC<EditorShellProps> = ({
               }
             />
           )}
-        </div>
+          </div>
+        </main>
       )}
 
       {webmExport.status === 'recording' && (

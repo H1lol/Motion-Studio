@@ -27,6 +27,7 @@ import type {
 import { EFFECTS_CATALOG, instantiateEffect } from '../engine/effectsCatalog';
 import { evaluateLayerTransform } from '../engine/interpolator';
 import { evaluateExpression } from '../engine/expressions';
+import { createUniqueId } from '../engine/uniqueId';
 
 interface InspectorPanelProps {
   project: MotionProject;
@@ -117,7 +118,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   return (
     <aside
       aria-label="Inspector and Effects Dock"
-      className="w-full lg:w-80 xl:w-96 border-t lg:border-t-0 lg:border-l flex flex-col min-h-0 shrink-0"
+      className="ms-inspector-panel w-full lg:w-80 xl:w-96 border-t lg:border-t-0 lg:border-l flex flex-col min-h-0 shrink-0"
       style={{
         backgroundColor: 'var(--ms-panel)',
         borderColor: 'var(--ms-border)',
@@ -125,7 +126,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
     >
       {/* Dock Tabs */}
       <div
-        className="flex items-stretch border-b px-1 h-8 gap-0 shrink-0"
+        className="ms-inspector-tabs flex items-stretch border-b px-1 h-8 gap-0 shrink-0"
         style={{
           backgroundColor: 'var(--ms-panel-alt)',
           borderColor: 'var(--ms-border)',
@@ -150,7 +151,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
       </div>
 
       {/* Tab Body */}
-      <div className="flex-1 min-h-0 overflow-y-auto p-2 flex flex-col gap-3">
+      <div className="ms-inspector-content flex-1 min-h-0 overflow-y-auto p-2 flex flex-col gap-3">
         {activeTab === 'inspector' && (
           <>
             {!selectedLayer || !evaluated ? (
@@ -692,7 +693,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                           masks: [
                             ...selectedLayer.masks,
                             {
-                              id: `msk_${Date.now()}`,
+                              id: createUniqueId('msk'),
                               name: `Mask ${selectedLayer.masks.length + 1}`,
                               shape: 'ellipse',
                               feather: 0,

@@ -9,6 +9,10 @@ import {
 import { StarterHome } from './components/StarterHome';
 import { createTemplateProject } from './engine/projectTemplates';
 import { probeMediaDuration } from './engine/mediaProbe';
+import { createMediaImportProject, inferMediaKind } from './engine/mediaImport';
+import { validateImportedProject } from './engine/projectImport';
+import { persistProjects } from './engine/storagePersistence';
+import { createUniqueId } from './engine/uniqueId';
 import { NewProjectModal } from './components/NewProjectModal';
 import { SettingsModal } from './components/SettingsModal';
 import { EditorShell } from './components/EditorShell';
@@ -73,7 +77,8 @@ export function App() {
 
   const [newProjectOpen, setNewProjectOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [saveStatus, setSaveStatus] = useState<'Saved' | 'Unsaved'>('Saved');
+  const [saveStatus, setSaveStatus] = useState<'Saved' | 'Unsaved' | 'Error'>('Saved');
+  const [appFeedback, setAppFeedback] = useState<string | null>(null);
   const [undoStack, setUndoStack] = useState<MotionProject[]>([]);
   const [redoStack, setRedoStack] = useState<MotionProject[]>([]);
 
@@ -112,18 +117,19 @@ export function App() {
 
   const firstSaveRef = useRef(true);
   useEffect(() => {
-    if (!settings.autosaveEnabled) return;
-    if (firstSaveRef.current) {
-      firstSaveRef.current = false;
-      return;
-    }
+    const isInitialProjectLoad = firstSaveRef.current;
+    if (isInitialProjectLoad) firstSaveRef.current = false;
+    if (!settings.autosaveEnabled || isInitialProjectLoad) return;
+
     setSaveStatus('Unsaved');
     const timer = window.setTimeout(() => {
-      try {
-        localStorage.setItem(PROJECTS_KEY, JSON.stringify(projects));
+      const result = persistProjects(PROJECTS_KEY, projects, () => window.localStorage);
+      if (result.ok) {
         setSaveStatus('Saved');
-      } catch {
-        // Ignore quota errors
+        setAppFeedback(null);
+      } else {
+        setSaveStatus('Error');
+        setAppFeedback(result.message);
       }
     }, 700);
     return () => window.clearTimeout(timer);
@@ -166,11 +172,13 @@ export function App() {
   };
 
   const handleSaveManual = () => {
-    try {
-      localStorage.setItem(PROJECTS_KEY, JSON.stringify(projects));
+    const result = persistProjects(PROJECTS_KEY, projects, () => window.localStorage);
+    if (result.ok) {
       setSaveStatus('Saved');
-    } catch {
-      // Ignore
+      setAppFeedback(null);
+    } else {
+      setSaveStatus('Error');
+      setAppFeedback(result.message);
     }
   };
 
@@ -190,68 +198,107 @@ export function App() {
 
   const handleImportProjectFile = (file: File) => {
     const reader = new FileReader();
-    reader.onload = () => {
-      try {
-        const parsed = JSON.parse(String(reader.result || '')) as MotionProject;
-        if (parsed && parsed.name && Array.isArray(parsed.layers)) {
-          const imported: MotionProject = {
-            ...repairProjectMediaLinks(parsed),
-            id: `proj_imp_${Date.now().toString(36)}`,
-            updatedAt: 'Imported',
-          };
-          setProjects((list) => [imported, ...list]);
-          openProject(imported.id);
-        }
-      } catch {
-        // Ignore invalid JSON files
-      }
+    reader.onerror = () => {
+      setAppFeedback(`Could not open “${file.name}”: the file could not be read.`);
     };
-    reader.readAsText(file);
+    reader.onabort = () => {
+      setAppFeedback(`Import of “${file.name}” was cancelled.`);
+    };
+    reader.onload = () => {
+      let parsed: unknown;
+      try {
+        const source = typeof reader.result === 'string' ? reader.result : '';
+        if (!source.trim()) {
+          setAppFeedback(`Could not open “${file.name}”: the file is empty.`);
+          return;
+        }
+        parsed = JSON.parse(source) as unknown;
+      } catch {
+        setAppFeedback(`Could not open “${file.name}”: this is not valid project JSON.`);
+        return;
+      }
+
+      const validation = validateImportedProject(parsed);
+      if (!validation.ok) {
+        setAppFeedback(`Could not open “${file.name}”: ${validation.message}`);
+        return;
+      }
+
+      const imported: MotionProject = {
+        ...repairProjectMediaLinks(validation.project),
+        id: createUniqueId('proj_imp'),
+        updatedAt: 'Imported',
+      };
+      setProjects((list) => [imported, ...list]);
+      openProject(imported.id);
+      setAppFeedback(`Opened project “${imported.name}”.`);
+    };
+    try {
+      reader.readAsText(file);
+    } catch {
+      setAppFeedback(`Could not open “${file.name}”: the file could not be read.`);
+    }
   };
 
   const handleImportMediaDirect = async (files: FileList) => {
-    const firstFile = files[0];
-    if (!firstFile) return;
-    const dataUrl = await new Promise<string>((resolve) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result || ''));
-      reader.onerror = () => resolve('');
-      reader.readAsDataURL(firstFile);
-    });
-    if (!dataUrl) return;
-    const kind: MediaAsset['kind'] = firstFile.type.startsWith('video/')
-      ? 'video'
-      : firstFile.type.startsWith('audio/')
-        ? 'audio'
-        : 'image';
-    const duration =
-      kind === 'image' ? null : await probeMediaDuration(dataUrl, kind);
-    const asset: MediaAsset = {
-      id: `med_${Date.now().toString(36)}`,
-      name: firstFile.name,
-      kind,
-      dataUrl,
-      sizeBytes: firstFile.size,
-      addedAt: 'Just now',
-      duration: duration ?? undefined,
-    };
-    const proj = createEmptyProject({
-      name: firstFile.name.replace(/\.[^/.]+$/, '') || 'Media Composition',
-      width: 1920,
-      height: 1080,
-      fps: 30,
-      duration: Math.max(1, Math.min(600, Math.ceil(duration ?? 8))),
-    });
-    const layer = createNewLayer(
-      kind === 'audio' ? 'audio' : kind === 'video' ? 'video' : 'image',
-      proj.duration,
-      1,
-      asset,
+    const selectedFiles = Array.from(files);
+    if (selectedFiles.length === 0) return;
+
+    setAppFeedback(null);
+    const importedAssets: MediaAsset[] = [];
+    let unsupportedCount = 0;
+    let unreadableCount = 0;
+
+    // Read sequentially to avoid decoding several large media files at once.
+    for (const file of selectedFiles) {
+      const kind = inferMediaKind(file.type, file.name);
+      if (!kind) {
+        unsupportedCount += 1;
+        continue;
+      }
+
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const result = reader.result;
+          if (typeof result === 'string' && result.length > 0) resolve(result);
+          else reject(new Error('The selected file returned no media data.'));
+        };
+        reader.onerror = () => reject(reader.error ?? new Error('The selected file could not be read.'));
+        reader.onabort = () => reject(new Error('The selected file read was cancelled.'));
+        reader.readAsDataURL(file);
+      }).catch(() => {
+        unreadableCount += 1;
+        return '';
+      });
+
+      if (!dataUrl) continue;
+      const duration = kind === 'image' ? null : await probeMediaDuration(dataUrl, kind);
+      importedAssets.push({
+        id: createUniqueId('med'),
+        name: file.name,
+        kind,
+        dataUrl,
+        sizeBytes: file.size,
+        addedAt: 'Just now',
+        duration: duration ?? undefined,
+      });
+    }
+
+    const project = createMediaImportProject(importedAssets);
+    if (!project) {
+      setAppFeedback(
+        `No media was imported. ${unsupportedCount + unreadableCount} file(s) were unsupported or unreadable.`,
+      );
+      return;
+    }
+
+    setProjects((list) => [project, ...list]);
+    openProject(project.id);
+    const skipped = unsupportedCount + unreadableCount;
+    setAppFeedback(
+      `Imported ${importedAssets.length} media file(s) into “${project.name}”.${skipped > 0 ? ` Skipped ${skipped} unsupported or unreadable file(s).` : ''}`,
     );
-    proj.media = [asset];
-    proj.layers = [layer];
-    setProjects((list) => [proj, ...list]);
-    openProject(proj.id);
   };
 
   return (
@@ -288,7 +335,7 @@ export function App() {
             if (!src) return;
             const copy: MotionProject = {
               ...structuredClone(src),
-              id: `proj_dup_${Date.now().toString(36)}`,
+              id: createUniqueId('proj_dup'),
               name: `${src.name} Copy`,
               updatedAt: 'Just now',
             };
@@ -313,6 +360,31 @@ export function App() {
         onUpdate={setSettings}
         onClose={() => setSettingsOpen(false)}
       />
+
+      {appFeedback && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed z-[80] bottom-4 left-3 right-3 sm:left-auto sm:right-4 sm:max-w-md flex items-start gap-3 rounded-xl border px-4 py-3 shadow-xl"
+          style={{
+            backgroundColor: 'var(--ms-panel)',
+            borderColor: 'var(--ms-border-strong)',
+            color: 'var(--ms-text)',
+            paddingBottom: 'max(12px, env(safe-area-inset-bottom))',
+          }}
+        >
+          <span className="min-w-0 flex-1 text-[12px] leading-relaxed">{appFeedback}</span>
+          <button
+            type="button"
+            aria-label="Dismiss message"
+            onClick={() => setAppFeedback(null)}
+            className="shrink-0 min-w-11 min-h-11 rounded-lg border"
+            style={{ borderColor: 'var(--ms-border)', color: 'var(--ms-text-muted)' }}
+          >
+            ×
+          </button>
+        </div>
+      )}
     </>
   );
 }

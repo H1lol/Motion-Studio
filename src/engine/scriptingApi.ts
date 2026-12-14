@@ -8,6 +8,7 @@ import type {
 } from './types';
 import { createNewLayer, upsertLayerKeyframe } from './projectStore';
 import { EFFECTS_CATALOG, instantiateEffect } from './effectsCatalog';
+import { createUniqueId } from './uniqueId';
 
 export interface ScriptExecutionResult {
   ok: boolean;
@@ -166,7 +167,7 @@ export function runStudioScript(
       l.effects.push(instantiateEffect(def));
     },
     addNode: (category: GraphNode['category'], title?: string): string => {
-      const id = `node_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`;
+      const id = createUniqueId('node');
       working.nodes.push({
         id,
         title: title || `${category} Node`,
@@ -187,7 +188,7 @@ export function runStudioScript(
       working.captions = [
         ...(working.captions ?? []),
         {
-          id: `cap_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+          id: createUniqueId('cap'),
           startTime,
           endTime,
           text,

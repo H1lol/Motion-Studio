@@ -5,6 +5,142 @@ import {
   resolveLayerTransformWithHierarchy,
 } from './interpolator';
 
+/**
+ * Pixel inspection is a specialist desktop affordance, not part of phone touch
+ * interaction. Keep the expensive canvas readback disabled where its readout is
+ * hidden and for touch pointers on any viewport.
+ */
+export function shouldSamplePixelProbe(
+  viewportWidth: number,
+  pointerType: string,
+  minViewportWidth = 1536,
+): boolean {
+  return Number.isFinite(viewportWidth) &&
+    Number.isFinite(minViewportWidth) &&
+    minViewportWidth > 0 &&
+    viewportWidth >= minViewportWidth &&
+    (pointerType === 'mouse' || pointerType === 'pen');
+}
+
+export interface ClientRectLike {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * Convert a desired screen-space handle radius into composition coordinates.
+ * The returned radius scales inversely with viewer zoom so touch targets stay
+ * visually consistent while the composition is zoomed in or out.
+ */
+export function getSelectionHandleRadiusComp(
+  compositionWidth: number,
+  viewportWidth: number,
+  targetScreenRadius = 18,
+): number {
+  if (
+    !Number.isFinite(compositionWidth) ||
+    !Number.isFinite(viewportWidth) ||
+    !Number.isFinite(targetScreenRadius) ||
+    compositionWidth <= 0 ||
+    viewportWidth <= 0 ||
+    targetScreenRadius <= 0
+  ) {
+    return 38;
+  }
+  return (compositionWidth / viewportWidth) * targetScreenRadius;
+}
+
+/**
+ * Choose a bounded integer backing-store size for a composition.
+ *
+ * The longer edge is capped to keep the preview canvas inexpensive while
+ * deriving both dimensions from the same scale. This avoids separate
+ * width/height heuristics drifting away from the source composition ratio.
+ */
+export function getCompositionRenderSize(
+  compositionWidth: number,
+  compositionHeight: number,
+  maxLongEdge = 720,
+): { width: number; height: number } {
+  if (
+    ![compositionWidth, compositionHeight, maxLongEdge].every(Number.isFinite) ||
+    compositionWidth <= 0 ||
+    compositionHeight <= 0 ||
+    maxLongEdge <= 0
+  ) {
+    return { width: 0, height: 0 };
+  }
+  const scale = Math.min(1, maxLongEdge / Math.max(compositionWidth, compositionHeight));
+  return {
+    width: Math.max(1, Math.round(compositionWidth * scale)),
+    height: Math.max(1, Math.round(compositionHeight * scale)),
+  };
+}
+
+/**
+ * Convert a desired CSS-pixel overlay size into intrinsic canvas units.
+ * This keeps selection gizmos legible at responsive fit sizes and manual zoom.
+ */
+export function getCanvasOverlayScale(canvasWidth: number, clientWidth: number): number {
+  if (
+    !Number.isFinite(canvasWidth) ||
+    !Number.isFinite(clientWidth) ||
+    canvasWidth <= 0 ||
+    clientWidth <= 0
+  ) {
+    return 1;
+  }
+  return canvasWidth / clientWidth;
+}
+
+/**
+ * Fit a composition inside the viewer's measured content box without
+ * distorting its aspect ratio. Zero-sized layouts return a safe zero size.
+ */
+export function fitCompositionToViewport(
+  compositionWidth: number,
+  compositionHeight: number,
+  viewportWidth: number,
+  viewportHeight: number,
+): { width: number; height: number } {
+  if (
+    ![compositionWidth, compositionHeight, viewportWidth, viewportHeight].every(Number.isFinite) ||
+    compositionWidth <= 0 ||
+    compositionHeight <= 0 ||
+    viewportWidth <= 0 ||
+    viewportHeight <= 0
+  ) {
+    return { width: 0, height: 0 };
+  }
+  const scale = Math.min(viewportWidth / compositionWidth, viewportHeight / compositionHeight);
+  return {
+    width: Math.floor(compositionWidth * scale),
+    height: Math.floor(compositionHeight * scale),
+  };
+}
+
+/** Map a browser client point into centered composition coordinates. */
+export function clientPointToComposition(
+  clientX: number,
+  clientY: number,
+  rect: ClientRectLike,
+  compositionWidth: number,
+  compositionHeight: number,
+): { px: number; py: number } {
+  if (
+    ![clientX, clientY, rect.left, rect.top, rect.width, rect.height, compositionWidth, compositionHeight].every(Number.isFinite) ||
+    rect.width <= 0 || rect.height <= 0 || compositionWidth <= 0 || compositionHeight <= 0
+  ) {
+    return { px: 0, py: 0 };
+  }
+  return {
+    px: ((clientX - rect.left) / rect.width) * compositionWidth - compositionWidth / 2,
+    py: ((clientY - rect.top) / rect.height) * compositionHeight - compositionHeight / 2,
+  };
+}
+
 export type TransformHandleKind =
   | 'move'
   | 'rotate'

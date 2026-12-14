@@ -34,3 +34,26 @@ test('runStudioScript rolls back and reports errors cleanly on invalid script', 
   assert.ok(res.error?.includes('Layer not found'));
   assert.equal(res.nextProject, base);
 });
+
+
+test('script-created graph nodes and captions receive distinct stable IDs', () => {
+  const base = createStarterProjects()[0];
+  const result = runStudioScript(
+    base,
+    `
+      const firstNode = ms.addNode("Blur");
+      const secondNode = ms.addNode("Color");
+      ms.addCaption(1, 2, "FIRST");
+      ms.addCaption(2, 3, "SECOND");
+      ms.log(firstNode, secondNode);
+    `,
+  );
+  assert.equal(result.ok, true);
+  if (!result.ok) return;
+  const addedNodes = result.nextProject.nodes.filter((node) => !base.nodes.some((existing) => existing.id === node.id));
+  const addedCaptions = (result.nextProject.captions ?? []).filter((caption) => !(base.captions ?? []).some((existing) => existing.id === caption.id));
+  assert.equal(addedNodes.length, 2);
+  assert.equal(new Set(addedNodes.map((node) => node.id)).size, 2);
+  assert.equal(addedCaptions.length, 2);
+  assert.equal(new Set(addedCaptions.map((caption) => caption.id)).size, 2);
+});

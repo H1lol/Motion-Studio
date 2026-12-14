@@ -1,4 +1,5 @@
 import type { AppliedEffect, EffectDefinition } from './types';
+import { createUniqueId } from './uniqueId';
 
 /**
  * Built-in effect catalog. Every entry has a matching pass in
@@ -678,7 +679,7 @@ export function instantiateEffect(definition: EffectDefinition): AppliedEffect {
     params[p.key] = p.defaultValue;
   }
   return {
-    id: `fx_${definition.id.split('.').pop()}_${Math.random().toString(36).slice(2, 7)}`,
+    id: createUniqueId(`fx_${definition.id.split('.').pop() ?? 'effect'}`),
     definitionId: definition.id,
     name: definition.name,
     enabled: true,

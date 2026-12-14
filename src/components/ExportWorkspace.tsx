@@ -21,6 +21,7 @@ import {
   exportProjectToObj,
 } from '../engine/interchange';
 import { fetchNativeEngineHealth } from '../engine/nativeClient';
+import { createUniqueId } from '../engine/uniqueId';
 import type { WebmExportState } from '../engine/webmExport';
 
 interface ExportWorkspaceProps {
@@ -48,11 +49,20 @@ const PRESETS: Record<
 function downloadTextFile(filename: string, content: string, mime = 'text/plain') {
   const blob = new Blob([content], { type: mime });
   const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.hidden = true;
+  document.body.appendChild(anchor);
+  anchor.click();
+
+  // Android WebView and some mobile browsers consume the download request
+  // asynchronously. Revoking in the same task can invalidate the URL before
+  // the browser has opened it, producing a zero-byte or missing download.
+  window.setTimeout(() => {
+    URL.revokeObjectURL(url);
+    anchor.remove();
+  }, 1000);
 }
 
 export const ExportWorkspace: React.FC<ExportWorkspaceProps> = ({
@@ -111,7 +121,7 @@ export const ExportWorkspace: React.FC<ExportWorkspaceProps> = ({
             ? 'png'
             : 'mp4';
     onQueueRender({
-      id: `job_${Date.now().toString(36)}`,
+      id: createUniqueId('job'),
       projectId: project.id,
       projectName: project.name,
       preset,

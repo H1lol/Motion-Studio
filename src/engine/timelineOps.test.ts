@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createEmptyProject, createNewLayer } from './projectStore';
-import { getPlaybackBounds, rippleDeleteLayer } from './timelineOps';
+import { getPlaybackBounds, rippleDeleteLayer, trimClipEndAtTime, trimClipStartAtTime } from './timelineOps';
 
 function layer(name: string, startTime: number, duration: number) {
   const l = createNewLayer('shape', 10, 1);
@@ -57,4 +57,37 @@ test('playback bounds use the work area and stay inside the composition', () => 
     start: 9.9,
     end: 10,
   });
+});
+
+test('trimClipStartAtTime moves the leading edge and preserves the original end', () => {
+  assert.deepEqual(trimClipStartAtTime(2, 6, 4.25), {
+    startTime: 4.25,
+    duration: 3.75,
+  });
+});
+
+test('trimClipEndAtTime shortens a clip to the playhead without changing its start', () => {
+  assert.equal(trimClipEndAtTime(2, 6, 5.5), 3.5);
+});
+
+test('clip trim helpers do not extend a clip when the playhead is outside its interior', () => {
+  assert.equal(trimClipStartAtTime(2, 6, 1), null);
+  assert.equal(trimClipStartAtTime(2, 6, 8), null);
+  assert.equal(trimClipEndAtTime(2, 6, 1), null);
+  assert.equal(trimClipEndAtTime(2, 6, 8), null);
+});
+
+test('clip trim helpers allow exactly the minimum valid retained duration', () => {
+  assert.deepEqual(trimClipStartAtTime(2, 6, 7.9), {
+    startTime: 7.9,
+    duration: 0.1,
+  });
+  assert.equal(trimClipEndAtTime(2, 6, 2.1), 0.1);
+});
+
+test('clip trim helpers enforce the minimum duration and reject invalid values', () => {
+  assert.equal(trimClipStartAtTime(2, 6, 7.95), null);
+  assert.equal(trimClipEndAtTime(2, 6, 2.05), null);
+  assert.equal(trimClipStartAtTime(Number.NaN, 6, 4), null);
+  assert.equal(trimClipEndAtTime(2, Number.POSITIVE_INFINITY, 4), null);
 });

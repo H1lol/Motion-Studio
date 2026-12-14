@@ -1,5 +1,6 @@
 import type { InterpolationType, MotionProject, StudioLayer } from './types';
 import { createEmptyProject, createNewLayer, upsertLayerKeyframe } from './projectStore';
+import { createUniqueId } from './uniqueId';
 
 /**
  * Starter compositions offered on the home screen. These are built only when
@@ -54,8 +55,7 @@ export const STARTER_TEMPLATES: StarterTemplate[] = [
   },
 ];
 
-const uid = (prefix: string) =>
-  `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+const uid = (prefix: string) => createUniqueId(prefix);
 
 function key(
   layer: StudioLayer,
@@ -329,7 +329,7 @@ export function createTemplateProject(templateId: string): MotionProject | null 
   const project = factory();
   return {
     ...project,
-    id: `proj_tpl_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+    id: createUniqueId('proj_tpl'),
     updatedAt: 'Just now',
   };
 }

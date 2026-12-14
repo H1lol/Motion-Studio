@@ -39,15 +39,23 @@ import {
   resolveLayerTransformWithHierarchy,
 } from '../engine/interpolator';
 import {
+  clientPointToComposition,
   computeRotationAngleDeg,
   computeScaledTransform,
   getLayerBaseBounds,
+  getSelectionHandleRadiusComp,
+  getCanvasOverlayScale,
+  fitCompositionToViewport,
+  getCompositionRenderSize,
+  shouldSamplePixelProbe,
   getLayersAtPoint,
   hitTestLayerAtPoint,
   hitTestSelectionHandles,
   type TransformHandleKind,
 } from '../engine/canvasInteraction';
 import { renderFrameViaNativeEngine, type NativeRenderResponse } from '../engine/nativeClient';
+import { resolvePointerEndAction, type PointerEndEvent } from '../engine/pointerLifecycle';
+import { createUniqueId } from '../engine/uniqueId';
 import {
   applyEffectChain,
   getEffectPaddingPx,
@@ -66,7 +74,7 @@ interface CompositionViewerProps {
   onSelectLayer: (id: string | null) => void;
   onUpdateLayerPosition: (id: string, x: number, y: number) => void;
   onUpdateLayerTransform?: (id: string, patch: Partial<LayerTransform>) => void;
-  onUpdateLayer?: (id: string, patch: Partial<StudioLayer>) => void;
+  onUpdateLayer?: (id: string, patch: Partial<StudioLayer>, recordHistory?: boolean) => void;
   onToggleKeyframe?: (id: string, prop: KeyframeProperty) => void;
   onDuplicateLayer?: (id: string) => void;
   onDeleteLayer?: (id: string) => void;
@@ -110,6 +118,8 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
   onNativeFrameData,
 }) => {
   const [zoomMode, setZoomMode] = useState<'fit' | 0.5 | 1>('fit');
+  const [viewerContentSize, setViewerContentSize] = useState({ width: 0, height: 0 });
+  const viewerStageRef = useRef<HTMLDivElement | null>(null);
   const [checkerVisible, setCheckerVisible] = useState(true);
   const [channel, setChannel] = useState<ViewerChannel>('rgba');
   const [abWipeEnabled, setAbWipeEnabled] = useState(false);
@@ -130,7 +140,11 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
   } | null>(null);
 
   const mediaInputRef = useRef<HTMLInputElement>(null);
-  const imageCacheRef = useRef<Map<string, HTMLImageElement>>(new Map());
+  const viewerOverflowRef = useRef<HTMLDetailsElement | null>(null);
+  const viewerOverflowTriggerRef = useRef<HTMLElement | null>(null);
+  const imageCacheRef = useRef<Map<string, { src: string; image: HTMLImageElement }>>(new Map());
+  const imageLoadRef = useRef<Map<string, { src: string; image: HTMLImageElement }>>(new Map());
+  const imageAssetSourcesRef = useRef<Map<string, string>>(new Map());
   const nativeFrameRef = useRef<{ version: number; img: HTMLImageElement } | null>(null);
   const renderVersionRef = useRef(0);
   const overlayStateRef = useRef({
@@ -183,6 +197,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
   nativePumpRef.current.onData = onNativeFrameData;
 
   const dragRef = useRef<{
+    projectId: string;
     layerId: string;
     mode: TransformHandleKind;
     startClientX: number;
@@ -191,30 +206,131 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
     origY: number;
     origScale: number;
     origRotation: number;
+    origTransform: LayerTransform;
+    origKeyframes: StudioLayer['keyframes'];
     centerCompX: number;
     centerCompY: number;
     startDist: number;
   } | null>(null);
 
   const drawCanvasRef = useRef<() => void>(() => {});
+  const latestProjectIdRef = useRef(project.id);
+  latestProjectIdRef.current = project.id;
+  const latestLayerUpdateRef = useRef(onUpdateLayer);
+  latestLayerUpdateRef.current = onUpdateLayer;
 
-  // Preload image media assets into HTMLImageElement cache
   useEffect(() => {
+    return () => {
+      const drag = dragRef.current;
+      dragRef.current = null;
+      if (!drag || latestProjectIdRef.current !== drag.projectId) return;
+      // Workspace teardown is equivalent to pointer cancellation: restore
+      // the captured transform/keyframe snapshot without creating history.
+      latestLayerUpdateRef.current?.(
+        drag.layerId,
+        { transform: drag.origTransform, keyframes: drag.origKeyframes },
+        false,
+      );
+    };
+  }, []);
+
+  useEffect(() => {
+    const stage = viewerStageRef.current;
+    if (!stage) return;
+
+    const measureContentBox = () => {
+      const styles = window.getComputedStyle(stage);
+      const horizontalPadding = Number.parseFloat(styles.paddingLeft) + Number.parseFloat(styles.paddingRight);
+      const verticalPadding = Number.parseFloat(styles.paddingTop) + Number.parseFloat(styles.paddingBottom);
+      const width = Math.max(0, stage.clientWidth - horizontalPadding);
+      const height = Math.max(0, stage.clientHeight - verticalPadding);
+      setViewerContentSize((current) =>
+        current.width === width && current.height === height ? current : { width, height },
+      );
+    };
+
+    measureContentBox();
+    const observer = new ResizeObserver(measureContentBox);
+    observer.observe(stage);
+    window.addEventListener('resize', measureContentBox);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', measureContentBox);
+    };
+  }, []);
+
+  // Keep decoded image memory bounded to the current project's image assets.
+  // Cancel obsolete loads and ignore late completions after a media item is removed
+  // or replaced while its previous data URL is still decoding.
+  useEffect(() => {
+    const activeSources = new Map(
+      project.media.filter((asset) => asset.kind === 'image').map((asset) => [asset.id, asset.dataUrl]),
+    );
+    imageAssetSourcesRef.current = activeSources;
+
+    for (const [id, entry] of imageCacheRef.current) {
+      if (activeSources.get(id) !== entry.src) imageCacheRef.current.delete(id);
+    }
+    for (const [id, entry] of imageLoadRef.current) {
+      if (activeSources.get(id) === entry.src) continue;
+      entry.image.onload = null;
+      entry.image.onerror = null;
+      entry.image.src = '';
+      imageLoadRef.current.delete(id);
+    }
+
     for (const asset of project.media) {
-      if (asset.kind === 'image' && !imageCacheRef.current.has(asset.id)) {
-        const img = new Image();
-        img.src = asset.dataUrl;
-        img.onload = () => {
-          imageCacheRef.current.set(asset.id, img);
-          drawCanvasRef.current();
-        };
-      }
+      if (asset.kind !== 'image') continue;
+      const cached = imageCacheRef.current.get(asset.id);
+      if (cached?.src === asset.dataUrl) continue;
+      const pending = imageLoadRef.current.get(asset.id);
+      if (pending?.src === asset.dataUrl) continue;
+
+      const img = new Image();
+      const entry = { src: asset.dataUrl, image: img };
+      imageLoadRef.current.set(asset.id, entry);
+      img.onload = () => {
+        if (
+          imageLoadRef.current.get(asset.id)?.image !== img ||
+          imageAssetSourcesRef.current.get(asset.id) !== asset.dataUrl
+        ) return;
+        imageLoadRef.current.delete(asset.id);
+        imageCacheRef.current.set(asset.id, entry);
+        drawCanvasRef.current();
+      };
+      img.onerror = () => {
+        if (imageLoadRef.current.get(asset.id)?.image === img) {
+          imageLoadRef.current.delete(asset.id);
+        }
+      };
+      img.src = asset.dataUrl;
     }
   }, [project.media]);
 
+  useEffect(() => () => {
+    for (const { image } of imageLoadRef.current.values()) {
+      image.onload = null;
+      image.onerror = null;
+      image.src = '';
+    }
+    imageLoadRef.current.clear();
+    imageCacheRef.current.clear();
+    imageAssetSourcesRef.current.clear();
+  }, []);
+
   const aspect = project.width / project.height;
-  const canvasW = aspect >= 1 ? 720 : Math.round(480 * aspect);
-  const canvasH = aspect >= 1 ? Math.round(720 / aspect) : 480;
+  const renderSize = getCompositionRenderSize(project.width, project.height, aspect >= 1 ? 720 : 480);
+  const canvasW = renderSize.width;
+  const canvasH = renderSize.height;
+  const fittedCanvasSize = fitCompositionToViewport(
+    project.width,
+    project.height,
+    viewerContentSize.width,
+    viewerContentSize.height,
+  );
+  const displayCanvasSize = zoomMode === 'fit'
+    ? fittedCanvasSize
+    : { width: canvasW, height: canvasH };
 
   const fxScratchRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -433,7 +549,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
             target.setLineDash([]);
           }
         } else if (layer.type === 'image' && layer.mediaId) {
-          const img = imageCacheRef.current.get(layer.mediaId);
+          const img = imageCacheRef.current.get(layer.mediaId)?.image;
           const w = (layer.width ?? 480) * scaleX;
           const h = (layer.height ?? 270) * scaleY;
           if (img && img.complete) {
@@ -683,20 +799,27 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
         ctx.strokeRect(-shW, -shH, shW * 2, shH * 2);
         ctx.setLineDash([]);
 
+        // Keep the selection gizmo at a stable CSS-pixel size as the
+        // composition canvas is fitted or manually zoomed.
+        const overlayScale = getCanvasOverlayScale(cw, canvas.getBoundingClientRect().width);
+        const handleRadius = 5.5 * overlayScale;
+        const cornerHalfSize = 4.5 * overlayScale;
+        const stemLength = 22 * overlayScale;
+
         // Top Rotation Lollipop Stem + Circular Handle
-        const stemTopY = -shH - 22;
+        const stemTopY = -shH - stemLength;
         ctx.strokeStyle = '#a78bfa';
-        ctx.lineWidth = 1.5;
+        ctx.lineWidth = 1.5 * overlayScale;
         ctx.beginPath();
         ctx.moveTo(0, -shH);
         ctx.lineTo(0, stemTopY);
         ctx.stroke();
 
         ctx.beginPath();
-        ctx.arc(0, stemTopY, 5.5, 0, Math.PI * 2);
+        ctx.arc(0, stemTopY, handleRadius, 0, Math.PI * 2);
         ctx.fillStyle = '#0f0f16';
         ctx.fill();
-        ctx.lineWidth = 2;
+        ctx.lineWidth = 2 * overlayScale;
         ctx.strokeStyle = '#a78bfa';
         ctx.stroke();
 
@@ -710,18 +833,18 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
         for (const [px, py] of pts) {
           ctx.fillStyle = '#ffffff';
           ctx.strokeStyle = '#7c3aed';
-          ctx.lineWidth = 1.5;
-          ctx.fillRect(px - 4.5, py - 4.5, 9, 9);
-          ctx.strokeRect(px - 4.5, py - 4.5, 9, 9);
+          ctx.lineWidth = 1.5 * overlayScale;
+          ctx.fillRect(px - cornerHalfSize, py - cornerHalfSize, cornerHalfSize * 2, cornerHalfSize * 2);
+          ctx.strokeRect(px - cornerHalfSize, py - cornerHalfSize, cornerHalfSize * 2, cornerHalfSize * 2);
         }
 
         // Center Anchor Point Crosshair
         ctx.beginPath();
-        ctx.arc(0, 0, 5, 0, Math.PI * 2);
+        ctx.arc(0, 0, 5 * overlayScale, 0, Math.PI * 2);
         ctx.fillStyle = '#a78bfa';
         ctx.fill();
         ctx.strokeStyle = '#0f0f16';
-        ctx.lineWidth = 1.2;
+        ctx.lineWidth = 1.2 * overlayScale;
         ctx.stroke();
 
         const bezierMask = selectedLayer.masks.find((m) => m.shape === 'bezier' && m.enabled);
@@ -895,10 +1018,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
     const canvas = canvasRef.current;
     if (!canvas) return { px: 0, py: 0 };
     const rect = canvas.getBoundingClientRect();
-    return {
-      px: ((clientX - rect.left) / rect.width) * project.width - project.width / 2,
-      py: ((clientY - rect.top) / rect.height) * project.height - project.height / 2,
-    };
+    return clientPointToComposition(clientX, clientY, rect, project.width, project.height);
   };
 
   const handleCanvasPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -924,7 +1044,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
           : [
               ...layer.masks,
               {
-                id: `msk_roto_${Date.now()}`,
+                id: createUniqueId('msk_roto'),
                 name: 'Roto Spline',
                 shape: 'bezier' as const,
                 feather: 0,
@@ -942,7 +1062,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
 
     // 1. Check active selection gizmo handles first (Rotate knob / Corner Scale / Move)
     const selectedLayer = project.layers.find((l) => l.id === selectedLayerId);
-    const handleRadiusComp = Math.max(30, (project.width / Math.max(300, canvas.getBoundingClientRect().width)) * 18);
+    const handleRadiusComp = getSelectionHandleRadiusComp(project.width, canvas.getBoundingClientRect().width);
     if (selectedLayer && !e.altKey) {
       const handleHit = hitTestSelectionHandles(
         selectedLayer,
@@ -956,6 +1076,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
       if (handleHit && (handleHit !== 'move' || getLayersAtPoint(project.layers, currentTime, px, py, project)[0]?.id === selectedLayer.id)) {
         const resolved = resolveLayerTransformWithHierarchy(selectedLayer, currentTime, project.layers, project);
         dragRef.current = {
+          projectId: project.id,
           layerId: selectedLayer.id,
           mode: handleHit,
           startClientX: e.clientX,
@@ -964,6 +1085,8 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
           origY: selectedLayer.transform.y,
           origScale: selectedLayer.transform.scale,
           origRotation: selectedLayer.transform.rotation,
+          origTransform: selectedLayer.transform,
+          origKeyframes: selectedLayer.keyframes,
           centerCompX: resolved.x,
           centerCompY: resolved.y,
           startDist: Math.hypot(px - resolved.x, py - resolved.y),
@@ -983,6 +1106,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
       onSelectLayer(hit.id);
       const resolved = resolveLayerTransformWithHierarchy(hit, currentTime, project.layers, project);
       dragRef.current = {
+        projectId: project.id,
         layerId: hit.id,
         mode: 'move',
         startClientX: e.clientX,
@@ -991,6 +1115,8 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
         origY: hit.transform.y,
         origScale: hit.transform.scale,
         origRotation: hit.transform.rotation,
+        origTransform: hit.transform,
+        origKeyframes: hit.keyframes,
         centerCompX: resolved.x,
         centerCompY: resolved.y,
         startDist: Math.hypot(px - resolved.x, py - resolved.y),
@@ -1018,22 +1144,32 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
     const canvas = canvasRef.current;
     if (!canvas) return;
     const rect = canvas.getBoundingClientRect();
-    const cx = Math.min(canvas.width - 1, Math.max(0, Math.floor(((e.clientX - rect.left) / rect.width) * canvas.width)));
-    const cy = Math.min(canvas.height - 1, Math.max(0, Math.floor(((e.clientY - rect.top) / rect.height) * canvas.height)));
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    if (ctx) {
-      try {
-        const pxData = ctx.getImageData(cx, cy, 1, 1).data;
-        setPixelProbe({
-          x: Math.round((cx / canvas.width) * project.width),
-          y: Math.round((cy / canvas.height) * project.height),
-          r: pxData[0],
-          g: pxData[1],
-          b: pxData[2],
-          a: pxData[3],
-        });
-      } catch {
-        // Ignore CORS
+    // The pixel readout is only rendered at 2xl. Skip per-pointer canvas readbacks
+    // on phones/tablets and touch input so ordinary gestures stay inexpensive.
+    if (
+      shouldSamplePixelProbe(window.innerWidth, e.pointerType) &&
+      rect.width > 0 &&
+      rect.height > 0 &&
+      canvas.width > 0 &&
+      canvas.height > 0
+    ) {
+      const cx = Math.min(canvas.width - 1, Math.max(0, Math.floor(((e.clientX - rect.left) / rect.width) * canvas.width)));
+      const cy = Math.min(canvas.height - 1, Math.max(0, Math.floor(((e.clientY - rect.top) / rect.height) * canvas.height)));
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (ctx) {
+        try {
+          const pxData = ctx.getImageData(cx, cy, 1, 1).data;
+          setPixelProbe({
+            x: Math.round((cx / canvas.width) * project.width),
+            y: Math.round((cy / canvas.height) * project.height),
+            r: pxData[0],
+            g: pxData[1],
+            b: pxData[2],
+            a: pxData[3],
+          });
+        } catch {
+          // Ignore CORS
+        }
       }
     }
 
@@ -1042,7 +1178,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
     if (!drag) {
       const sel = project.layers.find((l) => l.id === selectedLayerId);
       if (sel && !rotoEdit) {
-        const handleRadiusComp = Math.max(30, (project.width / Math.max(300, rect.width)) * 18);
+        const handleRadiusComp = getSelectionHandleRadiusComp(project.width, rect.width);
         const h = hitTestSelectionHandles(sel, currentTime, px, py, project.layers, project, handleRadiusComp);
         if (h === 'rotate') setHoverCursor('grab');
         else if (h === 'scale-nw' || h === 'scale-se') setHoverCursor('nwse-resize');
@@ -1086,13 +1222,43 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
     }
   };
 
-  const handleCanvasPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (dragRef.current && canvasRef.current && canvasRef.current.hasPointerCapture(e.pointerId)) {
-      canvasRef.current.releasePointerCapture(e.pointerId);
-    }
+  const finishCanvasGesture = (
+    e: React.PointerEvent<HTMLCanvasElement>,
+    endEvent: PointerEndEvent,
+  ) => {
+    const drag = dragRef.current;
+    // Clear first so a resulting lostpointercapture event cannot roll back twice.
     dragRef.current = null;
+    if (drag && resolvePointerEndAction(endEvent) === 'rollback') {
+      if (onUpdateLayer) {
+        onUpdateLayer(
+          drag.layerId,
+          { transform: drag.origTransform, keyframes: drag.origKeyframes },
+          false,
+        );
+      } else if (onUpdateLayerTransform) {
+        const patch: Partial<LayerTransform> =
+          drag.mode === 'move'
+            ? { x: drag.origX, y: drag.origY }
+            : drag.mode === 'rotate'
+              ? { rotation: drag.origRotation }
+              : { scale: drag.origScale };
+        onUpdateLayerTransform(drag.layerId, patch);
+      } else if (drag.mode === 'move') {
+        onUpdateLayerPosition(drag.layerId, drag.origX, drag.origY);
+      }
+    }
+    const canvas = canvasRef.current;
+    if (canvas?.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
     setDragHudText(null);
   };
+
+  const handleCanvasPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) =>
+    finishCanvasGesture(e, 'pointerup');
+  const handleCanvasPointerCancel = (e: React.PointerEvent<HTMLCanvasElement>) =>
+    finishCanvasGesture(e, 'pointercancel');
+  const handleCanvasLostPointerCapture = (e: React.PointerEvent<HTMLCanvasElement>) =>
+    finishCanvasGesture(e, 'lostpointercapture');
 
   const selectedLayer = project.layers.find((l) => l.id === selectedLayerId) ?? null;
   const inlineTextLayer = inlineTextEditId
@@ -1100,33 +1266,35 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
     : null;
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col" style={{ backgroundColor: 'var(--ms-viewer-bg)' }}>
+    <div className="ms-composition-viewer flex-1 min-h-0 flex flex-col" style={{ backgroundColor: 'var(--ms-viewer-bg)' }}>
       {/* Viewer Header */}
       <div
-        className="flex items-center justify-between gap-2 px-2 h-8 border-b shrink-0 text-[11px] overflow-x-auto"
+        role="toolbar"
+        aria-label="Composition viewer controls"
+        className="ms-viewer-toolbar flex items-center justify-between gap-2 px-2 h-8 border-b shrink-0 text-[11px] overflow-x-auto"
         style={{
           backgroundColor: 'var(--ms-panel)',
           borderColor: 'var(--ms-border)',
         }}
       >
-        <div className="flex items-center gap-2 shrink-0 whitespace-nowrap">
-          <span className="font-semibold">Composition</span>
-          <span className="font-mono tabular-nums" style={{ color: 'var(--ms-text-muted)' }}>
+        <div className="ms-viewer-heading flex items-center gap-2 shrink-0 whitespace-nowrap">
+          <span className="ms-viewer-name font-semibold">Viewer</span>
+          <span className="ms-viewer-dimensions font-mono tabular-nums" aria-label={`Composition size ${project.width} by ${project.height} pixels`}>
             {project.width}×{project.height}
           </span>
           {pixelProbe && (
-            <span className="hidden 2xl:inline font-mono text-[10px] tabular-nums" style={{ color: 'var(--ms-text-dim)' }}>
-              · {pixelProbe.x},{pixelProbe.y} rgb({pixelProbe.r},{pixelProbe.g},{pixelProbe.b})
+            <span className="ms-viewer-pixel-readout hidden 2xl:inline font-mono text-[10px] tabular-nums" style={{ color: 'var(--ms-text-dim)' }}>
+              RGB {pixelProbe.r} {pixelProbe.g} {pixelProbe.b} · {pixelProbe.x},{pixelProbe.y}
             </span>
           )}
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="ms-viewer-controls flex items-center gap-1.5 shrink-0">
           <select
             aria-label="Viewer color channel"
             value={channel}
             onChange={(e) => setChannel(e.target.value as ViewerChannel)}
-            className="px-2 py-1 rounded-[2px] border text-[11px] font-mono uppercase"
+            className="ms-viewer-select ms-viewer-channel-select px-2 py-1 rounded-[2px] border text-[11px] font-mono uppercase"
             style={{
               backgroundColor: 'var(--ms-panel-alt)',
               borderColor: channel !== 'rgba' ? 'var(--ms-accent)' : 'var(--ms-border)',
@@ -1146,7 +1314,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
             onClick={() => setAbWipeEnabled((v) => !v)}
             aria-pressed={abWipeEnabled}
             aria-label="Toggle A/B Split Wipe"
-            className="inline-flex items-center gap-1 px-2 py-1 rounded-[2px] border text-[11px] cursor-pointer whitespace-nowrap"
+            className="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-[2px] border text-[11px] cursor-pointer whitespace-nowrap"
             style={{
               borderColor: abWipeEnabled ? 'var(--ms-accent)' : 'var(--ms-border)',
               color: abWipeEnabled ? 'var(--ms-accent)' : 'var(--ms-text-muted)',
@@ -1165,7 +1333,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
               max={90}
               value={abWipePct}
               onChange={(e) => setAbWipePct(Number(e.target.value))}
-              className="w-16 accent-violet-500 cursor-pointer"
+              className="hidden sm:block w-16 accent-violet-500 cursor-pointer"
             />
           )}
 
@@ -1174,7 +1342,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
             onClick={() => setRotoEdit((v) => !v)}
             aria-pressed={rotoEdit}
             aria-label="Toggle Roto Bezier Pen"
-            className="inline-flex items-center gap-1 px-2 py-1 rounded-[2px] border text-[11px] cursor-pointer whitespace-nowrap"
+            className="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-[2px] border text-[11px] cursor-pointer whitespace-nowrap"
             style={{
               borderColor: rotoEdit ? '#f59e0b' : 'var(--ms-border)',
               color: rotoEdit ? '#f59e0b' : 'var(--ms-text-muted)',
@@ -1203,7 +1371,8 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
             type="button"
             onClick={() => setCheckerVisible(!checkerVisible)}
             aria-pressed={checkerVisible}
-            className="px-2 py-1 rounded-[2px] border text-[11px] cursor-pointer whitespace-nowrap"
+            aria-label="Toggle transparency checkerboard"
+            className="hidden sm:inline-flex px-2 py-1 rounded-[2px] border text-[11px] cursor-pointer whitespace-nowrap"
             style={{
               borderColor: checkerVisible ? 'var(--ms-accent)' : 'var(--ms-border)',
               color: checkerVisible ? 'var(--ms-accent)' : 'var(--ms-text-muted)',
@@ -1217,7 +1386,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
             onClick={onToggleGrid}
             aria-label="Toggle Viewer Grid"
             aria-pressed={showGrid}
-            className="p-1.5 rounded-[2px] border cursor-pointer"
+            className="hidden sm:inline-flex p-1.5 rounded-[2px] border cursor-pointer"
             style={{
               borderColor: showGrid ? 'var(--ms-accent)' : 'var(--ms-border)',
               color: showGrid ? 'var(--ms-accent)' : 'var(--ms-text-muted)',
@@ -1230,7 +1399,8 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
             type="button"
             onClick={onToggleSafeAreas}
             aria-pressed={showSafeAreas}
-            className="px-2 py-1 rounded-[2px] border text-[11px] cursor-pointer whitespace-nowrap"
+            aria-label="Toggle safe area guides"
+            className="hidden sm:inline-flex px-2 py-1 rounded-[2px] border text-[11px] cursor-pointer whitespace-nowrap"
             style={{
               borderColor: showSafeAreas ? 'var(--ms-accent)' : 'var(--ms-border)',
               color: showSafeAreas ? 'var(--ms-accent)' : 'var(--ms-text-muted)',
@@ -1246,7 +1416,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
               const v = e.target.value;
               setZoomMode(v === 'fit' ? 'fit' : (Number(v) as 0.5 | 1));
             }}
-            className="px-2 py-1 rounded-[2px] border text-[11px] font-mono"
+            className="ms-viewer-select ms-viewer-zoom-select px-2 py-1 rounded-[2px] border text-[11px] font-mono"
             style={{
               backgroundColor: 'var(--ms-panel-alt)',
               borderColor: 'var(--ms-border)',
@@ -1257,13 +1427,68 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
             <option value="0.5">50%</option>
             <option value="1">100%</option>
           </select>
+          <details
+            ref={viewerOverflowRef}
+            className="ms-viewer-overflow relative sm:hidden shrink-0"
+            onKeyDown={(event) => {
+              if (event.key !== 'Escape' || !event.currentTarget.open) return;
+              event.preventDefault();
+              event.stopPropagation();
+              event.currentTarget.open = false;
+              viewerOverflowTriggerRef.current?.focus();
+            }}
+          >
+            <summary
+              ref={viewerOverflowTriggerRef}
+              aria-label="More viewer tools"
+              className="ms-viewer-overflow-trigger flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[2px] border px-2 cursor-pointer list-none"
+              style={{ backgroundColor: 'var(--ms-panel-alt)', borderColor: 'var(--ms-border)', color: 'var(--ms-text)' }}
+            >
+              Tools
+            </summary>
+            <div
+              className="ms-viewer-overflow-popover absolute right-0 top-full mt-1 z-50 w-56 max-h-[60dvh] overflow-y-auto rounded-[4px] border p-2 flex flex-col gap-2 shadow-xl"
+              style={{ backgroundColor: 'var(--ms-panel-alt)', borderColor: 'var(--ms-border)' }}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] uppercase tracking-wider" style={{ color: 'var(--ms-text-dim)' }}>A/B comparison</span>
+                <button type="button" onClick={() => setAbWipeEnabled((v) => !v)} aria-pressed={abWipeEnabled} aria-label="Toggle A/B Split Wipe" className="min-h-[40px] px-3 rounded-[2px] border text-[11px]" style={{ borderColor: abWipeEnabled ? 'var(--ms-accent)' : 'var(--ms-border)', color: abWipeEnabled ? 'var(--ms-accent)' : 'var(--ms-text-muted)' }}>
+                  A/B {abWipeEnabled ? 'On' : 'Off'}
+                </button>
+              </div>
+              {abWipeEnabled && (
+                <label className="flex items-center gap-2 text-[11px]" style={{ color: 'var(--ms-text-muted)' }}>
+                  <span>Wipe</span>
+                  <input type="range" aria-label="A/B wipe position" min={10} max={90} value={abWipePct} onChange={(e) => setAbWipePct(Number(e.target.value))} className="flex-1 accent-violet-500" />
+                </label>
+              )}
+              <button type="button" onClick={() => setRotoEdit((v) => !v)} aria-pressed={rotoEdit} aria-label="Toggle Roto Bezier Pen" className="min-h-[40px] px-3 rounded-[2px] border text-left text-[11px]" style={{ borderColor: rotoEdit ? '#f59e0b' : 'var(--ms-border)', color: rotoEdit ? '#f59e0b' : 'var(--ms-text-muted)' }}>
+                Roto / Bezier Pen {rotoEdit ? 'On' : 'Off'}
+              </button>
+              <label className="flex items-center gap-2 text-[11px]" style={{ color: 'var(--ms-text-muted)' }}>
+                <span>Exposure</span>
+                <input type="range" aria-label="Viewer gain stops" min={-2} max={2} step={0.25} value={viewerGain} onChange={(e) => setViewerGain(Number(e.target.value))} className="flex-1 accent-violet-500" />
+              </label>
+              <button type="button" onClick={() => setCheckerVisible((v) => !v)} aria-pressed={checkerVisible} aria-label="Toggle transparency checkerboard" className="min-h-[40px] px-3 rounded-[2px] border text-left text-[11px]" style={{ borderColor: checkerVisible ? 'var(--ms-accent)' : 'var(--ms-border)', color: checkerVisible ? 'var(--ms-accent)' : 'var(--ms-text-muted)' }}>
+                Transparency checkerboard {checkerVisible ? 'On' : 'Off'}
+              </button>
+              <div className="grid grid-cols-2 gap-2">
+                <button type="button" onClick={onToggleGrid} aria-pressed={showGrid} aria-label="Toggle Viewer Grid" className="min-h-[40px] rounded-[2px] border text-[11px]" style={{ borderColor: showGrid ? 'var(--ms-accent)' : 'var(--ms-border)', color: showGrid ? 'var(--ms-accent)' : 'var(--ms-text-muted)' }}>
+                  Grid {showGrid ? 'On' : 'Off'}
+                </button>
+                <button type="button" onClick={onToggleSafeAreas} aria-pressed={showSafeAreas} aria-label="Toggle safe area guides" className="min-h-[40px] rounded-[2px] border text-[11px]" style={{ borderColor: showSafeAreas ? 'var(--ms-accent)' : 'var(--ms-border)', color: showSafeAreas ? 'var(--ms-accent)' : 'var(--ms-text-muted)' }}>
+                  Safe {showSafeAreas ? 'On' : 'Off'}
+                </button>
+              </div>
+            </div>
+          </details>
         </div>
       </div>
 
       {/* Canvas Viewport Stage */}
-      <div className="relative flex-1 min-h-0 flex items-center justify-center p-4 overflow-auto">
+      <div ref={viewerStageRef} className="ms-viewer-canvas-stage relative flex-1 min-h-0 flex items-center justify-center p-4 overflow-auto">
         <div
-          className={`relative rounded-[2px] border shadow-xl overflow-hidden flex items-center justify-center ${
+          className={`ms-composition-frame relative rounded-[2px] border shadow-xl overflow-hidden flex items-center justify-center ${
             checkerVisible ? 'ms-checkerboard' : ''
           }`}
           style={{
@@ -1279,10 +1504,16 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
             onPointerDown={handleCanvasPointerDown}
             onPointerMove={handleCanvasPointerMove}
             onPointerUp={handleCanvasPointerUp}
+            onPointerCancel={handleCanvasPointerCancel}
+            onLostPointerCapture={handleCanvasLostPointerCapture}
             onDoubleClick={handleCanvasDoubleClick}
             onPointerLeave={() => setPixelProbe(null)}
-            style={{ cursor: hoverCursor }}
-            className="block max-w-full max-h-[38vh] lg:max-h-[44vh] w-auto h-auto"
+            style={{
+              cursor: hoverCursor,
+              width: displayCanvasSize.width > 0 ? `${displayCanvasSize.width}px` : undefined,
+              height: displayCanvasSize.height > 0 ? `${displayCanvasSize.height}px` : undefined,
+            }}
+            className="block max-w-full max-h-full w-auto h-auto"
           />
 
           {inlineTextLayer && (
@@ -1368,18 +1599,21 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
       {/* Alight Motion Style Quick Layer Selection & Editing Strip */}
       {selectedLayer && (
         <div
-          aria-label="Selected layer quick actions"
-          className="border-t px-3 py-1.5 flex flex-col gap-1.5 shrink-0"
+          role="region"
+          aria-label={`Selected layer tools for ${selectedLayer.name}`}
+          data-testid="selected-layer-context-sheet"
+          className={`ms-layer-quickbar ${quickPanel !== 'none' ? 'is-expanded' : ''} border-t px-3 py-1.5 flex flex-col gap-1.5 shrink-0`}
           style={{ backgroundColor: 'var(--ms-panel-alt)', borderColor: 'var(--ms-border)' }}
         >
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-            <div className="flex items-center gap-1.5 min-w-0">
-              <Layers className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--ms-accent)' }} />
+          <div className="ms-layer-quickbar-main flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <div className="ms-layer-select flex items-center gap-1.5 min-w-0">
+              <Layers className="w-4 h-4 shrink-0" style={{ color: 'var(--ms-accent)' }} />
+              <span className="ms-layer-sheet-kicker">LAYER</span>
               <select
                 aria-label="Quick select layer"
                 value={selectedLayer.id}
                 onChange={(e) => onSelectLayer(e.target.value || null)}
-                className="px-2 py-0.5 rounded-[2px] border text-[11px] font-medium max-w-[160px] truncate"
+                className="ms-layer-current-select px-2 py-0.5 rounded-[2px] border text-[11px] font-medium max-w-[160px] truncate"
                 style={{ backgroundColor: 'var(--ms-panel)', borderColor: 'var(--ms-border)' }}
               >
                 {project.layers.map((l) => (
@@ -1412,10 +1646,12 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
               )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-1">
+            <div className="ms-layer-actions flex flex-wrap items-center gap-1">
               <button
                 type="button"
                 onClick={() => setQuickPanel(quickPanel === 'move' ? 'none' : 'move')}
+                aria-pressed={quickPanel === 'move'}
+                aria-controls="ms-layer-panel-move"
                 className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] border text-[11px] cursor-pointer"
                 style={{
                   borderColor: quickPanel === 'move' ? 'var(--ms-accent)' : 'var(--ms-border)',
@@ -1429,6 +1665,8 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
               <button
                 type="button"
                 onClick={() => setQuickPanel(quickPanel === 'style' ? 'none' : 'style')}
+                aria-pressed={quickPanel === 'style'}
+                aria-controls="ms-layer-panel-style"
                 className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] border text-[11px] cursor-pointer"
                 style={{
                   borderColor: quickPanel === 'style' ? 'var(--ms-accent)' : 'var(--ms-border)',
@@ -1442,6 +1680,8 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
               <button
                 type="button"
                 onClick={() => setQuickPanel(quickPanel === 'border' ? 'none' : 'border')}
+                aria-pressed={quickPanel === 'border'}
+                aria-controls="ms-layer-panel-border"
                 className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] border text-[11px] cursor-pointer"
                 style={{
                   borderColor: quickPanel === 'border' ? 'var(--ms-accent)' : 'var(--ms-border)',
@@ -1501,7 +1741,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
           </div>
 
           {quickPanel === 'move' && onUpdateLayerTransform && (
-            <div className="flex flex-wrap items-center gap-2 pt-1 border-t text-[11px]" style={{ borderColor: 'var(--ms-border)' }}>
+            <div id="ms-layer-panel-move" role="region" aria-label="Move and transform controls" className="ms-layer-detail-panel flex flex-wrap items-center gap-2 pt-1 border-t text-[11px]" style={{ borderColor: 'var(--ms-border)' }}>
               <button
                 type="button"
                 onClick={() => onUpdateLayerTransform(selectedLayer.id, { x: 0, y: 0 })}
@@ -1547,7 +1787,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
           )}
 
           {quickPanel === 'style' && onUpdateLayer && (
-            <div className="flex flex-wrap items-center gap-2 pt-1 border-t text-[11px]" style={{ borderColor: 'var(--ms-border)' }}>
+            <div id="ms-layer-panel-style" role="region" aria-label="Color and fill controls" className="ms-layer-detail-panel flex flex-wrap items-center gap-2 pt-1 border-t text-[11px]" style={{ borderColor: 'var(--ms-border)' }}>
               {selectedLayer.type === 'text' && (
                 <>
                   <input
@@ -1618,7 +1858,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
           )}
 
           {quickPanel === 'border' && onUpdateLayer && (
-            <div className="flex flex-wrap items-center gap-3 pt-1 border-t text-[11px]" style={{ borderColor: 'var(--ms-border)' }}>
+            <div id="ms-layer-panel-border" role="region" aria-label="Border and shadow controls" className="ms-layer-detail-panel flex flex-wrap items-center gap-3 pt-1 border-t text-[11px]" style={{ borderColor: 'var(--ms-border)' }}>
               <label className="flex items-center gap-1.5">
                 <span style={{ color: 'var(--ms-text-muted)' }}>Stroke {selectedLayer.strokeWidth ?? 0}px</span>
                 <input

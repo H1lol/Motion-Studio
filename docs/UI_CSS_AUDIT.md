@@ -1,0 +1,41 @@
+# UI CSS Audit — 2026-12-12
+
+**Audited branch:** `redesign/mobile-workstation-v2`  
+**Audited commit:** `2c6bbb52f21261f4fa79cc1c8c22d8ec25d4e81c`  
+**Scope:** `src/index.css`, component class hooks, and the canonical mobile UI specification.
+
+## Summary
+
+The current stylesheet works in CI but has accumulated multiple override layers. Most of the cascade is intentional at runtime, yet it is harder than necessary to reason about and a few selectors are too broad. Do not delete the older rules wholesale: several of them still provide touch sizing, scroll behavior, or the Viewer/Properties switcher.
+
+## Findings
+
+1. **Theme palette is defined twice.** The base theme definitions are in `@layer base` at the top of the file (roughly lines 5–99). A later unlayered workstation block redefines most `--ms-*` colors for Motion Dark and Dark (roughly lines 485–499). The later block wins for overlapping declarations, while less common tokens such as checkerboard and playhead remain sourced from the first block. This split is easy to break when adding a theme token.
+
+2. **Phone layout is spread over multiple media-query blocks.** Relevant regions at the audited commit: the original phone rules around lines 335–385, a legacy mobile shell block around 440–479, the detailed workstation block around 659–737, and viewport-contract/collapse overrides around 747–790. Repeated selectors include `.ms-editor-main`, `.ms-editor-stage`, `.ms-editor-viewport`, `.ms-home-main`, and `.ms-timeline-panel`. The final matching rule wins; future changes need to preserve this ordering until consolidation is tested.
+
+3. **Resolved — positional editor-dock selector removed.** The `.ms-editor-main > :last-child` rules are gone. Dock sizing now targets the explicit `.ms-editor-bottom-dock` wrapper, so DOM order changes cannot silently restyle the dock.
+
+4. **Resolved — decorative shell effects removed.** Editor and home chrome now use flat theme surfaces; the viewer stage no longer uses a decorative dot pattern; header blur and gradient accent buttons were removed. The alpha checkerboard remains because it conveys transparency rather than decoration.
+
+5. **Resolved — viewport label token removed.** The unused `--ms-phone-track-label-width` declarations have been deleted. `TimelinePanel.tsx` is the sole source of truth for measured phone label widths.
+
+6. **Resolved — mobile scroll indicators restored.** Global scrollbar hiding and zero-size WebKit scrollbars were removed; horizontal strips and vertical inspector/timeline scrollers keep thin indicators on phones.
+
+7. **Open — token adoption is incomplete.** The shared spacing, typography, radius and elevation tokens now exist, but many components still use literal pixel values and colors. This is acceptable as a foundation task; adopt tokens component-by-component rather than a risky global replacement. Focus and disabled-state tokens are already wired to editor/home controls.
+
+## Safe consolidation order
+
+1. Replace broad dock selectors with the explicit component hook.
+2. Completed in commit `P0-09`: removed the unused CSS label-width custom property; TypeScript remains the current source of truth.
+3. Move the Viewer/Properties switcher rules into the main mobile shell block.
+4. Consolidate duplicate phone media queries by component, preserving the original range-input thumb sizing and minimum touch targets.
+5. Consolidate dark theme palette declarations into the original theme block; verify all four themes.
+6. Replace gradient/blur decoration with flat panel surfaces and semantic elevation tokens.
+7. Re-run typecheck, web tests, Vite build and Android CI; inspect narrow phone, large phone, tablet, and light/high-contrast layouts.
+
+## Evidence-based limitations
+
+- No physical Android device or browser screenshot harness was available during this audit.
+- GitHub CI confirms source/build health, not visual correctness at each viewport.
+- The CSS audit is based on source cascade order and component markup, not a claim that every possible screen size has been visually tested.
