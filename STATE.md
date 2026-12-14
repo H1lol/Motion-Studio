@@ -371,3 +371,8 @@
 
 ### 2026-12-14 — Selection patch import correction
 - Source review caught a missed named React hook import in `NodesWorkspace.tsx` before the current candidate completed validation. Added the `useEffect` import explicitly; selection reconciliation remains pending exact-head CI.
+
+
+### 2026-12-14 — Selection recovery compile corrections
+- Actions run #208 on candidate `29ba63f8f0eecc73a529b95cd708e458a7c9b235` passed native CMake/CTest but failed strict TypeScript with three wiring errors: a nonexistent EditorShell quick-panel setter, a missing React `useEffect` import in NodesWorkspace, and a missing `reconcileSelectedId` import.
+- Removed the invalid quick-panel reset from EditorShell and added the two missing NodesWorkspace imports. Selection recovery remains pending exact-head CI.

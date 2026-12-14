@@ -12,6 +12,7 @@ import {
 import type { GraphEdge, GraphNode, GraphNodeCategory, MotionProject } from '../engine/types';
 import { resolvePointerEndAction, type PointerEndEvent } from '../engine/pointerLifecycle';
 import { clientPointToGraphSpace, getGraphCanvasSize, getGraphFitZoom } from '../engine/graphViewport';
+import { reconcileSelectedId } from '../engine/selectionState';
 import {
   autoLayoutNodes,
   evaluateNodeGraphEffects,

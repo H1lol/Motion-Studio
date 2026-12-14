@@ -167,7 +167,6 @@ export const EditorShell: React.FC<EditorShellProps> = ({
       setCurrentTime(0);
       setIsPlaying(false);
       setMobilePane('viewer');
-      setQuickPanel('none');
       setMoreMenuOpen(false);
     }
   }, [project.id, project.layers]);
