@@ -37,7 +37,7 @@ export function createMediaImportProject(assets: MediaAsset[]): MotionProject | 
   const name = assets.length > 1 ? `${baseName} + ${assets.length - 1} more` : baseName;
   const knownDurations = assets
     .map((asset) => asset.duration)
-    .filter((duration): duration is number => Number.isFinite(duration) && duration > 0);
+    .filter((duration): duration is number => typeof duration === 'number' && Number.isFinite(duration) && duration > 0);
   const duration = Math.max(1, Math.min(600, Math.ceil(knownDurations.length ? Math.max(...knownDurations) : 8)));
 
   const project = createEmptyProject({

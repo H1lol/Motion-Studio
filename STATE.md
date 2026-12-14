@@ -219,3 +219,8 @@
 - Implemented P12-01 candidate: Home multi-select now reads each selected file sequentially, infers supported media from MIME type or extension, keeps every successful asset in one new project as a typed layer, and reports skipped/unreadable files through a dismissible status surface.
 - Added pure helper coverage for MIME/extension classification and multi-asset project construction in `src/engine/mediaImport.test.ts`.
 - This bug remains unchecked in `PLAN.md` until full CI passes on the pushed commit. Large media-data storage and physical Android picker behavior remain separate audit items.
+
+
+### 2026-12-14 — Import task CI correction
+- Actions run #185 on candidate commit `20db88092f439f3614cd81a2132d75acc8914eb6` caught a strict TypeScript narrowing issue in the optional duration filter before web tests/APK builds ran.
+- Corrected the guard to narrow `duration` with an explicit `typeof duration === 'number'` check. The import task remains unverified until a new exact-head Actions run completes.
