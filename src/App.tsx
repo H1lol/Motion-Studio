@@ -9,6 +9,7 @@ import {
 import { StarterHome } from './components/StarterHome';
 import { createTemplateProject } from './engine/projectTemplates';
 import { probeMediaDuration } from './engine/mediaProbe';
+import { createMediaImportProject, inferMediaKind } from './engine/mediaImport';
 import { NewProjectModal } from './components/NewProjectModal';
 import { SettingsModal } from './components/SettingsModal';
 import { EditorShell } from './components/EditorShell';
@@ -74,6 +75,7 @@ export function App() {
   const [newProjectOpen, setNewProjectOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [saveStatus, setSaveStatus] = useState<'Saved' | 'Unsaved'>('Saved');
+  const [importFeedback, setImportFeedback] = useState<string | null>(null);
   const [undoStack, setUndoStack] = useState<MotionProject[]>([]);
   const [redoStack, setRedoStack] = useState<MotionProject[]>([]);
 
@@ -210,48 +212,64 @@ export function App() {
   };
 
   const handleImportMediaDirect = async (files: FileList) => {
-    const firstFile = files[0];
-    if (!firstFile) return;
-    const dataUrl = await new Promise<string>((resolve) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result || ''));
-      reader.onerror = () => resolve('');
-      reader.readAsDataURL(firstFile);
-    });
-    if (!dataUrl) return;
-    const kind: MediaAsset['kind'] = firstFile.type.startsWith('video/')
-      ? 'video'
-      : firstFile.type.startsWith('audio/')
-        ? 'audio'
-        : 'image';
-    const duration =
-      kind === 'image' ? null : await probeMediaDuration(dataUrl, kind);
-    const asset: MediaAsset = {
-      id: `med_${Date.now().toString(36)}`,
-      name: firstFile.name,
-      kind,
-      dataUrl,
-      sizeBytes: firstFile.size,
-      addedAt: 'Just now',
-      duration: duration ?? undefined,
-    };
-    const proj = createEmptyProject({
-      name: firstFile.name.replace(/\.[^/.]+$/, '') || 'Media Composition',
-      width: 1920,
-      height: 1080,
-      fps: 30,
-      duration: Math.max(1, Math.min(600, Math.ceil(duration ?? 8))),
-    });
-    const layer = createNewLayer(
-      kind === 'audio' ? 'audio' : kind === 'video' ? 'video' : 'image',
-      proj.duration,
-      1,
-      asset,
+    const selectedFiles = Array.from(files);
+    if (selectedFiles.length === 0) return;
+
+    setImportFeedback(null);
+    const importedAssets: MediaAsset[] = [];
+    let unsupportedCount = 0;
+    let unreadableCount = 0;
+
+    // Read sequentially to avoid decoding several large media files at once.
+    for (const [index, file] of selectedFiles.entries()) {
+      const kind = inferMediaKind(file.type, file.name);
+      if (!kind) {
+        unsupportedCount += 1;
+        continue;
+      }
+
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const result = reader.result;
+          if (typeof result === 'string' && result.length > 0) resolve(result);
+          else reject(new Error('The selected file returned no media data.'));
+        };
+        reader.onerror = () => reject(reader.error ?? new Error('The selected file could not be read.'));
+        reader.onabort = () => reject(new Error('The selected file read was cancelled.'));
+        reader.readAsDataURL(file);
+      }).catch(() => {
+        unreadableCount += 1;
+        return '';
+      });
+
+      if (!dataUrl) continue;
+      const duration = kind === 'image' ? null : await probeMediaDuration(dataUrl, kind);
+      importedAssets.push({
+        id: `med_${Date.now().toString(36)}_${index.toString(36)}`,
+        name: file.name,
+        kind,
+        dataUrl,
+        sizeBytes: file.size,
+        addedAt: 'Just now',
+        duration: duration ?? undefined,
+      });
+    }
+
+    const project = createMediaImportProject(importedAssets);
+    if (!project) {
+      setImportFeedback(
+        `No media was imported. ${unsupportedCount + unreadableCount} file(s) were unsupported or unreadable.`,
+      );
+      return;
+    }
+
+    setProjects((list) => [project, ...list]);
+    openProject(project.id);
+    const skipped = unsupportedCount + unreadableCount;
+    setImportFeedback(
+      `Imported ${importedAssets.length} media file(s) into “${project.name}”.${skipped > 0 ? ` Skipped ${skipped} unsupported or unreadable file(s).` : ''}`,
     );
-    proj.media = [asset];
-    proj.layers = [layer];
-    setProjects((list) => [proj, ...list]);
-    openProject(proj.id);
   };
 
   return (
@@ -313,6 +331,31 @@ export function App() {
         onUpdate={setSettings}
         onClose={() => setSettingsOpen(false)}
       />
+
+      {importFeedback && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed z-[80] bottom-4 left-3 right-3 sm:left-auto sm:right-4 sm:max-w-md flex items-start gap-3 rounded-xl border px-4 py-3 shadow-xl"
+          style={{
+            backgroundColor: 'var(--ms-panel)',
+            borderColor: 'var(--ms-border-strong)',
+            color: 'var(--ms-text)',
+            paddingBottom: 'max(12px, env(safe-area-inset-bottom))',
+          }}
+        >
+          <span className="min-w-0 flex-1 text-[12px] leading-relaxed">{importFeedback}</span>
+          <button
+            type="button"
+            aria-label="Dismiss import message"
+            onClick={() => setImportFeedback(null)}
+            className="shrink-0 min-w-11 min-h-11 rounded-lg border"
+            style={{ borderColor: 'var(--ms-border)', color: 'var(--ms-text-muted)' }}
+          >
+            ×
+          </button>
+        </div>
+      )}
     </>
   );
 }

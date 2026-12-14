@@ -213,3 +213,9 @@
 - Confirmed defect P12-01: Home's media picker has `multiple`, but `handleImportMediaDirect` reads only `files[0]`; the other selected files are silently ignored. Fix and regression coverage are next.
 - Repository facts remain unchanged: UI is currently React/TypeScript in Android WebView with C++17/JNI engine bridge; this redesign does not pretend native-C++ UI migration is already done. Work remains isolated to `redesign/mobile-workstation-v2`; PR #1 stays draft and `main` untouched.
 - This is a live-session continuation, not a claim that 8–9 hours elapsed or that background execution occurred.
+
+
+### 2026-12-14 — Multi-file import fix candidate
+- Implemented P12-01 candidate: Home multi-select now reads each selected file sequentially, infers supported media from MIME type or extension, keeps every successful asset in one new project as a typed layer, and reports skipped/unreadable files through a dismissible status surface.
+- Added pure helper coverage for MIME/extension classification and multi-asset project construction in `src/engine/mediaImport.test.ts`.
+- This bug remains unchecked in `PLAN.md` until full CI passes on the pushed commit. Large media-data storage and physical Android picker behavior remain separate audit items.
