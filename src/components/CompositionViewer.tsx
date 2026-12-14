@@ -44,6 +44,7 @@ import {
   computeScaledTransform,
   getLayerBaseBounds,
   getSelectionHandleRadiusComp,
+  getCanvasOverlayScale,
   fitCompositionToViewport,
   getLayersAtPoint,
   hitTestLayerAtPoint,
@@ -727,20 +728,27 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
         ctx.strokeRect(-shW, -shH, shW * 2, shH * 2);
         ctx.setLineDash([]);
 
+        // Keep the selection gizmo at a stable CSS-pixel size as the
+        // composition canvas is fitted or manually zoomed.
+        const overlayScale = getCanvasOverlayScale(cw, canvas.getBoundingClientRect().width);
+        const handleRadius = 5.5 * overlayScale;
+        const cornerHalfSize = 4.5 * overlayScale;
+        const stemLength = 22 * overlayScale;
+
         // Top Rotation Lollipop Stem + Circular Handle
-        const stemTopY = -shH - 22;
+        const stemTopY = -shH - stemLength;
         ctx.strokeStyle = '#a78bfa';
-        ctx.lineWidth = 1.5;
+        ctx.lineWidth = 1.5 * overlayScale;
         ctx.beginPath();
         ctx.moveTo(0, -shH);
         ctx.lineTo(0, stemTopY);
         ctx.stroke();
 
         ctx.beginPath();
-        ctx.arc(0, stemTopY, 5.5, 0, Math.PI * 2);
+        ctx.arc(0, stemTopY, handleRadius, 0, Math.PI * 2);
         ctx.fillStyle = '#0f0f16';
         ctx.fill();
-        ctx.lineWidth = 2;
+        ctx.lineWidth = 2 * overlayScale;
         ctx.strokeStyle = '#a78bfa';
         ctx.stroke();
 
@@ -754,18 +762,18 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
         for (const [px, py] of pts) {
           ctx.fillStyle = '#ffffff';
           ctx.strokeStyle = '#7c3aed';
-          ctx.lineWidth = 1.5;
-          ctx.fillRect(px - 4.5, py - 4.5, 9, 9);
-          ctx.strokeRect(px - 4.5, py - 4.5, 9, 9);
+          ctx.lineWidth = 1.5 * overlayScale;
+          ctx.fillRect(px - cornerHalfSize, py - cornerHalfSize, cornerHalfSize * 2, cornerHalfSize * 2);
+          ctx.strokeRect(px - cornerHalfSize, py - cornerHalfSize, cornerHalfSize * 2, cornerHalfSize * 2);
         }
 
         // Center Anchor Point Crosshair
         ctx.beginPath();
-        ctx.arc(0, 0, 5, 0, Math.PI * 2);
+        ctx.arc(0, 0, 5 * overlayScale, 0, Math.PI * 2);
         ctx.fillStyle = '#a78bfa';
         ctx.fill();
         ctx.strokeStyle = '#0f0f16';
-        ctx.lineWidth = 1.2;
+        ctx.lineWidth = 1.2 * overlayScale;
         ctx.stroke();
 
         const bezierMask = selectedLayer.masks.find((m) => m.shape === 'bezier' && m.enabled);
