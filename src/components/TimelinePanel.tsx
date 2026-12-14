@@ -943,6 +943,8 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
     >
       {/* Timeline Action Bar */}
       <div
+        role="toolbar"
+        aria-label="Timeline tools and navigation"
         className="ms-timeline-toolbar flex items-center justify-between gap-2 px-2 h-8 border-b shrink-0 overflow-x-auto"
         style={{
           backgroundColor: 'var(--ms-panel-alt)',

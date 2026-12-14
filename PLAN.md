@@ -199,6 +199,8 @@ These are finer-grained delivery units under P11-06/P11-08/P11-09; completing on
 - [ ] P13-05 Add a focused selected-clip/layer details surface with clear route back to the viewer.
 
 
+- [ ] P13-06 Rebalance phone vertical space: viewer-first stage, single-row contextual layer strip, and remove duplicate bottom object shelf when Edit actions already expose creation tools.
+
 ## Phase 14 — Collision-resistant ID migration
 - [ ] P14-01 Add a shared UUID-first ID generator with a safe legacy-WebView fallback and regression tests; migrate project, layer, keyframe, media, graph node/edge, marker, duplicate, split, and import IDs.
 - [ ] P14-02 Migrate mask, roto, caption, snapshot, template, effect-instance, script-generated, and render-job IDs to the shared generator.

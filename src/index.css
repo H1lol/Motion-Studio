@@ -1620,3 +1620,41 @@
   .ms-timeline-clip-actions button.is-destructive{color:#ff8797;border-color:color-mix(in srgb,#f87171 30%,var(--ms-border))}
   .ms-timeline-clip-actions button.is-destructive:hover{background:color-mix(in srgb,#f87171 12%,var(--ms-panel))}
 }
+
+
+/* Screenshot-driven phone workspace rebalance: make the composition the primary surface. */
+@media (max-width:640px){
+  .ms-editor-stage{flex:1 1 0%!important;min-height:0!important;overflow:hidden!important}
+  .ms-editor-viewport{flex:1 1 0%!important;min-height:0!important;min-width:0!important;overflow:hidden!important}
+  .ms-composition-viewer{display:flex!important;flex:1 1 0%!important;flex-direction:column!important;min-height:0!important;overflow:hidden!important}
+  .ms-viewer-canvas-stage{display:flex!important;flex:1 1 0%!important;min-height:150px!important;min-width:0!important;align-items:center!important;justify-content:center!important;overflow:hidden!important;padding:8px!important}
+  .ms-composition-frame{flex:0 1 auto!important;min-width:0!important;max-width:100%!important;max-height:100%!important}
+  .ms-viewer-canvas{display:block;max-width:100%!important;max-height:100%!important;object-fit:contain}
+  .ms-layer-quickbar{flex:0 0 auto!important;max-height:78px!important;min-height:62px!important;padding:7px 9px!important;overflow:hidden!important}
+  .ms-layer-quickbar-main{display:flex!important;flex-direction:row!important;flex-wrap:nowrap!important;align-items:center!important;gap:8px!important;min-width:0!important}
+  .ms-layer-select{flex:0 0 auto!important;width:auto!important;max-width:43%!important;min-width:0!important;gap:5px!important}
+  .ms-layer-select select{flex:1 1 auto!important;min-width:0!important;max-width:132px!important;min-height:44px!important;font-size:10px!important}
+  .ms-layer-select button{min-width:40px!important;min-height:44px!important}
+  .ms-layer-actions{flex:1 1 0%!important;min-width:0!important;display:flex!important;flex-wrap:nowrap!important;overflow-x:auto!important;overflow-y:hidden!important;scrollbar-width:none!important;gap:6px!important;padding:0 1px!important}
+  .ms-layer-actions::-webkit-scrollbar{display:none}
+  .ms-layer-actions button{flex:0 0 auto!important;min-width:42px!important;min-height:44px!important;padding-inline:10px!important;border-radius:9px!important}
+  .ms-layer-detail-panel{max-height:32dvh;overflow:auto;overscroll-behavior:contain;padding-block:7px!important}
+  .ms-timeline-panel .ms-object-toolbar{display:none!important}
+  .ms-timeline-panel{height:clamp(184px,30dvh,250px)!important;min-height:184px!important;max-height:34dvh!important}
+  .ms-timeline-panel:not(.ms-timeline-collapsed){flex:0 0 auto!important}
+  .ms-timeline-toolbar{min-height:42px!important;height:42px!important;overflow-x:auto!important;overflow-y:hidden!important;scrollbar-width:none!important}
+  .ms-timeline-toolbar::-webkit-scrollbar,.ms-timeline-panel .ms-track-scroller::-webkit-scrollbar{display:none}
+  .ms-timeline-panel .ms-track-scroller{scrollbar-width:none!important;scrollbar-gutter:auto!important;overscroll-behavior:contain!important}
+}
+@media(max-width:390px){
+  .ms-layer-select{max-width:39%!important}
+  .ms-layer-select select{max-width:112px!important}
+  .ms-layer-actions button{padding-inline:8px!important}
+}
+@media(max-width:640px) and (max-height:560px){
+  .ms-editor-viewport{min-height:0!important}
+  .ms-viewer-canvas-stage{min-height:110px!important}
+  .ms-layer-quickbar{min-height:56px!important;max-height:70px!important}
+  .ms-timeline-panel:not(.ms-timeline-collapsed){height:clamp(144px,28dvh,184px)!important;min-height:144px!important;max-height:31dvh!important}
+}
+@media(prefers-reduced-motion:reduce){.ms-layer-actions button{transition:none!important}}
