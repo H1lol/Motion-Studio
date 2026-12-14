@@ -186,3 +186,12 @@
 - GitHub Actions run #168 failed in TypeScript typecheck: the configured DOM library does not declare `HTMLSummaryElement` (`TS2552`). Native C++ tests passed; downstream web tests and APK builds were skipped after typecheck failed.
 - Corrected the summary trigger ref back to the supported `HTMLElement` type in commit `dfd74e9b5b4028c4944a09f4ea4736196cbfc2ab`. This removes the unsupported DOM type. P2-11 remains unverified until the new CI run passes.
 - P2-12 inspection found the viewer currently clamps the composition-space handle radius to 30 px at all zoom levels. This defeats the inverse-zoom scaling at higher zoom. Next change will extract the radius calculation into a tested helper and validate the effective screen-space radius at 50%, 75%, 100%, 125%, and 150% zoom.
+
+
+### 2026-12-14 — Viewer viewport fit and verification
+- Verified GitHub Actions run #176 on commit `21a00efb1efc3fe2df20a58b9d18d6bf24eef0f1` completed successfully. Native CMake build/CTest, TypeScript typecheck, Web UI unit tests, Android Gradle unit tests, debug APK, release APK, and APK artifact upload all passed.
+- Completed P2-03: added a tested aspect-safe fit geometry helper and measured the viewer stage content box with ResizeObserver/window-resize handling. The canvas uses the measured fit size in Fit mode while retaining its intrinsic render resolution. Helper tests cover landscape, portrait, square, and invalid/zero geometry.
+- Completed P2-11: mobile viewer overflow disclosure closes on Escape and restores focus to its trigger; the implementation was included in green CI run #173 (commit `67658be...`).
+- Completed P2-12: transform handle hit radius is computed in composition units from the current screen-space canvas width; tests cover 50%, 75%, 100%, 125%, and 150% zoom. Included in green CI run #173.
+- Device-specific rotation and touch validation remains outstanding; CI verifies deterministic geometry and build/test suites, not physical Android behavior.
+- Current viewer focus: P2-04 aspect-ratio and transform-handle behavior across portrait, landscape, and square compositions; then quick-action clipping and touch ergonomics.
