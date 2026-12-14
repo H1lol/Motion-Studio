@@ -58,3 +58,28 @@ test('playback bounds use the work area and stay inside the composition', () => 
     end: 10,
   });
 });
+
+test('trimClipStartAtTime moves the leading edge and preserves the original end', () => {
+  assert.deepEqual(trimClipStartAtTime(2, 6, 4.25), {
+    startTime: 4.25,
+    duration: 3.75,
+  });
+});
+
+test('trimClipEndAtTime shortens a clip to the playhead without changing its start', () => {
+  assert.equal(trimClipEndAtTime(2, 6, 5.5), 3.5);
+});
+
+test('clip trim helpers do not extend a clip when the playhead is outside its interior', () => {
+  assert.equal(trimClipStartAtTime(2, 6, 1), null);
+  assert.equal(trimClipStartAtTime(2, 6, 8), null);
+  assert.equal(trimClipEndAtTime(2, 6, 1), null);
+  assert.equal(trimClipEndAtTime(2, 6, 8), null);
+});
+
+test('clip trim helpers enforce the minimum duration and reject invalid values', () => {
+  assert.equal(trimClipStartAtTime(2, 6, 7.95), null);
+  assert.equal(trimClipEndAtTime(2, 6, 2.05), null);
+  assert.equal(trimClipStartAtTime(Number.NaN, 6, 4), null);
+  assert.equal(trimClipEndAtTime(2, Number.POSITIVE_INFINITY, 4), null);
+});

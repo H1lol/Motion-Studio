@@ -413,3 +413,11 @@
 - Verification: CMake configure/build/CTest, strict TypeScript, Web UI tests including unmount pointer-action coverage, Android unit tests, debug/release APK builds, and `MotionStudio-debug-apk` upload (42,955,637 bytes).
 - Timeline's global pointer lifecycle cancels queued frame work and rolls back clip/gain/scrub edits if the panel unmounts mid-gesture. Viewer transform drags restore the captured transform/keyframes only when the same project is still active. Node graph drags restore the captured node position through latest document/callback refs.
 - Normal pointer-up still commits; pointer-cancel, unexpected capture loss, and owner unmount roll back.
+
+
+### 2026-12-14 — Phone-first timeline interaction candidate
+- Reworked the timeline model so the ruler is the dedicated playhead scrub surface and supports keyboard arrows/Home/End. Track backgrounds and expanded keyframe lanes no longer consume pointer-down for scrubbing, allowing the scroller to own horizontal/vertical navigation.
+- Added a selected-clip command group in the timeline toolbar, wired to existing split, trim-in, trim-out, duplicate, delete/ripple-delete operations. The group only appears when a real selected layer ID is present.
+- Added pure trim helpers with tests to preserve the original end when trimming in, preserve the original start when trimming out, reject non-shortening gestures, enforce a 0.1s minimum, and reject non-finite values.
+- Increased timeline row/ruler heights, added track/clip/trim test IDs and labels, and strengthened mobile styling for the timeline dock, clip grips, action strip, and track-label buttons. Short-height phone rules now reserve more space for track navigation while keeping collapse available.
+- P13-04 remains pending exact-head CI and later device testing.

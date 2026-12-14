@@ -48,7 +48,7 @@ import type {
 import { formatTimecode, snapTime } from '../engine/interpolator';
 import { exportCaptionsToSrt, parseSubtitles } from '../engine/interchange';
 import { loadWaveformPeaks } from '../engine/waveform';
-import { getPlaybackBounds } from '../engine/timelineOps';
+import { getPlaybackBounds, trimClipEndAtTime, trimClipStartAtTime } from '../engine/timelineOps';
 import { resolvePointerEndAction, type PointerEndAction } from '../engine/pointerLifecycle';
 
 interface TimelinePanelProps {
@@ -205,9 +205,9 @@ const ClipWaveform: React.FC<{ cacheKey: string; dataUrl: string }> = ({ cacheKe
 
 const MAX_DURATION = 600;
 const LABEL_WIDTH = 232;
-const ROW_HEIGHT = 32;
-const EXPANDED_ROW_HEIGHT = 24;
-const RULER_HEIGHT = 26;
+const ROW_HEIGHT = 38;
+const EXPANDED_ROW_HEIGHT = 28;
+const RULER_HEIGHT = 32;
 const SNAP_PX = 8;
 const TICK_STEPS = [0.05, 0.1, 0.2, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300];
 
@@ -327,6 +327,12 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
   const pendingPointerRef = useRef<{ clientX: number; clientY: number } | null>(null);
 
   const selectedLayer = project.layers.find((l) => l.id === selectedLayerId) ?? project.layers[0] ?? null;
+  const selectedClip = selectedLayerId
+    ? project.layers.find((layer) => layer.id === selectedLayerId) ?? null
+    : null;
+  const selectedClipCanSplit = !!selectedClip &&
+    currentTime > selectedClip.startTime + 0.1 &&
+    currentTime < selectedClip.startTime + selectedClip.duration - 0.1;
   const labelWidth = viewportWidth > 0 && viewportWidth <= 360
     ? 112
     : viewportWidth > 0 && viewportWidth <= 430
@@ -948,6 +954,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
           >
             <button
               type="button"
+              aria-pressed={!showGraphEditor && !captionsTabOpen}
               onClick={() => {
                 setCaptionsTabOpen(false);
                 onToggleGraphEditor(false);
@@ -962,6 +969,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
             </button>
             <button
               type="button"
+              aria-pressed={showGraphEditor && !captionsTabOpen}
               onClick={() => {
                 setCaptionsTabOpen(false);
                 onToggleGraphEditor(true);
@@ -976,6 +984,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
             </button>
             <button
               type="button"
+              aria-pressed={captionsTabOpen}
               onClick={() => setCaptionsTabOpen(true)}
               className="px-2.5 py-1 rounded-[2px] text-[11px] font-medium cursor-pointer whitespace-nowrap"
               style={{
@@ -1105,6 +1114,32 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
           )}
         </div>
 
+          {selectedClip && (
+            <div className="ms-timeline-clip-actions hidden sm:flex items-center gap-1.5 shrink-0" aria-label={`Actions for ${selectedClip.name}`}>
+              <span className="ms-timeline-clip-label truncate" title={selectedClip.name}>
+                {LAYER_ICONS[selectedClip.type]}
+                <span>{selectedClip.name}</span>
+              </span>
+              <button type="button" onClick={() => onSplitLayerAtPlayhead ? onSplitLayerAtPlayhead(selectedClip.id) : onSplitAtPlayhead()} disabled={!selectedClipCanSplit} aria-label={`Split ${selectedClip.name} at playhead`} title="Split at playhead">
+                <Scissors className="w-3.5 h-3.5" />
+                <span>Split</span>
+              </button>
+              <button type="button" onClick={() => { const patch = trimClipStartAtTime(selectedClip.startTime, selectedClip.duration, currentTime); if (patch) onUpdateLayer(selectedClip.id, patch); }} disabled={!trimClipStartAtTime(selectedClip.startTime, selectedClip.duration, currentTime)} aria-label={`Trim start of ${selectedClip.name} to playhead`} title="Trim start to playhead">
+                <ChevronRight className="w-3.5 h-3.5" />
+                <span>Trim In</span>
+              </button>
+              <button type="button" onClick={() => { const patch = trimClipEndAtTime(selectedClip.startTime, selectedClip.duration, currentTime); if (patch !== null) onUpdateLayer(selectedClip.id, { duration: patch }); }} disabled={trimClipEndAtTime(selectedClip.startTime, selectedClip.duration, currentTime) === null} aria-label={`Trim end of ${selectedClip.name} to playhead`} title="Trim end to playhead">
+                <ChevronLeft className="w-3.5 h-3.5" />
+                <span>Trim Out</span>
+              </button>
+              <button type="button" onClick={() => onDuplicateLayer?.(selectedClip.id)} disabled={!onDuplicateLayer} aria-label={`Duplicate ${selectedClip.name}`} title="Duplicate clip">
+                <Copy className="w-3.5 h-3.5" />
+              </button>
+              <button type="button" onClick={() => onRippleDeleteLayer ? onRippleDeleteLayer(selectedClip.id) : onDeleteLayer?.(selectedClip.id)} disabled={!onRippleDeleteLayer && !onDeleteLayer} aria-label={`Delete ${selectedClip.name}`} title="Delete selected clip" className="is-destructive">
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
         <div className="flex items-center gap-2 shrink-0">
           <div className="flex items-center gap-1.5 text-[11px] border-l pl-2" style={{ borderColor: 'var(--ms-border)', color: 'var(--ms-text-muted)' }}>
             <label htmlFor="timeline-duration-input" className="hidden md:inline">
@@ -1535,13 +1570,34 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                   <span className="font-mono tracking-normal hidden sm:inline">V L M</span>
                 </div>
                 <div
-                  className="relative shrink-0 border-b select-none cursor-ew-resize touch-none"
+                  role="slider"
+                  tabIndex={0}
+                  aria-label="Playhead timeline ruler. Drag to move the playhead."
+                  aria-valuemin={0}
+                  aria-valuemax={project.duration}
+                  aria-valuenow={currentTime}
+                  aria-valuetext={formatTimecode(currentTime, project.fps)}
+                  title="Drag the ruler to scrub. Scroll the tracks to navigate."
+                  className="ms-timeline-ruler relative shrink-0 border-b select-none cursor-ew-resize touch-none"
                   style={{
                     width: trackWidth,
                     borderColor: 'var(--ms-border)',
                     backgroundColor: 'var(--ms-panel-alt)',
                   }}
                   onPointerDown={startScrub}
+                  onKeyDown={(event) => {
+                    const frame = 1 / Math.max(1, project.fps);
+                    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+                      event.preventDefault();
+                      onSeek(clamp(currentTime + (event.key === 'ArrowRight' ? frame : -frame), 0, project.duration));
+                    } else if (event.key === 'Home') {
+                      event.preventDefault();
+                      onSeek(0);
+                    } else if (event.key === 'End') {
+                      event.preventDefault();
+                      onSeek(project.duration);
+                    }
+                  }}
                 >
                   {minorTicks.map((t) => (
                     <span
@@ -1725,7 +1781,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
 
                   return (
                     <React.Fragment key={layer.id}>
-                      <div className="flex" data-track-index={index} style={{ height: ROW_HEIGHT }}>
+                      <div className="ms-timeline-track-row flex" data-track-index={index} data-testid={`timeline-track-${layer.id}`} style={{ height: ROW_HEIGHT }}>
                         <div
                           className="group sticky left-0 z-30 shrink-0 flex items-center gap-1 px-1.5 border-r border-b"
                           style={{
@@ -1806,12 +1862,12 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                             backgroundColor: isSelected ? 'rgba(255,255,255,0.022)' : 'transparent',
                             boxShadow: isDropTarget ? 'inset 0 2px 0 var(--ms-accent)' : undefined,
                           }}
-                          onPointerDown={startScrub}
                         >
                           <div
                             role="button"
                             tabIndex={0}
-                            aria-label={`Select clip ${layer.name}`}
+                            data-testid={`timeline-clip-${layer.id}`}
+                            aria-label={`Select or drag clip ${layer.name}. Use the ruler above to move the playhead.`}
                             onPointerDown={(e) => startClipDrag(e, layer, 'move', index)}
                             onKeyDown={(e) => {
                               if (e.key === 'Enter' || e.key === ' ') onSelectLayer(layer.id);
@@ -1968,7 +2024,9 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                             <div
                               onPointerDown={(e) => startClipDrag(e, layer, 'trimStart', index)}
                               title="Trim start"
-                              className={`absolute left-0 top-0 bottom-0 w-2.5 cursor-ew-resize flex items-center justify-center ${
+                              aria-label={`Trim start of ${layer.name}`}
+                              data-testid={`timeline-trim-start-${layer.id}`}
+                              className={`ms-clip-trim-handle ms-clip-trim-start absolute left-0 top-0 bottom-0 w-2.5 cursor-ew-resize flex items-center justify-center ${
                                 isSelected ? '' : 'opacity-0 group-hover:opacity-100'
                               }`}
                               style={{ backgroundColor: 'rgba(0,0,0,0.22)', opacity: isSelected ? 1 : undefined }}
@@ -1978,7 +2036,9 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                             <div
                               onPointerDown={(e) => startClipDrag(e, layer, 'trimEnd', index)}
                               title="Trim end"
-                              className={`absolute right-0 top-0 bottom-0 w-2.5 cursor-ew-resize flex items-center justify-center ${
+                              aria-label={`Trim end of ${layer.name}`}
+                              data-testid={`timeline-trim-end-${layer.id}`}
+                              className={`ms-clip-trim-handle ms-clip-trim-end absolute right-0 top-0 bottom-0 w-2.5 cursor-ew-resize flex items-center justify-center ${
                                 isSelected ? '' : 'opacity-0 group-hover:opacity-100'
                               }`}
                               style={{ backgroundColor: 'rgba(0,0,0,0.22)', opacity: isSelected ? 1 : undefined }}
@@ -2023,7 +2083,6 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                           <div
                             className="relative shrink-0 border-b"
                             style={{ width: trackWidth, borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
-                            onPointerDown={startScrub}
                           >
                             {KEYFRAME_PROPS.map((p) =>
                               (layer.keyframes[p] ?? []).map((kf) => (
@@ -2058,7 +2117,6 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                   <div
                     className="cursor-ew-resize"
                     style={{ width: trackWidth }}
-                    onPointerDown={startScrub}
                   />
                 </div>
               </div>
