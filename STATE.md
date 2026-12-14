@@ -502,3 +502,10 @@
 - Native viewer render responses and decoded image callbacks now verify both request version and active project identity before updating the viewer. Late/stale images have their handlers cleared and source released instead of overwriting the newest decoded frame.
 - Metadata-only audio/video probes now remove event handlers, pause the detached element, clear its source and call `load()` to abort pending decode/fetch work on success, error or timeout.
 - Added pure regression coverage for stale version, stale project, unmounted viewer, and current render acceptance. P12-16 remains pending exact-head CI and Android device validation.
+
+
+### 2026-12-14 — Project collection IndexedDB migration candidate
+- Identified that project documents contain imported media data URLs but the complete project list was persisted through localStorage, making common imported media exceed WebView localStorage quotas.
+- Added an IndexedDB-backed project collection with a one-time localStorage migration. The old collection is retained until the IndexedDB write commits; if IndexedDB is blocked/unavailable, the app falls back to the existing quota-aware localStorage writer and reports failures rather than claiming success.
+- Project writes are serialized to prevent an earlier slow transaction from overwriting a newer collection. The app waits for collection hydration before allowing project edits, and stale save completions cannot incorrectly mark a newer state as saved.
+- Added regression tests for authoritative IndexedDB reads, safe legacy migration, blocked-database fallback, quota failure, and write ordering. P12-17 remains pending exact-head CI and physical Android storage validation.

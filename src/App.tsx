@@ -12,6 +12,7 @@ import { probeMediaDuration } from './engine/mediaProbe';
 import { createMediaImportProject, inferMediaKind } from './engine/mediaImport';
 import { validateImportedProject } from './engine/projectImport';
 import { persistProjects } from './engine/storagePersistence';
+import { createIndexedDbProjectBackend, loadProjectCollection, saveProjectCollection } from './engine/projectPersistence';
 import { createUniqueId } from './engine/uniqueId';
 import { NewProjectModal } from './components/NewProjectModal';
 import { SettingsModal } from './components/SettingsModal';
@@ -20,6 +21,7 @@ import { EditorShell } from './components/EditorShell';
 const PROJECTS_KEY = 'motionstudio_projects_v1';
 const SETTINGS_KEY = 'motionstudio_settings_v1';
 const LAST_PROJECT_KEY = 'motionstudio_last_project_v1';
+const projectBackend = createIndexedDbProjectBackend();
 
 function loadStoredProjects(): MotionProject[] {
   try {
@@ -45,6 +47,33 @@ function loadStoredProjects(): MotionProject[] {
   return [];
 }
 
+function writeLegacyProjects(projects: MotionProject[]) {
+  return persistProjects(PROJECTS_KEY, projects, () => window.localStorage);
+}
+
+function clearLegacyProjects() {
+  try {
+    localStorage.removeItem(PROJECTS_KEY);
+  } catch {
+    // IndexedDB already holds the project collection; cleanup is best effort.
+  }
+}
+
+function resolveProjectIdForCollection(list: MotionProject[], current: string | null): string | null {
+  const params = new URLSearchParams(window.location.search);
+  const requested = params.get('project');
+  if (requested && list.some((project) => project.id === requested)) return requested;
+  if (params.get('autostart') === '1') return list[0]?.id ?? null;
+  if (current && list.some((project) => project.id === current)) return current;
+  try {
+    const last = localStorage.getItem(LAST_PROJECT_KEY);
+    if (last && list.some((project) => project.id === last)) return last;
+  } catch {
+    // Ignore unavailable last-project preference.
+  }
+  return null;
+}
+
 function loadStoredSettings(): StudioSettings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
@@ -59,21 +88,12 @@ function loadStoredSettings(): StudioSettings {
 
 export function App() {
   const [projects, setProjects] = useState<MotionProject[]>(loadStoredProjects);
+  const [projectStoreReady, setProjectStoreReady] = useState(false);
+  const projectsRef = useRef(projects);
+  projectsRef.current = projects;
+  const saveSequenceRef = useRef(0);
   const [settings, setSettings] = useState<StudioSettings>(loadStoredSettings);
-  const [activeProjectId, setActiveProjectId] = useState<string | null>(() => {
-    const list = projects;
-    const params = new URLSearchParams(window.location.search);
-    const requested = params.get('project');
-    if (requested && list.some((p) => p.id === requested)) return requested;
-    if (params.get('autostart') === '1') return list[0]?.id ?? null;
-    try {
-      const last = localStorage.getItem(LAST_PROJECT_KEY);
-      if (last && list.some((p) => p.id === last)) return last;
-    } catch {
-      // Ignore unreadable storage
-    }
-    return null;
-  });
+  const [activeProjectId, setActiveProjectId] = useState<string | null>(() => resolveProjectIdForCollection(projects, null));
 
   const [newProjectOpen, setNewProjectOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -81,6 +101,36 @@ export function App() {
   const [appFeedback, setAppFeedback] = useState<string | null>(null);
   const [undoStack, setUndoStack] = useState<MotionProject[]>([]);
   const [redoStack, setRedoStack] = useState<MotionProject[]>([]);
+
+  // Hydrate project documents from IndexedDB before making editing controls
+  // available. Existing localStorage projects are migrated without deleting
+  // their copy until the IndexedDB transaction commits.
+  useEffect(() => {
+    let cancelled = false;
+    void loadProjectCollection(projectBackend, {
+      read: loadStoredProjects,
+      write: writeLegacyProjects,
+      clear: clearLegacyProjects,
+    }).then((stored) => {
+      if (cancelled) return;
+      const repaired = stored
+        .filter(
+          (project): project is MotionProject =>
+            !!project &&
+            typeof project.id === 'string' &&
+            typeof project.name === 'string' &&
+            Array.isArray(project.layers),
+        )
+        .map(repairProjectMediaLinks);
+      setProjects(repaired);
+      setActiveProjectId((current) => resolveProjectIdForCollection(repaired, current));
+    }).catch(() => {
+      // The legacy collection remains readable if IndexedDB cannot be opened.
+    }).finally(() => {
+      if (!cancelled) setProjectStoreReady(true);
+    });
+    return () => { cancelled = true; };
+  }, []);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -117,23 +167,36 @@ export function App() {
 
   const firstSaveRef = useRef(true);
   useEffect(() => {
+    if (!projectStoreReady) return;
     const isInitialProjectLoad = firstSaveRef.current;
     if (isInitialProjectLoad) firstSaveRef.current = false;
-    if (!settings.autosaveEnabled || isInitialProjectLoad) return;
+    if (isInitialProjectLoad) return;
+    if (!settings.autosaveEnabled) {
+      setSaveStatus('Unsaved');
+      return;
+    }
 
     setSaveStatus('Unsaved');
+    const snapshot = projects;
+    const sequence = ++saveSequenceRef.current;
     const timer = window.setTimeout(() => {
-      const result = persistProjects(PROJECTS_KEY, projects, () => window.localStorage);
-      if (result.ok) {
-        setSaveStatus('Saved');
-        setAppFeedback(null);
-      } else {
-        setSaveStatus('Error');
-        setAppFeedback(result.message);
-      }
+      void saveProjectCollection(projectBackend, snapshot, {
+        read: loadStoredProjects,
+        write: writeLegacyProjects,
+        clear: clearLegacyProjects,
+      }).then((result) => {
+        if (sequence !== saveSequenceRef.current) return;
+        if (result.ok) {
+          setSaveStatus(projectsRef.current === snapshot ? 'Saved' : 'Unsaved');
+          setAppFeedback(null);
+        } else {
+          setSaveStatus('Error');
+          setAppFeedback(result.message);
+        }
+      });
     }, 700);
     return () => window.clearTimeout(timer);
-  }, [projects, settings.autosaveEnabled]);
+  }, [projects, settings.autosaveEnabled, projectStoreReady]);
 
   const activeProject = projects.find((p) => p.id === activeProjectId) ?? null;
 
@@ -172,14 +235,22 @@ export function App() {
   };
 
   const handleSaveManual = () => {
-    const result = persistProjects(PROJECTS_KEY, projects, () => window.localStorage);
-    if (result.ok) {
-      setSaveStatus('Saved');
-      setAppFeedback(null);
-    } else {
-      setSaveStatus('Error');
-      setAppFeedback(result.message);
-    }
+    const snapshot = projects;
+    const sequence = ++saveSequenceRef.current;
+    void saveProjectCollection(projectBackend, snapshot, {
+      read: loadStoredProjects,
+      write: writeLegacyProjects,
+      clear: clearLegacyProjects,
+    }).then((result) => {
+      if (sequence !== saveSequenceRef.current) return;
+      if (result.ok) {
+        setSaveStatus(projectsRef.current === snapshot ? 'Saved' : 'Unsaved');
+        setAppFeedback(null);
+      } else {
+        setSaveStatus('Error');
+        setAppFeedback(result.message);
+      }
+    });
   };
 
   const handleCreateProject = (opts: Parameters<typeof createEmptyProject>[0]) => {
@@ -300,6 +371,22 @@ export function App() {
       `Imported ${importedAssets.length} media file(s) into “${project.name}”.${skipped > 0 ? ` Skipped ${skipped} unsupported or unreadable file(s).` : ''}`,
     );
   };
+
+  if (!projectStoreReady) {
+    return (
+      <main
+        className="min-h-screen flex items-center justify-center"
+        style={{ backgroundColor: 'var(--ms-bg)', color: 'var(--ms-text)' }}
+        aria-busy="true"
+        aria-live="polite"
+      >
+        <div className="flex flex-col items-center gap-3">
+          <img src="/branding/ic_motion_studio_logo.png" alt="" className="h-12 w-12" />
+          <span className="text-sm font-semibold">Loading Motion Studio projects…</span>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <>

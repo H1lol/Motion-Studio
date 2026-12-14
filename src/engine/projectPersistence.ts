@@ -1,0 +1,160 @@
+import type { MotionProject } from './types';
+import type { PersistenceResult } from './storagePersistence';
+
+const DATABASE_NAME = 'motion-studio-projects';
+const DATABASE_VERSION = 1;
+const COLLECTION_STORE = 'collections';
+const PROJECTS_COLLECTION_KEY = 'projects-v1';
+
+export interface ProjectCollectionBackend<T> {
+  read(): Promise<T[] | null>;
+  write(projects: T[]): Promise<void>;
+}
+
+export interface LegacyProjectCollection<T> {
+  read(): T[];
+  write(projects: T[]): PersistenceResult;
+  clear(): void;
+}
+
+function openDatabase(factory: IDBFactory): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    let request: IDBOpenDBRequest;
+    try {
+      request = factory.open(DATABASE_NAME, DATABASE_VERSION);
+    } catch (error) {
+      reject(error);
+      return;
+    }
+    request.onupgradeneeded = () => {
+      const database = request.result;
+      if (!database.objectStoreNames.contains(COLLECTION_STORE)) {
+        database.createObjectStore(COLLECTION_STORE);
+      }
+    };
+    request.onerror = () => reject(request.error ?? new Error('Could not open project storage.'));
+    request.onblocked = () => reject(new Error('Project storage upgrade is blocked by another app window.'));
+    request.onsuccess = () => {
+      const database = request.result;
+      database.onversionchange = () => database.close();
+      resolve(database);
+    };
+  });
+}
+
+/** IndexedDB keeps binary-sized project payloads out of the small localStorage quota. */
+export function createIndexedDbProjectBackend(
+  factoryProvider: () => IDBFactory = () => {
+    if (typeof window === 'undefined' || !window.indexedDB) {
+      throw new Error('IndexedDB is unavailable in this browser.');
+    }
+    return window.indexedDB;
+  },
+): ProjectCollectionBackend<MotionProject> {
+  const open = () => openDatabase(factoryProvider());
+
+  return {
+    async read() {
+      const database = await open();
+      return new Promise<MotionProject[] | null>((resolve, reject) => {
+        let value: MotionProject[] | null = null;
+        let settled = false;
+        const finish = (error?: unknown) => {
+          if (settled) return;
+          settled = true;
+          database.close();
+          if (error) reject(error);
+          else resolve(value);
+        };
+        let transaction: IDBTransaction;
+        try {
+          transaction = database.transaction(COLLECTION_STORE, 'readonly');
+          const request = transaction.objectStore(COLLECTION_STORE).get(PROJECTS_COLLECTION_KEY);
+          request.onsuccess = () => {
+            value = Array.isArray(request.result) ? request.result as MotionProject[] : null;
+          };
+          request.onerror = () => finish(request.error ?? new Error('Could not read saved projects.'));
+          transaction.oncomplete = () => finish();
+          transaction.onerror = () => finish(transaction.error ?? new Error('Could not read saved projects.'));
+          transaction.onabort = () => finish(transaction.error ?? new Error('Project read was aborted.'));
+        } catch (error) {
+          finish(error);
+        }
+      });
+    },
+
+    async write(projects) {
+      const database = await open();
+      return new Promise<void>((resolve, reject) => {
+        let settled = false;
+        const finish = (error?: unknown) => {
+          if (settled) return;
+          settled = true;
+          database.close();
+          if (error) reject(error);
+          else resolve();
+        };
+        try {
+          const transaction = database.transaction(COLLECTION_STORE, 'readwrite');
+          transaction.objectStore(COLLECTION_STORE).put(projects, PROJECTS_COLLECTION_KEY);
+          transaction.oncomplete = () => finish();
+          transaction.onerror = () => finish(transaction.error ?? new Error('Could not save projects.'));
+          transaction.onabort = () => finish(transaction.error ?? new Error('Project save was aborted.'));
+        } catch (error) {
+          finish(error);
+        }
+      });
+    },
+  };
+}
+
+let writeQueue: Promise<void> = Promise.resolve();
+
+/** Restore the IndexedDB collection, migrating the legacy localStorage copy once. */
+export async function loadProjectCollection<T>(
+  backend: ProjectCollectionBackend<T>,
+  legacy: LegacyProjectCollection<T>,
+): Promise<T[]> {
+  try {
+    const stored = await backend.read();
+    if (stored !== null) {
+      legacy.clear();
+      return stored;
+    }
+
+    const previous = legacy.read();
+    if (previous.length > 0) {
+      try {
+        await backend.write(previous);
+        legacy.clear();
+      } catch {
+        // Keep the old copy intact; the caller can continue with the fallback.
+      }
+    }
+    return previous;
+  } catch {
+    // Unsupported/blocked IndexedDB must never prevent the user opening a project.
+    return legacy.read();
+  }
+}
+
+/** Serialize writes so a slow earlier save cannot overwrite a newer project list. */
+export function saveProjectCollection<T>(
+  backend: ProjectCollectionBackend<T>,
+  projects: T[],
+  legacy: LegacyProjectCollection<T>,
+): Promise<PersistenceResult> {
+  const operation = writeQueue.then(async () => {
+    try {
+      await backend.write(projects);
+      legacy.clear();
+      return { ok: true } as const;
+    } catch {
+      // Old browsers/private modes can block IndexedDB. Retain the tested,
+      // quota-aware localStorage fallback for small documents.
+      return legacy.write(projects);
+    }
+  });
+  writeQueue = operation.then(() => undefined, () => undefined);
+  return operation;
+}
