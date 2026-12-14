@@ -433,3 +433,9 @@
 ### 2026-12-14 — Timeline first CI correction
 - Actions run #216 on `ffa3fd6295bf0c7a8b4442ac237d142ec67e25b9` passed native CMake/CTest but TypeScript caught a missing Lucide `ChevronLeft` import for the Trim Out action.
 - Added the missing import. This remains a candidate change until CI on the corrected head passes.
+
+
+### 2026-12-14 — Timeline trim-boundary correction
+- Actions run #218 on `fb6c3d79a745be84e4337122763f955f2b075db1` passed TypeScript but failed two new web unit tests: trim-in/out helpers clamped an out-of-range playhead to a 0.1s clip rather than rejecting the operation.
+- Changed both helpers to require the requested playhead to be inside the clip's valid retained interval. Out-of-range requests now return `null` and cannot collapse a clip unexpectedly.
+- Added a positive boundary test confirming exactly 0.1 seconds remains a valid minimum clip duration. P13-04 remains pending exact-head full CI.

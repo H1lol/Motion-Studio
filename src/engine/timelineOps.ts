@@ -17,8 +17,14 @@ export function trimClipStartAtTime(
     return null;
   }
   const endTime = Math.min(TIMELINE_MAX_DURATION, startTime + duration);
-  const nextStart = Math.max(0, Math.min(endTime - MIN_CLIP_DURATION, Math.round(playheadTime * 100) / 100));
-  if (nextStart <= startTime + 0.009) return null;
+  const nextStart = Math.round(playheadTime * 100) / 100;
+  if (
+    endTime - startTime < MIN_CLIP_DURATION ||
+    nextStart <= startTime + 0.009 ||
+    nextStart > endTime - MIN_CLIP_DURATION + 0.001
+  ) {
+    return null;
+  }
   return {
     startTime: nextStart,
     duration: Math.round((endTime - nextStart) * 100) / 100,
@@ -35,8 +41,14 @@ export function trimClipEndAtTime(
     return null;
   }
   const currentEnd = Math.min(TIMELINE_MAX_DURATION, startTime + duration);
-  const nextEnd = Math.max(startTime + MIN_CLIP_DURATION, Math.min(currentEnd, Math.round(playheadTime * 100) / 100));
-  if (nextEnd >= currentEnd - 0.009) return null;
+  const nextEnd = Math.round(playheadTime * 100) / 100;
+  if (
+    currentEnd - startTime < MIN_CLIP_DURATION ||
+    nextEnd < startTime + MIN_CLIP_DURATION - 0.001 ||
+    nextEnd >= currentEnd - 0.009
+  ) {
+    return null;
+  }
   return Math.round((nextEnd - startTime) * 100) / 100;
 }
 

@@ -77,6 +77,14 @@ test('clip trim helpers do not extend a clip when the playhead is outside its in
   assert.equal(trimClipEndAtTime(2, 6, 8), null);
 });
 
+test('clip trim helpers allow exactly the minimum valid retained duration', () => {
+  assert.deepEqual(trimClipStartAtTime(2, 6, 7.9), {
+    startTime: 7.9,
+    duration: 0.1,
+  });
+  assert.equal(trimClipEndAtTime(2, 6, 2.1), 0.1);
+});
+
 test('clip trim helpers enforce the minimum duration and reject invalid values', () => {
   assert.equal(trimClipStartAtTime(2, 6, 7.95), null);
   assert.equal(trimClipEndAtTime(2, 6, 2.05), null);
