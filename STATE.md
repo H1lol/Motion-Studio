@@ -316,3 +316,8 @@
 - Editor save state now has a visible and screen-reader-announced `Save failed` state; the shared dismissible feedback surface explains quota recovery and warns that the latest edits were not stored. Manual Save becomes a Retry action after failure.
 - Corrected the autosave initial-render guard: it now records the initial project-load skip even when autosave is disabled, so enabling autosave later does not accidentally skip the first write.
 - Added deterministic tests for successful persistence, quota errors, blocked storage access, and serialization failure. P12-03 remains pending full CI.
+
+
+### 2026-12-14 — Save feedback typecheck correction
+- Actions run #200 on `58d89bb00c14f605932fcf9681ecb40b6220b0ee` passed native CMake/CTest but caught a setter-name mismatch after renaming the shared feedback state from import-only to app-wide feedback.
+- Renamed the remaining React state setter to `setAppFeedback`. P12-03 remains unverified until the corrected exact-head CI run passes.

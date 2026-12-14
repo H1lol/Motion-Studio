@@ -77,7 +77,7 @@ export function App() {
   const [newProjectOpen, setNewProjectOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [saveStatus, setSaveStatus] = useState<'Saved' | 'Unsaved' | 'Error'>('Saved');
-  const [appFeedback, setImportFeedback] = useState<string | null>(null);
+  const [appFeedback, setAppFeedback] = useState<string | null>(null);
   const [undoStack, setUndoStack] = useState<MotionProject[]>([]);
   const [redoStack, setRedoStack] = useState<MotionProject[]>([]);
 
