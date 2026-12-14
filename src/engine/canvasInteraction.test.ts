@@ -8,11 +8,40 @@ import {
   getSelectionHandleRadiusComp,
   getCanvasOverlayScale,
   fitCompositionToViewport,
+  getCompositionRenderSize,
   getLayersAtPoint,
   hitTestLayerAtPoint,
   hitTestSelectionHandles,
 } from './canvasInteraction';
 import { createNewLayer } from './projectStore';
+
+test('getCompositionRenderSize preserves composition orientation within integer backing-store precision', () => {
+  const cases = [
+    { source: [1920, 1080], maxEdge: 720, expected: [720, 405] },
+    { source: [1080, 1920], maxEdge: 480, expected: [270, 480] },
+    { source: [1000, 1000], maxEdge: 720, expected: [720, 720] },
+    { source: [2560, 1080], maxEdge: 720, expected: [720, 304] },
+    { source: [1080, 2340], maxEdge: 480, expected: [222, 480] },
+  ] as const;
+
+  for (const item of cases) {
+    const size = getCompositionRenderSize(item.source[0], item.source[1], item.maxEdge);
+    assert.deepEqual([size.width, size.height], item.expected);
+    const sourceAspect = item.source[0] / item.source[1];
+    const renderAspect = size.width / size.height;
+    assert.ok(
+      Math.abs(renderAspect / sourceAspect - 1) < 0.003,
+      'integer preview dimensions should remain within 0.3% of the source aspect ratio',
+    );
+    assert.ok(Math.max(size.width, size.height) <= item.maxEdge);
+  }
+});
+
+test('getCompositionRenderSize safely rejects invalid dimensions and bounds', () => {
+  assert.deepEqual(getCompositionRenderSize(0, 1080), { width: 0, height: 0 });
+  assert.deepEqual(getCompositionRenderSize(1920, Number.NaN), { width: 0, height: 0 });
+  assert.deepEqual(getCompositionRenderSize(1920, 1080, 0), { width: 0, height: 0 });
+});
 
 test('fitCompositionToViewport preserves aspect ratio and uses the available content box', () => {
   assert.deepEqual(fitCompositionToViewport(1920, 1080, 360, 500), { width: 360, height: 202 });

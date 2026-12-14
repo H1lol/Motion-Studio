@@ -195,3 +195,12 @@
 - Completed P2-12: transform handle hit radius is computed in composition units from the current screen-space canvas width; tests cover 50%, 75%, 100%, 125%, and 150% zoom. Included in green CI run #173.
 - Device-specific rotation and touch validation remains outstanding; CI verifies deterministic geometry and build/test suites, not physical Android behavior.
 - Current viewer focus: P2-04 aspect-ratio and transform-handle behavior across portrait, landscape, and square compositions; then quick-action clipping and touch ergonomics.
+
+
+### 2026-12-14 11:38 IST — Viewer aspect-ratio follow-up
+- Reconnected to `H1lol/Motion-Studio` and re-read the current `PLAN.md` and `STATE.md`; confirmed branch `redesign/mobile-workstation-v2`, draft PR #1, and that `main` remains untouched.
+- Current branch head before this continuation: `77b3425d392ff256083ee62e16c5eb473407b582` (646 tracked paths in the recursive tree).
+- Verified Actions run #182 for that exact head: both `native-tests` (CMake configure/build/CTest) and `build` (TypeScript, web tests, Android unit tests, debug/release APK) succeeded. Run #181 for an earlier intermediate commit was cancelled by a newer push; it is not the final status.
+- Reviewed the viewer's render backing-store sizing. The prior width/height heuristics independently rounded dimensions; added a shared bounded render-size helper so both dimensions derive from one scale, plus portrait/landscape/square/cinema/phone-portrait regression cases. This is a candidate implementation of P2-04; do not mark it complete until CI passes.
+- Session constraint: this chat cannot execute continuously or remain active in the background for 8–9 hours. This timestamp records the current continuation, not a promise of unattended work. Continue bounded repository work and report only observed verification.
+- No local shell checkout/build is available through the connected GitHub session; full verification must come from the branch's Actions run. No force-push, deletion, secret, or `.env` operation was performed.

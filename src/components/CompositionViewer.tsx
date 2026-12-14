@@ -46,6 +46,7 @@ import {
   getSelectionHandleRadiusComp,
   getCanvasOverlayScale,
   fitCompositionToViewport,
+  getCompositionRenderSize,
   getLayersAtPoint,
   hitTestLayerAtPoint,
   hitTestSelectionHandles,
@@ -249,8 +250,9 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
   }, [project.media]);
 
   const aspect = project.width / project.height;
-  const canvasW = aspect >= 1 ? 720 : Math.round(480 * aspect);
-  const canvasH = aspect >= 1 ? Math.round(720 / aspect) : 480;
+  const renderSize = getCompositionRenderSize(project.width, project.height, aspect >= 1 ? 720 : 480);
+  const canvasW = renderSize.width;
+  const canvasH = renderSize.height;
   const fittedCanvasSize = fitCompositionToViewport(
     project.width,
     project.height,

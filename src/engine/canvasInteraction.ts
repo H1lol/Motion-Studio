@@ -36,6 +36,33 @@ export function getSelectionHandleRadiusComp(
 }
 
 /**
+ * Choose a bounded integer backing-store size for a composition.
+ *
+ * The longer edge is capped to keep the preview canvas inexpensive while
+ * deriving both dimensions from the same scale. This avoids separate
+ * width/height heuristics drifting away from the source composition ratio.
+ */
+export function getCompositionRenderSize(
+  compositionWidth: number,
+  compositionHeight: number,
+  maxLongEdge = 720,
+): { width: number; height: number } {
+  if (
+    ![compositionWidth, compositionHeight, maxLongEdge].every(Number.isFinite) ||
+    compositionWidth <= 0 ||
+    compositionHeight <= 0 ||
+    maxLongEdge <= 0
+  ) {
+    return { width: 0, height: 0 };
+  }
+  const scale = Math.min(1, maxLongEdge / Math.max(compositionWidth, compositionHeight));
+  return {
+    width: Math.max(1, Math.round(compositionWidth * scale)),
+    height: Math.max(1, Math.round(compositionHeight * scale)),
+  };
+}
+
+/**
  * Convert a desired CSS-pixel overlay size into intrinsic canvas units.
  * This keeps selection gizmos legible at responsive fit sizes and manual zoom.
  */
