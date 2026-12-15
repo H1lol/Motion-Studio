@@ -204,7 +204,7 @@ add_executable(ms_engine_load_test tools/ms_engine_load_test.cpp)
 target_link_libraries(ms_engine_load_test PRIVATE motionstudio_native)
 
 add_executable(ms_terminal_test tools/ms_terminal_test.cpp)
-target_link_libraries(ms_terminal_test PRIVATE ms_core)
+target_link_libraries(ms_terminal_test PRIVATE motionstudio_native)
 
 
 add_executable(ms_lut_test tools/ms_lut_test.cpp)
