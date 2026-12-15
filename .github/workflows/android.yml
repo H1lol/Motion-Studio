@@ -7,7 +7,7 @@ on:
       - "ms/MotionStudio_Rebuild/android/**"
       - "ms/MotionStudio_Rebuild/native/**"
       - ".github/workflows/android.yml"
-      - ".github/scripts/**
+      - ".github/scripts/**"
       - "src/**"
       - "public/**"
       - "index.html"
@@ -18,7 +18,7 @@ on:
   pull_request:
     paths:
       - ".github/workflows/android.yml"
-      - ".github/scripts/**
+      - ".github/scripts/**"
       - "ms/MotionStudio_Rebuild/android/**"
       - "ms/MotionStudio_Rebuild/native/**"
       - "src/**"
