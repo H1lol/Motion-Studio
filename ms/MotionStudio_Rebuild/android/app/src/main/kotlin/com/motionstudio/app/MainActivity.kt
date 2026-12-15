@@ -209,6 +209,25 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
+        fun executeCommand(command: String): String {
+            return try {
+                if (!NativeEngine.available) {
+                    return JSONObject().put("ok", false).put("error", "native missing").toString()
+                }
+                if (command.length > 4096) {
+                    return JSONObject().put("ok", false).put("error", "command is too long (maximum 4096 characters)").toString()
+                }
+                val output = NativeEngine.nativeTerminalExecute(command)
+                JSONObject()
+                    .put("ok", !output.startsWith("error:"))
+                    .put("output", output)
+                    .toString()
+            } catch (t: Throwable) {
+                JSONObject().put("ok", false).put("error", t.message ?: "command failed").toString()
+            }
+        }
+
+        @JavascriptInterface
         fun seek(seconds: Double): String {
             return try {
                 if (!NativeEngine.available) return JSONObject().put("ok", false).toString()
