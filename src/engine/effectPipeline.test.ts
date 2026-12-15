@@ -91,6 +91,19 @@ test('gaussian blur spreads energy to neighbours', () => {
   assert.ok(data[center] < 255, 'blur should soften the source pixel');
 });
 
+test('multi-pass gaussian blur preserves a uniform surface at clamped edges', () => {
+  const width = 17;
+  const height = 11;
+  const data = makeSurface(width, height, [73, 121, 204, 255]);
+  run(data, width, height, [makeEffect('org.motionstudio.gaussian_blur', { radius: 4 })]);
+  for (let i = 0; i < data.length; i += 4) {
+    assert.equal(data[i], 73);
+    assert.equal(data[i + 1], 121);
+    assert.equal(data[i + 2], 204);
+    assert.equal(data[i + 3], 255);
+  }
+});
+
 test('disabled effects are skipped and blur reserves padding', () => {
   const data = makeSurface(2, 2, [12, 34, 56, 255]);
   const before = Array.from(data);
