@@ -2,6 +2,10 @@
 
 **Purpose:** A controlled, reproducible first stress test of Motion Studio by an experienced creator. This is a test protocol, not a claim that every feature is already production-ready.
 
+## Current architecture note
+
+The current repository build is an Android Kotlin host containing a WebView-based React/TypeScript interface, connected to the native C++ engine. It is **not yet a fully C++-rendered Android UI**. Treat this beta as a test of the current editor workflows and native engine integration, not as proof that the longer-term pure-C++ Android UI target has been completed.
+
 ## 1. Build handoff gate
 
 Do not send an APK until all of the following are true for the same commit:
