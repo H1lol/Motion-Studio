@@ -9,8 +9,7 @@ capture_logcat() {
 }
 trap capture_logcat EXIT
 
-./gradlew :app:assembleDebug -Pemulator --stacktrace
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb install -r "$GITHUB_WORKSPACE/artifacts/apk/MotionStudio-emulator-debug.apk"
 adb shell am force-stop com.motionstudio.app
 adb shell am start -W -n com.motionstudio.app/.MainActivity
 
