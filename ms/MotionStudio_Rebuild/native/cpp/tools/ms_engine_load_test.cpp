@@ -33,6 +33,9 @@ int main() {
   check(ms_project_load(saved.c_str()) == 0, "load project from JSON");
   check(engine.is_initialized(), "engine is initialized after load");
   check(engine.render_frame(), "render_frame works after load");
+  const auto previewStats = engine.performance();
+  check(previewStats.cache_bytes > 0,
+        "preview performance reports actual frame-cache memory usage");
 
   // Size must come from the file, not from a previous project.
   const auto& meta = engine.project().meta();
