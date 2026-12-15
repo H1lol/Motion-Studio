@@ -1,7 +1,6 @@
 # Main lane session log — 2026-12-14
 
 ## Scope
-
 Engine quality and procedural depth on `main` while UI redesign lives on PR branches.
 Goal direction: Houdini/Nuke-class **node + expression + NLE** core (not a full DCC rewrite in one day).
 
@@ -30,24 +29,43 @@ Goal direction: Houdini/Nuke-class **node + expression + NLE** core (not a full 
 - `AGENT_COORD.md` documents lanes
 
 ## Verify
-
 ```bash
 npm run lint && npm test
 # Actions → Android APK on main must be green
 ```
 
 ## Next on main
-
 - Wire recipe picker into Nodes UI after redesign merge
 - Device export/share smoke
 - More native C++ effect parity if catalogue gaps appear
 - Nested comps / GPU path (larger milestones)
 
 ## Mobile lane (freebuff, 2026-12-14)
-
 - First bundle split: three.js / nodes / exporter load on demand (1.09 MB → 524 kB JS).
 - Phone `⋯` menu exposes save, composition settings, snapshots, palette, shortcuts and settings.
 - Light / high-contrast themes fixed: unlayered `:root` tokens were overriding every theme; hard-coded dark chrome replaced with tokens.
 - Landscape: desktop tool rail hidden below 1024 px, timeline auto-folds under 520 px height and can expand again with a capped height.
 - Storage quota failure now shows a warning instead of silently losing edits.
 - APK workflow: version 2026.1.6 (code 8), debug + release artifacts.
+
+---
+
+# Main lane session log — 2026-12-15
+
+## Scope
+Molob beta-readiness: improve graph planning for complex compositions and add Android 10 minimum-version runtime coverage. UI redesign ownership remains on PR #1/#2; no competing edits were made to their editor files.
+
+## Changes pushed to `main`
+- `src/engine/nodeGraph.ts`: replace repeated `Array.shift()` calls in Kahn topological sorting with an indexed queue, avoiding repeated queue reindexing for wide compositor graphs.
+- `src/engine/nodeGraph.test.ts`: add a 10,000-independent-node regression case to exercise wide-graph ordering and complete node retention.
+- `.github/workflows/android.yml`: add an Android 10 (API 29, x86_64) emulator build/install/launch smoke job. It records a screenshot and logcat as a CI artifact.
+
+## Verification state
+- GitHub Actions run #253 was created for commit `2a71f1689e9446d88f740f6366a5a4f351495182`.
+- At the time of this entry, the run was queued/pending and had not produced job results. Do not describe the emulator or test suite as passing until the run completes.
+- This CI job is a cloud-runner test; it is not a persistent emulator or a claim of testing on a physical Android 10 phone.
+
+## Next on main
+- Review run #253, fix any failing TypeScript/native/Gradle/emulator step, and rerun.
+- Inspect the Android 10 screenshot and crash log artifact.
+- Continue with compositor memory/performance profiling and native render stress coverage only after the current CI baseline is green.
