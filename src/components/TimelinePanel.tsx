@@ -268,6 +268,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
   onAddMarker,
   onUpdateLayer,
   onUpdateDuration,
+  onRestoreLayerAndDuration,
   onUpdateLayerAndDuration,
   onToggleKeyframeAtPlayhead,
   onUpdateKeyframeInterpolation,
