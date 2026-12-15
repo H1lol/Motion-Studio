@@ -55,6 +55,7 @@ set(MS_CORE_SOURCES
   engine/edit_ops.cpp
   engine/studio_hub.cpp
   tools/copilot_service.cpp
+  commands/terminal.cpp
   cache_proxy.cpp
   proxy_registry.cpp
   autosave.cpp
@@ -202,6 +203,9 @@ target_link_libraries(ms_proxy_test PRIVATE ms_core)
 add_executable(ms_engine_load_test tools/ms_engine_load_test.cpp)
 target_link_libraries(ms_engine_load_test PRIVATE motionstudio_native)
 
+add_executable(ms_terminal_test tools/ms_terminal_test.cpp)
+target_link_libraries(ms_terminal_test PRIVATE ms_core)
+
 
 add_executable(ms_lut_test tools/ms_lut_test.cpp)
 target_link_libraries(ms_lut_test PRIVATE ms_core)
@@ -246,6 +250,7 @@ target_include_directories(ms_engine_audio_test PRIVATE
 # Native regression suite (usable with: ctest --test-dir <build> --output-on-failure)
 add_test(NAME ms_effects_catalogue_test COMMAND ms_effects_catalogue_test)
 add_test(NAME ms_engine_load_test COMMAND ms_engine_load_test)
+add_test(NAME ms_terminal_test COMMAND ms_terminal_test)
 
 add_test(NAME ms_studio_test COMMAND ms_studio_test)
 add_test(NAME ms_pass345_deep COMMAND ms_pass345_deep)
