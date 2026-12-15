@@ -112,6 +112,16 @@ Java_com_motionstudio_app_native_NativeEngine_nativeProjectToJson(JNIEnv* env, j
     });
 }
 
+JNIEXPORT jstring JNICALL
+Java_com_motionstudio_app_native_NativeEngine_nativeTerminalExecute(JNIEnv* env, jobject, jstring command) {
+    return guarded("nativeTerminalExecute", [&]() -> jstring {
+        const std::string input = to_std(env, command);
+        std::unique_ptr<char, void (*)(char*)> output(ms_terminal_execute(input.c_str()), ms_free_string);
+        if (!output) return to_jstring(env, "error: native terminal could not allocate its response.");
+        return to_jstring(env, std::string(output.get()));
+    });
+}
+
 JNIEXPORT jboolean JNICALL
 Java_com_motionstudio_app_native_NativeEngine_nativeSaveProject(JNIEnv* env, jobject, jstring path) {
     return guarded("nativeSaveProject", [&] {
