@@ -61,6 +61,8 @@ object NativeEngine {
     // Document
     external fun nativeProjectLoad(json: String): Boolean
     external fun nativeProjectToJson(): String
+    /** Runs one allow-listed Motion Studio editor command; never an OS shell. */
+    external fun nativeTerminalExecute(command: String): String
     external fun nativeSaveProject(path: String): Boolean
     external fun nativeAutosaveProject(path: String): Boolean
 
