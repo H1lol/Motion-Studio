@@ -111,9 +111,11 @@ function blurSurface(radius: number, passes = 3): Pass {
     // Three distinct buffers rotate through each separable pass. Reusing the
     // input buffer as the third destination avoids allocating a full-frame
     // Uint8ClampedArray after every pass (expensive on phone-sized 4K frames).
-    let src = s.data;
-    let horizontal = new Uint8ClampedArray(src.length);
-    let vertical = new Uint8ClampedArray(src.length);
+    let src: Surface['data'] = s.data;
+    // Explicitly use the Surface buffer type so TS 5.9 doesn't infer the
+    // narrower ArrayBuffer generic from the typed-array constructor.
+    let horizontal: Surface['data'] = new Uint8ClampedArray(src.length);
+    let vertical: Surface['data'] = new Uint8ClampedArray(src.length);
     for (let i = 0; i < passes; i++) {
       blurHorizontal(src, horizontal, w, h, r);
       blurVertical(horizontal, vertical, w, h, r);
