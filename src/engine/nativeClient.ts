@@ -30,6 +30,12 @@ export interface NativeHealthResponse {
   error?: string;
 }
 
+export interface NativeCommandResponse {
+  ok: boolean;
+  output?: string;
+  error?: string;
+}
+
 export interface NativeExportResponse {
   ok: boolean;
   fileName?: string;
@@ -51,6 +57,7 @@ interface MotionStudioNativeBridge {
   newProject(name: string, width: number, height: number, fps: number): string;
   loadProject(json: string): string;
   projectJson(): string;
+  executeCommand(command: string): string;
   seek(seconds: number): string;
   play(): string;
   pause(): string;
@@ -178,6 +185,21 @@ export async function renderFrameViaNativeEngine(
     signal,
   });
   return (await res.json()) as NativeRenderResponse;
+}
+
+/** Execute one allow-listed editor command on the Android native engine. */
+export async function executeNativeCommand(command: string): Promise<NativeCommandResponse> {
+  const bridge = androidBridge();
+  if (!bridge || typeof bridge.executeCommand !== 'function') {
+    return { ok: false, error: 'The native command terminal is only available in the Android app.' };
+  }
+  if (command.length > 4096) {
+    return { ok: false, error: 'Command is too long (maximum 4096 characters).' };
+  }
+  return parseJson<NativeCommandResponse>(bridge.executeCommand(command), {
+    ok: false,
+    error: 'Terminal bridge returned invalid JSON.',
+  });
 }
 
 export async function exportViaNativeEngine(
