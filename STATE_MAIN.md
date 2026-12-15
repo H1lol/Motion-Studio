@@ -129,3 +129,12 @@ Molob beta-readiness: improve graph planning for complex compositions and add An
   - Android JVM unit tests: passed.
   - Debug APK: building at last check; emulator/release stages not yet verified.
 - Terminal UI is planned as a separate phone-friendly panel so the open editor redesign branches are not overwritten on `main`.
+
+## Terminal UI follow-up — 2026-12-15 (run #282)
+
+- Added `src/components/TerminalWorkspace.tsx`: phone-friendly command console with scrollback, clear output, input validation at the bridge boundary, and Up/Down command history navigation.
+- Mounted it as a Terminal tab beside the existing Script editor in `src/components/ScriptWorkspace.tsx`. The existing procedural TypeScript-like script surface remains available; this is **not Python**.
+- The terminal UI calls `executeNativeCommand` and returns native engine responses. It is not a Linux/Android shell.
+- Run #279 passed native CTest, TypeScript, web tests, Android JVM tests, device debug APK and x86_64 emulator debug APK builds. The release APK step had not completed before subsequent source changes superseded it; do not count release packaging or Android 10 install/launch as validated by #279.
+- Run #282 validates the Terminal UI + bridge integration: https://github.com/H1lol/Motion-Studio/actions/runs/49605119567. It was in progress at the time of this update.
+- Python is still a planned embedded CPython runtime, not yet in the APK. Do not describe the current Script editor as a Python editor.
