@@ -7,6 +7,7 @@ on:
       - "ms/MotionStudio_Rebuild/android/**"
       - "ms/MotionStudio_Rebuild/native/**"
       - ".github/workflows/android.yml"
+      - ".github/scripts/**
       - "src/**"
       - "public/**"
       - "index.html"
@@ -16,6 +17,8 @@ on:
     tags: ["v*"]
   pull_request:
     paths:
+      - ".github/workflows/android.yml"
+      - ".github/scripts/**
       - "ms/MotionStudio_Rebuild/android/**"
       - "ms/MotionStudio_Rebuild/native/**"
       - "src/**"
@@ -120,14 +123,21 @@ jobs:
       - name: Build debug APK
         run: ./gradlew :app:assembleDebug --stacktrace
 
+      - name: Preserve device debug APK
+        run: |
+          mkdir -p out
+          cp app/build/outputs/apk/debug/*.apk "out/MotionStudio-${GITHUB_SHA::7}-debug.apk"
+          cp app/build/outputs/apk/debug/*.apk "out/MotionStudio-debug.apk"
+
+      - name: Build emulator debug APK
+        run: ./gradlew :app:assembleDebug -Pemulator --stacktrace
+
       - name: Build release APK
         run: ./gradlew :app:assembleRelease --stacktrace
 
       - name: Collect APK
         run: |
-          mkdir -p out
-          cp app/build/outputs/apk/debug/*.apk "out/MotionStudio-${GITHUB_SHA::7}-debug.apk"
-          cp app/build/outputs/apk/debug/*.apk "out/MotionStudio-debug.apk"
+          cp app/build/outputs/apk/debug/*.apk "out/MotionStudio-emulator-debug.apk"
           cp app/build/outputs/apk/release/*.apk "out/MotionStudio-release.apk"
           ls -lh out
 
@@ -149,6 +159,7 @@ jobs:
   # Build and launch the real APK on an API 29 emulator. This verifies the
   # Android 10 minimum at runtime, not just that Gradle accepts minSdk 29.
   android-10-emulator-smoke:
+    needs: build
     # Pin the emulator job to the stable hosted image and explicitly enable KVM.
     runs-on: ubuntu-24.04
     steps:
@@ -161,37 +172,21 @@ jobs:
           sudo udevadm trigger --name-match=kvm
           ls -l /dev/kvm
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-
-      - name: Set up Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
           packages: ""
 
-      - name: Install Android build packages
+      - name: Install platform tools
         run: |
           yes | sdkmanager --licenses > /dev/null 2>&1 || true
-          sdkmanager --install \
-            "platform-tools" \
-            "platforms;android-35" \
-            "build-tools;35.0.0" \
-            "ndk;27.0.12077973" \
-            "cmake;3.22.1"
+          sdkmanager --install "platform-tools"
 
-      - name: Install web UI dependencies
-        run: npm install --no-audit --no-fund
+      - name: Download emulator-compatible APK
+        uses: actions/download-artifact@v4
+        with:
+          name: MotionStudio-debug-apk
+          path: artifacts/apk
 
       - name: Build and launch on Android 10
         uses: reactivecircus/android-emulator-runner@v2
