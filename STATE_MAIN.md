@@ -104,3 +104,11 @@ Molob beta-readiness: improve graph planning for complex compositions and add An
 - Added `.github/scripts/**` to push and pull-request path filters so smoke-script changes trigger CI.
 - Runs #263 and #264 were invalid workflow attempts caused by a missing quote in the new path-filter entries; the quote was corrected in commit `e8602f6`. The next validation is run #265: https://github.com/H1lol/Motion-Studio/actions/runs/49594080997
 - Beta tester protocol: `docs/MOLOB_BETA_TEST_PLAN.md` now provides a staged timeline/viewer/effects/compositing/export test sequence, severity levels, and a reproducible issue-report format. It also clearly records that the current UI is WebView/React/TypeScript hosted by Kotlin with a native C++ engine; this is not yet the target fully C++-rendered Android UI.
+
+
+## ## Timeline rollback follow-up — PR #2, run #267
+
+- Strengthened PR #2 beyond the first pointer-cancel patch: `TimelinePanel.tsx` now calls a single `onRestoreLayerAndDuration` callback to restore the clip timing and project duration atomically, avoiding stale project-snapshot races.
+- The timeline also treats workspace unmount during an active gesture as cancellation and rolls back the clip/gain/scrub state.
+- `EditorShell.tsx` implements the combined restoration in one `onChangeProject` update and clamps the playhead to the restored duration.
+- Current PR head: `12e33f10e4c0fcd73aa972b39832fb47b34a20e4`. Validation run #267: https://github.com/H1lol/Motion-Studio/actions/runs/49594718540
