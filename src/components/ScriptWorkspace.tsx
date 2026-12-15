@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Code2, Play, RotateCcw, Terminal } from 'lucide-react';
 import type { MotionProject } from '../engine/types';
 import { runStudioScript, SAMPLE_SCRIPTS } from '../engine/scriptingApi';
+import { TerminalWorkspace } from './TerminalWorkspace';
 
 interface ScriptWorkspaceProps {
   project: MotionProject;
@@ -12,6 +13,7 @@ export const ScriptWorkspace: React.FC<ScriptWorkspaceProps> = ({
   project,
   onApplyProject,
 }) => {
+  const [activeSurface, setActiveSurface] = useState<'script' | 'terminal'>('script');
   const [selectedPresetId, setSelectedPresetId] = useState(SAMPLE_SCRIPTS[0].id);
   const [code, setCode] = useState(SAMPLE_SCRIPTS[0].code);
   const [logs, setLogs] = useState<string[]>([
@@ -41,14 +43,42 @@ export const ScriptWorkspace: React.FC<ScriptWorkspaceProps> = ({
         style={{ backgroundColor: 'var(--ms-panel)', borderColor: 'var(--ms-border)' }}
       >
         <div className="flex items-center gap-1.5 text-[11px] font-semibold whitespace-nowrap">
-          <Code2 className="w-3.5 h-3.5" style={{ color: 'var(--ms-accent)' }} />
-          <span>Script</span>
+          {activeSurface === 'script' ? (
+            <Code2 className="w-3.5 h-3.5" style={{ color: 'var(--ms-accent)' }} />
+          ) : (
+            <Terminal className="w-3.5 h-3.5" style={{ color: 'var(--ms-accent)' }} />
+          )}
+          <span>{activeSurface === 'script' ? 'Script' : 'Terminal'}</span>
           <span className="font-mono font-normal" style={{ color: 'var(--ms-text-dim)' }}>
-            procedural
+            {activeSurface === 'script' ? 'procedural' : 'editor commands'}
           </span>
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
+          <div role="tablist" aria-label="Script tools" className="flex items-center gap-1 mr-1">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeSurface === 'script'}
+              onClick={() => setActiveSurface('script')}
+              className={`ms-btn h-6 px-2 ${activeSurface === 'script' ? 'ms-btn--accent' : ''}`}
+            >
+              <Code2 className="w-3 h-3" />
+              <span>Script</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeSurface === 'terminal'}
+              onClick={() => setActiveSurface('terminal')}
+              className={`ms-btn h-6 px-2 ${activeSurface === 'terminal' ? 'ms-btn--accent' : ''}`}
+            >
+              <Terminal className="w-3 h-3" />
+              <span>Terminal</span>
+            </button>
+          </div>
+          {activeSurface === 'script' && (
+            <>
           <select
             aria-label="Script preset"
             value={selectedPresetId}
@@ -89,9 +119,14 @@ export const ScriptWorkspace: React.FC<ScriptWorkspaceProps> = ({
             <Play className="w-3 h-3" />
             <span>Run</span>
           </button>
+            </>
+          )}
         </div>
       </div>
 
+      {activeSurface === 'terminal' ? (
+        <TerminalWorkspace />
+      ) : (
       <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-3">
         <div
           className="lg:col-span-2 flex flex-col min-h-0 border-b lg:border-b-0 lg:border-r"
@@ -152,6 +187,7 @@ export const ScriptWorkspace: React.FC<ScriptWorkspaceProps> = ({
           </div>
         </div>
       </div>
+      )}
     </div>
   );
 };
