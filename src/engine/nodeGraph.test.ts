@@ -47,6 +47,20 @@ test('topologicalOrder detects cycles', () => {
   assert.equal(topologicalOrder([a, b], edges), null);
 });
 
+test('topologicalOrder handles wide graphs with thousands of independent nodes', () => {
+  const nodes = Array.from({ length: 10_000 }, (_, index) => {
+    const node = createOperatorNode('read')!;
+    node.id = `wide_${index}`;
+    return node;
+  });
+
+  const order = topologicalOrder(nodes, []);
+  assert.ok(order);
+  assert.equal(order.length, nodes.length);
+  assert.equal(order[0], 'wide_0');
+  assert.equal(order[order.length - 1], 'wide_9999');
+});
+
 test('chroma key and glow recipes are connected and acyclic', () => {
   for (const recipe of [recipeChromaKeyChain(), recipeGlowMerge()]) {
     const order = topologicalOrder(recipe.nodes, recipe.edges);
