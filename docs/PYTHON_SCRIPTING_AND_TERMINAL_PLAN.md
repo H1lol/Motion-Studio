@@ -1,6 +1,6 @@
 # Motion Studio Python Scripting & Command Workspace
 
-**Status:** Proposed implementation plan — not yet shipped.
+**Status (2026-12-15):** Partial native terminal implementation is committed on `main`. The editor command engine, C ABI, Android JNI/Kotlin bridge, and TypeScript bridge are implemented. The terminal UI is not mounted yet. An embedded CPython runtime and Python API are not implemented; those remain a separate phase.
 
 ## Product goal
 
@@ -55,19 +55,25 @@ Start with a small editor-specific command grammar, for example:
 help
 project info
 timeline list
-clip select "intro"
-clip move "intro" --to 1.0
-clip trim "intro" --end 4.5
-effect add "intro" glow --intensity 0.35
-keyframe add "intro" opacity --at 0 --value 0
-render status
+clip move <track-id> <clip-id> 1.0
+clip trim <track-id> <clip-id> 0.0 4.5
+effect add <track-id> <clip-id> org.motionstudio.glow
+effect set <track-id> <clip-id> <stack-index> radius 12
+transport seek 1.25
+undo
 ```
 
-Commands must be parsed into typed operations and routed through the same validation/undo system as touch and Python. Do not implement terminal commands by passing strings to a system shell.
+**Implemented on `main`:** an allow-listed native C++ command parser currently supports `help`, `project info`, `timeline list`, track add/remove, clip move/trim/remove/ripple-delete, effect add/remove/set, transport play/pause/seek, and undo/redo. It is exposed via `ms_terminal_execute` → JNI → Kotlin `executeCommand` → TypeScript `executeNativeCommand`. The command API is callable from the Android WebView, but a user-facing terminal workspace still needs to be mounted. The grammar currently addresses timeline items by numeric IDs and effect stack indices; name-based selectors and flags can follow as the grammar grows.
+
+Commands are parsed into typed operations and routed through the same validation/undo system as touch and future Python. Do not implement terminal commands by passing strings to a system shell.
 
 ## Android runtime and architecture investigation
 
 Current repository architecture is a TypeScript/Tailwind WebView UI, Android Kotlin host/bridge, and C++17 engine via JNI. It is not currently a pure C++ UI.
+
+Python on Android is an embedded-runtime problem, not a `PATH`/system-Python assumption. CPython's Android guidance describes packaging `libpython`, the standard library and application code, then starting the interpreter from the app's native/JNI layer. Termux is a useful terminal UX and package-management reference, but shipping Termux itself would be a separate terminal/Linux environment rather than a lightweight editor scripting API. Android already runs on its host Linux kernel; Motion Studio does not need to bundle or boot a second Linux kernel.
+
+Reference material: [Python on Android](https://docs.python.org/3/using/android.html), [Termux](https://github.com/termux/termux-app), [Termux packages](https://github.com/termux/termux-packages).
 
 Before selecting a Python runtime, run a small Android proof-of-concept and compare:
 - embedded CPython through the Android NDK versus an Android-supported embedding distribution such as Chaquopy;
@@ -92,15 +98,19 @@ Do not add a heavyweight runtime to every install until the size and performance
 ## Delivery phases
 
 ### Phase 0 — architecture and runtime spike
-- [ ] Confirm current Android module, bridge, project transaction, and undo/redo interfaces.
+- [x] Confirm current Android module, bridge, project transaction, and undo/redo interfaces.
+- [x] Define the first allow-listed native editor-command grammar and wire it through C ABI, JNI, Kotlin, and TypeScript.
 - [ ] Build a minimal Android Python runtime spike and record APK size, memory, startup, ABI, and API-29 results.
 - [ ] Define the typed command-operation contract shared by UI, terminal, and scripts.
 
 ### Phase 1 — command terminal foundation
-- [ ] Implement command parser, help, history, autocomplete, and structured output.
-- [ ] Add read-only commands first: project info, timeline list, clip/effect inspection.
-- [ ] Add validated edit commands with undo/redo and tests.
-- [ ] Add terminal UI as an optional phone-friendly workspace.
+- [x] Implement native command parser, help, and structured text output.
+- [ ] Add terminal UI, history, autocomplete, and command execution feedback.
+- [x] Add initial read-only commands: project info and timeline list.
+- [ ] Add richer clip/effect inspection and filter/search commands.
+- [x] Add initial validated track/clip/effect/playback commands with undo/redo and a native CTest regression target.
+- [ ] Expand command coverage and test malformed/destructive command cases.
+- [ ] Mount the separate phone-friendly terminal workspace inside the editor's Script/Terminal workspace.
 
 ### Phase 2 — Python scripting
 - [ ] Integrate the selected runtime behind a feature boundary.
