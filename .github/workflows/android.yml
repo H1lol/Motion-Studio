@@ -196,6 +196,7 @@ jobs:
       - name: Build and launch on Android 10
         uses: reactivecircus/android-emulator-runner@v2
         with:
+          working-directory: ms/MotionStudio_Rebuild/android
           api-level: 29
           target: google_apis
           arch: x86_64
@@ -207,8 +208,7 @@ jobs:
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none
           disable-animations: true
           script: |
-            mkdir -p artifacts
-            cd ms/MotionStudio_Rebuild/android
+            mkdir -p "$GITHUB_WORKSPACE/artifacts"
             ./gradlew :app:assembleDebug -Pemulator --stacktrace
             adb install -r app/build/outputs/apk/debug/app-debug.apk
             adb shell am force-stop com.motionstudio.app
