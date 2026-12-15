@@ -1,4 +1,5 @@
 #include "../include/ms_terminal.hpp"
+#include "../bridge/ms_bridge.h"
 #include "../include/ms_engine.hpp"
 
 #include <cstdio>
@@ -20,6 +21,12 @@ int main() {
   check(info.find("Terminal Regression") != std::string::npos &&
         info.find("640 x 360") != std::string::npos,
         "project info reports active project metadata");
+
+
+  char* bridge_output = ms_terminal_execute("project info");
+  check(bridge_output && std::string(bridge_output).find("Terminal Regression") != std::string::npos,
+        "C ABI exposes terminal commands to Android hosts");
+  ms_free_string(bridge_output);
 
   const std::string help = ms::execute_terminal_command("help");
   check(help.find("clip move") != std::string::npos &&
