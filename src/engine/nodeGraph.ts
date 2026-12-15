@@ -154,8 +154,11 @@ export function topologicalOrder(nodes: GraphNode[], edges: GraphEdge[]): string
   }
   const queue = [...ids].filter((id) => (indeg.get(id) ?? 0) === 0);
   const order: string[] = [];
-  while (queue.length) {
-    const cur = queue.shift()!;
+  // An index avoids Array.shift(), which reindexes the remaining queue on
+  // every iteration and can make wide graphs needlessly expensive.
+  let queueIndex = 0;
+  while (queueIndex < queue.length) {
+    const cur = queue[queueIndex++];
     order.push(cur);
     for (const nxt of adj.get(cur) ?? []) {
       const nextDeg = (indeg.get(nxt) ?? 1) - 1;
