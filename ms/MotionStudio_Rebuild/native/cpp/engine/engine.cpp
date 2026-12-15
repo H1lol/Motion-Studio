@@ -251,7 +251,8 @@ bool Engine::render_frame() {
     if (look_ && look_strength_ > 0.f) {
         apply_lut(*last_frame_, *look_, look_strength_);
     }
-    perf_.end_frame(hit); perf_.set_cache_bytes(0);
+    perf_.end_frame(hit);
+    perf_.set_cache_bytes(frame_cache_->bytes());
     (void)autosave_.tick();
     if (impl_->frame_cb) impl_->frame_cb(state());
     return true;
