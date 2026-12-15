@@ -86,3 +86,12 @@ Molob beta-readiness: improve graph planning for complex compositions and add An
 - `src/engine/effectPipeline.ts`: reuse three rotating pixel buffers across separable Gaussian blur passes instead of allocating a fresh full-frame typed array after every pass. This reduces full-frame allocation churn for multi-pass blur and glow operations while preserving the same pass order.
 - `src/engine/effectPipeline.test.ts`: add a multi-pass edge-clamping regression asserting a uniform RGBA surface remains uniform after Gaussian blur.
 - Do not call the blur optimization or Android 10 runtime smoke green until run #258 completes.
+
+
+## CI and timeline follow-up — 2026-12-15 (runs #261–#262)
+
+- Run #258 proved the Android 10 emulator can boot after KVM is enabled. Its app smoke script then failed because the emulator action parses the `script` input into individual shell commands; shell state such as `cd` and loop variables does not persist between lines.
+- Added `.github/scripts/android-10-smoke.sh` and changed the workflow to invoke it as one command from the Android project working directory. It captures logcat on both success and failure, and captures the home screenshot after launch. Run #262 validates this correction: https://github.com/H1lol/Motion-Studio/actions/runs/49592772599
+- Run #260 passed the TypeScript typecheck and native CTest after the typed-array annotations were fixed; its Android emulator job was superseded by the smoke-script correction before completion.
+- PR #2 (`fix/mobile-timeline-viewer`): pointer cancellation now restores in-progress clip move/trim, audio-gain and scrub changes; if a cancelled clip drag extended the composition duration, the original duration is restored after the layer snapshot update. Validation run #261: https://github.com/H1lol/Motion-Studio/actions/runs/49592414495
+- Blur-buffer rotation was independently compared against the previous multi-pass algorithm on several randomized dimensions/radii/pass counts; pixel output matched exactly. CI remains the authoritative repo verification.
