@@ -95,3 +95,12 @@ Molob beta-readiness: improve graph planning for complex compositions and add An
 - Run #260 passed the TypeScript typecheck and native CTest after the typed-array annotations were fixed; its Android emulator job was superseded by the smoke-script correction before completion.
 - PR #2 (`fix/mobile-timeline-viewer`): pointer cancellation now restores in-progress clip move/trim, audio-gain and scrub changes; if a cancelled clip drag extended the composition duration, the original duration is restored after the layer snapshot update. Validation run #261: https://github.com/H1lol/Motion-Studio/actions/runs/49592414495
 - Blur-buffer rotation was independently compared against the previous multi-pass algorithm on several randomized dimensions/radii/pass counts; pixel output matched exactly. CI remains the authoritative repo verification.
+
+
+## Emulator artifact pipeline — 2026-12-15 (run #265)
+
+- PR validation run #261 passed native CTest, TypeScript typecheck, web unit tests, Android JVM tests, and debug/release APK builds. Its emulator job failed before installation because Gradle received HTTP 429 rate limits from Maven Central while rebuilding the app on a second runner.
+- Refactored `.github/workflows/android.yml`: the primary build job now preserves the regular device debug APK, builds a separate `-Pemulator` x86_64-compatible debug APK, and uploads both alongside the release APK. The API 29 emulator job now depends on the build job, downloads the prebuilt emulator APK, and only installs/launches it. This removes the duplicate Gradle/Maven dependency fetch from the emulator runner.
+- Added `.github/scripts/**` to push and pull-request path filters so smoke-script changes trigger CI.
+- Runs #263 and #264 were invalid workflow attempts caused by a missing quote in the new path-filter entries; the quote was corrected in commit `e8602f6`. The next validation is run #265: https://github.com/H1lol/Motion-Studio/actions/runs/49594080997
+- Beta tester protocol: `docs/MOLOB_BETA_TEST_PLAN.md` now provides a staged timeline/viewer/effects/compositing/export test sequence, severity levels, and a reproducible issue-report format. It also clearly records that the current UI is WebView/React/TypeScript hosted by Kotlin with a native C++ engine; this is not yet the target fully C++-rendered Android UI.
