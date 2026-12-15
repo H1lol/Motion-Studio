@@ -77,3 +77,12 @@ Molob beta-readiness: improve graph planning for complex compositions and add An
 - `ms/MotionStudio_Rebuild/native/cpp/tools/ms_engine_load_test.cpp`: assert that rendering a loaded project populates the cache-memory metric.
 - Validation for the telemetry change is running in Android APK workflow run #255: https://github.com/H1lol/Motion-Studio/actions/runs/49588263583
 - The earlier run #253 passed C++ CTest, TypeScript lint/tests, Android JVM tests, and the debug APK build before newer commits superseded it. Its release build and Android 10 emulator smoke had not completed when superseded; those are not counted as passes.
+
+
+## Beta hardening follow-up — 2026-12-15 (run #258)
+
+- CI run #255 completed the native C++ suite, TypeScript typecheck, web unit tests, Android JVM tests, debug APK, and release APK successfully. The API 29 emulator itself failed to boot: ADB repeatedly reported `device 'emulator-5554' not found` and the runner ended with `Timeout waiting for emulator to boot`. The app-install step never ran, so this was not an app crash result.
+- `.github/workflows/android.yml`: pin the emulator job to Ubuntu 24.04, explicitly enable KVM, use a 900-second boot timeout, and configure a 2-core / 2 GB AVD. Revalidation is run #258: https://github.com/H1lol/Motion-Studio/actions/runs/49591350036
+- `src/engine/effectPipeline.ts`: reuse three rotating pixel buffers across separable Gaussian blur passes instead of allocating a fresh full-frame typed array after every pass. This reduces full-frame allocation churn for multi-pass blur and glow operations while preserving the same pass order.
+- `src/engine/effectPipeline.test.ts`: add a multi-pass edge-clamping regression asserting a uniform RGBA surface remains uniform after Gaussian blur.
+- Do not call the blur optimization or Android 10 runtime smoke green until run #258 completes.
