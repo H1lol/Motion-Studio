@@ -112,3 +112,20 @@ Molob beta-readiness: improve graph planning for complex compositions and add An
 - The timeline also treats workspace unmount during an active gesture as cancellation and rolls back the clip/gain/scrub state.
 - `EditorShell.tsx` implements the combined restoration in one `onChangeProject` update and clamps the playhead to the restored duration.
 - Current PR head: `12e33f10e4c0fcd73aa972b39832fb47b34a20e4`. Validation run #267: https://github.com/H1lol/Motion-Studio/actions/runs/49594718540
+
+## Editor terminal foundation — 2026-12-15 (run #279)
+
+- Added native editor terminal interface and command interpreter:
+  - `ms/MotionStudio_Rebuild/native/cpp/include/ms_terminal.hpp`
+  - `ms/MotionStudio_Rebuild/native/cpp/commands/terminal.cpp`
+- Current allow-listed commands: `help`, `project info`, `timeline list`, track add/remove, clip move/trim/remove/ripple-delete, effect add/remove/set, transport play/pause/seek, and undo/redo.
+- Commands run through the native `Engine` methods, so successful edits participate in the same undo/redo history; there is no OS shell/process execution or arbitrary filesystem access.
+- Added C ABI `ms_terminal_execute`, JNI `nativeTerminalExecute`, Kotlin WebView interface `executeCommand`, and TypeScript `executeNativeCommand`.
+- Added `ms_terminal_test` covering project/timeline inspection, clip movement and undo, quoted track names, non-finite input rejection, malformed quoting, OS-shell command rejection, and C ABI access.
+- Python runtime remains separate and is **not yet embedded**. Next Python phase should use CPython Android embedding or a supported Android distribution, with a measured APK/memory cost and a restricted `motionstudio` module. Do not ship Termux or a Linux kernel as a substitute for an embedded interpreter.
+- GitHub Actions run #279: https://github.com/H1lol/Motion-Studio/actions/runs/49604222739
+  - Native C++ build and CTest: passed.
+  - TypeScript typecheck and web unit tests: passed.
+  - Android JVM unit tests: passed.
+  - Debug APK: building at last check; emulator/release stages not yet verified.
+- Terminal UI is planned as a separate phone-friendly panel so the open editor redesign branches are not overwritten on `main`.
