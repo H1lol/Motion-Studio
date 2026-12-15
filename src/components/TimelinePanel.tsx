@@ -66,6 +66,11 @@ interface TimelinePanelProps {
   onAddMarker: () => void;
   onUpdateLayer: (id: string, patch: Partial<StudioLayer>, recordHistory?: boolean) => void;
   onUpdateDuration?: (nextDuration: number, extendBoundaryLayers?: boolean) => void;
+  onRestoreLayerAndDuration?: (
+    layerId: string,
+    patch: Partial<StudioLayer>,
+    duration: number,
+  ) => void;
   onUpdateLayerAndDuration?: (
     layerId: string,
     patch: Partial<StudioLayer>,
@@ -331,8 +336,8 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
     (Math.max(160, (viewportWidth || 720) - labelWidth) * zoom) / Math.max(0.1, viewDuration);
   const trackWidth = Math.max(160, project.duration * pxPerSecond);
 
-  const callbacksRef = useRef({ onUpdateLayer, onUpdateLayerAndDuration, onUpdateDuration, onSeek, onSelectLayer, onReorderLayer });
-  callbacksRef.current = { onUpdateLayer, onUpdateLayerAndDuration, onUpdateDuration, onSeek, onSelectLayer, onReorderLayer };
+  const callbacksRef = useRef({ onUpdateLayer, onUpdateLayerAndDuration, onUpdateDuration, onRestoreLayerAndDuration, onSeek, onSelectLayer, onReorderLayer });
+  callbacksRef.current = { onUpdateLayer, onUpdateLayerAndDuration, onUpdateDuration, onRestoreLayerAndDuration, onSeek, onSelectLayer, onReorderLayer };
 
   const liveRef = useRef({
     pxPerSecond,
@@ -565,19 +570,22 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
     // matters when Android interrupts a drag (system gesture, app switch, etc.).
     if (!commitDrop) {
       if (drag?.moved) {
-        callbacksRef.current.onUpdateLayer(
-          drag.layerId,
-          { startTime: drag.origStart, duration: drag.origDuration },
-          false,
-        );
-        // Moving/trimming past the composition end may have grown the project.
-        // Wait one frame so the layer rollback is reflected before shrinking the
-        // project duration; otherwise two callbacks built from the same render
-        // snapshot can overwrite one another.
-        if (drag.origProjectDuration < liveRef.current.duration) {
-          requestAnimationFrame(() => {
-            callbacksRef.current.onUpdateDuration?.(drag.origProjectDuration, false);
-          });
+        const originalTiming = { startTime: drag.origStart, duration: drag.origDuration };
+        if (callbacksRef.current.onRestoreLayerAndDuration) {
+          // Restore clip timing and project duration in one project update so
+          // a cancelled gesture cannot leave an empty extended timeline.
+          callbacksRef.current.onRestoreLayerAndDuration(
+            drag.layerId,
+            originalTiming,
+            drag.origProjectDuration,
+          );
+        } else {
+          callbacksRef.current.onUpdateLayer(drag.layerId, originalTiming, false);
+          if (drag.origProjectDuration < liveRef.current.duration) {
+            requestAnimationFrame(() => {
+              callbacksRef.current.onUpdateDuration?.(drag.origProjectDuration, false);
+            });
+          }
         }
       }
       if (gainDrag?.moved) {
@@ -662,6 +670,8 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
     return () => {
       cancelQueuedMove();
       pendingPointerRef.current = null;
+      // If the workspace unmounts while a finger is down, treat it as a cancel.
+      if (activePointerIdRef.current !== null) finishPointerInteraction(false);
       activePointerIdRef.current = null;
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
