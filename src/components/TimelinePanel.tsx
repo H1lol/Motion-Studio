@@ -239,6 +239,7 @@ interface ClipDragState {
   startClientY: number;
   origStart: number;
   origDuration: number;
+  origProjectDuration: number;
   moved: boolean;
   sourceIndex: number;
   dropIndex: number | null;
@@ -312,6 +313,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
     moved: boolean;
   } | null>(null);
   const scrubRef = useRef(false);
+  const scrubStartTimeRef = useRef(0);
   const scrubSnapTargetsRef = useRef<number[]>([]);
   const pointerMoveFrameRef = useRef<number | null>(null);
   const pendingPointerRef = useRef<{ clientX: number; clientY: number } | null>(null);
@@ -329,8 +331,8 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
     (Math.max(160, (viewportWidth || 720) - labelWidth) * zoom) / Math.max(0.1, viewDuration);
   const trackWidth = Math.max(160, project.duration * pxPerSecond);
 
-  const callbacksRef = useRef({ onUpdateLayer, onUpdateLayerAndDuration, onSeek, onSelectLayer, onReorderLayer });
-  callbacksRef.current = { onUpdateLayer, onUpdateLayerAndDuration, onSeek, onSelectLayer, onReorderLayer };
+  const callbacksRef = useRef({ onUpdateLayer, onUpdateLayerAndDuration, onUpdateDuration, onSeek, onSelectLayer, onReorderLayer });
+  callbacksRef.current = { onUpdateLayer, onUpdateLayerAndDuration, onUpdateDuration, onSeek, onSelectLayer, onReorderLayer };
 
   const liveRef = useRef({
     pxPerSecond,
@@ -556,6 +558,38 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
 
   const finishPointerInteraction = (commitDrop = true) => {
     const drag = clipDragRef.current;
+    const gainDrag = gainDragRef.current;
+    const wasScrubbing = scrubRef.current;
+
+    // A cancelled pointer must roll back every live, non-history update. This
+    // matters when Android interrupts a drag (system gesture, app switch, etc.).
+    if (!commitDrop) {
+      if (drag?.moved) {
+        callbacksRef.current.onUpdateLayer(
+          drag.layerId,
+          { startTime: drag.origStart, duration: drag.origDuration },
+          false,
+        );
+        // Moving/trimming past the composition end may have grown the project.
+        // Wait one frame so the layer rollback is reflected before shrinking the
+        // project duration; otherwise two callbacks built from the same render
+        // snapshot can overwrite one another.
+        if (drag.origProjectDuration < liveRef.current.duration) {
+          requestAnimationFrame(() => {
+            callbacksRef.current.onUpdateDuration?.(drag.origProjectDuration, false);
+          });
+        }
+      }
+      if (gainDrag?.moved) {
+        callbacksRef.current.onUpdateLayer(
+          gainDrag.layerId,
+          { audioGainDb: gainDrag.origGainDb },
+          false,
+        );
+      }
+      if (wasScrubbing) callbacksRef.current.onSeek(scrubStartTimeRef.current);
+    }
+
     clipDragRef.current = null;
     activePointerIdRef.current = null;
     gainDragRef.current = null;
@@ -701,6 +735,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
       startClientY: e.clientY,
       origStart: layer.startTime,
       origDuration: layer.duration,
+      origProjectDuration: liveRef.current.duration,
       moved: false,
       sourceIndex: index,
       dropIndex: null,
@@ -713,6 +748,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
     if (e.button !== 0) return;
     e.preventDefault();
     activePointerIdRef.current = e.pointerId;
+    scrubStartTimeRef.current = liveRef.current.playhead;
     scrubRef.current = true;
     scrubSnapTargetsRef.current = liveRef.current.snapEnabled ? collectSnapTargets() : [];
     scrubToClientX(e.clientX);
