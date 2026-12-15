@@ -44,6 +44,9 @@ double ms_perf_fps();
 unsigned long long ms_perf_cache_hits();
 unsigned long long ms_perf_cache_misses();
 void ms_free_string(char* p);
+
+// Execute one allow-listed editor command. Free the returned text with ms_free_string.
+char* ms_terminal_execute(const char* command);
 size_t ms_frame_bytes();
 int ms_copy_frame_rgba(void* rgba, size_t bytes);
 
