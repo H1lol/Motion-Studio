@@ -207,24 +207,7 @@ jobs:
           disable-linux-hw-accel: false
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none
           disable-animations: true
-          script: |
-            mkdir -p "$GITHUB_WORKSPACE/artifacts"
-            ./gradlew :app:assembleDebug -Pemulator --stacktrace
-            adb install -r app/build/outputs/apk/debug/app-debug.apk
-            adb shell am force-stop com.motionstudio.app
-            adb shell am start -W -n com.motionstudio.app/.MainActivity
-            for attempt in $(seq 1 30); do
-              APP_PID="$(adb shell pidof -s com.motionstudio.app | tr -d '\r')"
-              if [ -n "$APP_PID" ]; then break; fi
-              sleep 1
-            done
-            test -n "$APP_PID"
-            adb exec-out screencap -p > "$GITHUB_WORKSPACE/artifacts/android-10-home.png"
-            adb logcat -d -t 6000 > "$GITHUB_WORKSPACE/artifacts/android-10-logcat.txt"
-            if grep -E "FATAL EXCEPTION|Process: com\\.motionstudio\\.app|Fatal signal" "$GITHUB_WORKSPACE/artifacts/android-10-logcat.txt"; then
-              echo "Motion Studio emitted a fatal Android runtime error."
-              exit 1
-            fi
+          script: bash "$GITHUB_WORKSPACE/.github/scripts/android-10-smoke.sh"
 
       - name: Upload Android 10 smoke evidence
         if: always()
