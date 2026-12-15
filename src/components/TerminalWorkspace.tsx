@@ -19,7 +19,6 @@ export const TerminalWorkspace: React.FC = () => {
     { id: 3, kind: 'system', text: "Type 'help' to see available commands." },
   ]);
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
   const sequence = useRef(4);
   const outputRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -40,7 +39,6 @@ export const TerminalWorkspace: React.FC = () => {
   const run = async (raw: string) => {
     const value = raw.trim();
     if (!value || busy) return;
-    setNotice(null);
     setCommand('');
     setHistory((current) => [...current.filter((item) => item !== value), value].slice(-60));
     setHistoryIndex(-1);
@@ -155,10 +153,6 @@ export const TerminalWorkspace: React.FC = () => {
           </div>
         )}
       </div>
-
-      {notice && (
-        <div role="status" className="text-[10px]" style={{ color: '#fbbf24' }}>{notice}</div>
-      )}
 
       <form
         onSubmit={handleSubmit}
