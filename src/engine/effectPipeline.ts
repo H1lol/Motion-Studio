@@ -104,20 +104,26 @@ function blurVertical(src: Uint8ClampedArray, dst: Uint8ClampedArray, w: number,
 function blurSurface(radius: number, passes = 3): Pass {
   return (s, _p, o) => {
     const r = Math.round(radius * o.pixelScale);
-    if (r <= 0) return;
+    if (r <= 0 || s.width <= 0 || s.height <= 0 || passes <= 0) return;
     const w = s.width;
     const h = s.height;
+
+    // Three distinct buffers rotate through each separable pass. Reusing the
+    // input buffer as the third destination avoids allocating a full-frame
+    // Uint8ClampedArray after every pass (expensive on phone-sized 4K frames).
     let src = s.data;
-    let a = new Uint8ClampedArray(src.length);
-    let b = new Uint8ClampedArray(src.length);
+    let horizontal = new Uint8ClampedArray(src.length);
+    let vertical = new Uint8ClampedArray(src.length);
     for (let i = 0; i < passes; i++) {
-      blurHorizontal(src, a, w, h, r);
-      blurVertical(a, b, w, h, r);
-      src = b;
-      b = a;
-      a = new Uint8ClampedArray(src.length);
+      blurHorizontal(src, horizontal, w, h, r);
+      blurVertical(horizontal, vertical, w, h, r);
+
+      const previousSource = src;
+      src = vertical;
+      vertical = horizontal;
+      horizontal = previousSource;
     }
-    s.data.set(src);
+    if (src !== s.data) s.data.set(src);
   };
 }
 
