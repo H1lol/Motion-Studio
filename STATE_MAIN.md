@@ -69,3 +69,11 @@ Molob beta-readiness: improve graph planning for complex compositions and add An
 - Review run #253, fix any failing TypeScript/native/Gradle/emulator step, and rerun.
 - Inspect the Android 10 screenshot and crash log artifact.
 - Continue with compositor memory/performance profiling and native render stress coverage only after the current CI baseline is green.
+
+
+## Additional quality pass — 2026-12-15
+
+- `ms/MotionStudio_Rebuild/native/cpp/engine/engine.cpp`: preview performance stats previously overwrote frame-cache usage with a constant zero. It now reports `frame_cache_->bytes()`.
+- `ms/MotionStudio_Rebuild/native/cpp/tools/ms_engine_load_test.cpp`: assert that rendering a loaded project populates the cache-memory metric.
+- Validation for the telemetry change is running in Android APK workflow run #255: https://github.com/H1lol/Motion-Studio/actions/runs/49588263583
+- The earlier run #253 passed C++ CTest, TypeScript lint/tests, Android JVM tests, and the debug APK build before newer commits superseded it. Its release build and Android 10 emulator smoke had not completed when superseded; those are not counted as passes.
