@@ -2,6 +2,7 @@
 #include "../include/ms_engine.hpp"
 #include "../include/ms_android_decode.hpp"
 #include "../include/ms_proxy_registry.hpp"
+#include "../include/ms_terminal.hpp"
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
@@ -249,6 +250,21 @@ char* ms_project_to_json() {
     return p;
 }
 void ms_free_string(char* p) { std::free(p); }
+char* ms_terminal_execute(const char* command) {
+    if (!command) return nullptr;
+    try {
+        const std::string result = ms::execute_terminal_command(command);
+        char* output = static_cast<char*>(std::malloc(result.size() + 1));
+        if (!output) return nullptr;
+        std::memcpy(output, result.c_str(), result.size() + 1);
+        return output;
+    } catch (...) {
+        static constexpr char error[] = "error: command failed unexpectedly.";
+        char* output = static_cast<char*>(std::malloc(sizeof(error)));
+        if (output) std::memcpy(output, error, sizeof(error));
+        return output;
+    }
+}
 size_t ms_frame_bytes() { return ms::Engine::instance().last_frame_bytes(); }
 unsigned long long ms_render_signature() {
   return ms::Engine::instance().render_signature();
