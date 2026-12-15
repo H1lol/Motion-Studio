@@ -1,6 +1,6 @@
 # Motion Studio Python Scripting & Command Workspace
 
-**Status (2026-12-15):** Partial native terminal implementation is committed on `main`. The editor command engine, C ABI, Android JNI/Kotlin bridge, and TypeScript bridge are implemented. The terminal UI is not mounted yet. An embedded CPython runtime and Python API are not implemented; those remain a separate phase.
+**Status (2026-12-15):** Partial native terminal implementation is committed on `main`. The editor command engine, C ABI, Android JNI/Kotlin bridge, and TypeScript bridge are implemented. The phone-friendly terminal UI is now mounted as a Terminal tab beside the existing Script editor. It calls the Android native bridge and includes scrollback, command history navigation, and clear output. An embedded CPython runtime and Python API are not implemented; those remain a separate phase.
 
 ## Product goal
 
@@ -110,7 +110,7 @@ Do not add a heavyweight runtime to every install until the size and performance
 - [ ] Add richer clip/effect inspection and filter/search commands.
 - [x] Add initial validated track/clip/effect/playback commands with undo/redo and a native CTest regression target.
 - [ ] Expand command coverage and test malformed/destructive command cases.
-- [ ] Mount the separate phone-friendly terminal workspace inside the editor's Script/Terminal workspace.
+- [x] Mount the phone-friendly terminal workspace inside the editor's Script/Terminal workspace.\n- [ ] Add autocomplete, richer command discovery, and accessibility/device polish.
 
 ### Phase 2 — Python scripting
 - [ ] Integrate the selected runtime behind a feature boundary.
