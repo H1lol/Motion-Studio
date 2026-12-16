@@ -867,7 +867,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
   return (
     <section
       aria-label="Timeline"
-      className={`flex flex-col border-t shrink-0 ${
+      className={`ms-timeline-panel flex flex-col border-t shrink-0 ${
         timelineCollapsed ? 'h-8 ms-timeline-collapsed' : 'h-[236px] md:h-[300px]'
       }`}
       style={{
@@ -877,7 +877,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
     >
       {/* Timeline Action Bar */}
       <div
-        className="flex items-center justify-between gap-2 px-2 h-8 border-b shrink-0 overflow-x-auto"
+        className="ms-timeline-toolbar flex items-center justify-between gap-2 px-2 h-8 border-b shrink-0 overflow-x-auto"
         style={{
           backgroundColor: 'var(--ms-panel-alt)',
           borderColor: 'var(--ms-border)',
