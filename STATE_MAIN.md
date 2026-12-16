@@ -47,6 +47,7 @@ npm run lint && npm test
 - Landscape: desktop tool rail hidden below 1024 px, timeline auto-folds under 520 px height and can expand again with a capped height.
 - Storage quota failure now shows a warning instead of silently losing edits.
 - APK workflow: version 2026.1.6 (code 8), debug + release artifacts.
+- Atelier CSS moved to `src/atelier.css` and made theme-aware with CSS tokens. The deep ink palette now applies only to the dark themes, so light and high-contrast themes keep their own colors on home, editor and inspector (2026.1.7, code 9).
 
 ---
 
