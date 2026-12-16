@@ -1100,10 +1100,10 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
     : null;
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col" style={{ backgroundColor: 'var(--ms-viewer-bg)' }}>
+    <div className="ms-composition-viewer flex-1 min-h-0 flex flex-col" style={{ backgroundColor: 'var(--ms-viewer-bg)' }}>
       {/* Viewer Header */}
       <div
-        className="flex items-center justify-between gap-2 px-2 h-8 border-b shrink-0 text-[11px] overflow-x-auto"
+        className="ms-viewer-toolbar flex items-center justify-between gap-2 px-2 h-8 border-b shrink-0 text-[11px] overflow-x-auto"
         style={{
           backgroundColor: 'var(--ms-panel)',
           borderColor: 'var(--ms-border)',
@@ -1261,7 +1261,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
       </div>
 
       {/* Canvas Viewport Stage */}
-      <div className="relative flex-1 min-h-0 flex items-center justify-center p-4 overflow-auto">
+      <div className="ms-viewer-canvas-stage relative flex-1 min-h-0 flex items-center justify-center p-4 overflow-auto">
         <div
           className={`relative rounded-[2px] border shadow-xl overflow-hidden flex items-center justify-center ${
             checkerVisible ? 'ms-checkerboard' : ''
