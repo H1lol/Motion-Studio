@@ -1,15 +1,19 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Activity,
   ArrowLeft,
   Box,
+  Code2,
   Command,
   Download,
   History,
   ImagePlus,
+  GitBranch,
   Keyboard,
   Layers,
   MoreHorizontal,
   MousePointer,
+  Palette,
   Redo2,
   Save,
   Settings,
@@ -122,6 +126,17 @@ const WORKSPACES: WorkspaceId[] = [
 
 // The Export panel is not a workspace tab. It opens from the Export button in
 // the header and closes back to the workspace the user came from.
+
+const WORKSPACE_ICONS: Record<WorkspaceId, React.ReactNode> = {
+  Edit: <MousePointer className="w-3.5 h-3.5" />,
+  Animation: <Activity className="w-3.5 h-3.5" />,
+  Compositing: <Layers className="w-3.5 h-3.5" />,
+  Nodes: <GitBranch className="w-3.5 h-3.5" />,
+  '3D': <Box className="w-3.5 h-3.5" />,
+  Color: <Palette className="w-3.5 h-3.5" />,
+  Audio: <Activity className="w-3.5 h-3.5" />,
+  Script: <Code2 className="w-3.5 h-3.5" />,
+};
 
 const SNAPSHOTS_KEY = 'motionstudio_snapshots_v1';
 
@@ -1356,7 +1371,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
 
   return (
     <div
-      className="ms-editor-shell h-screen flex flex-col overflow-hidden"
+      className="ms-editor-shell ms-studio-v3 h-screen flex flex-col overflow-hidden"
       style={{
         backgroundColor: 'var(--ms-bg)',
         color: 'var(--ms-text)',
@@ -1368,7 +1383,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
     >
       {/* Top Toolbar */}
       <header
-        className="min-h-9 px-2 border-b flex items-center justify-between gap-1.5 shrink-0"
+        className="ms-topbar min-h-9 px-2 border-b flex items-center justify-between gap-1.5 shrink-0"
         style={{
           backgroundColor: 'var(--ms-panel)',
           borderColor: 'var(--ms-border)',
@@ -1407,7 +1422,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
         {/* Workspace Switcher */}
         <nav
           aria-label="Workspaces"
-          className="hidden xl:flex items-stretch gap-0 h-full"
+          className="ms-workspace-nav hidden xl:flex items-stretch gap-0 h-full"
         >
           {WORKSPACES.map((ws) => (
             <button
@@ -1417,7 +1432,8 @@ export const EditorShell: React.FC<EditorShellProps> = ({
               className={`ms-tab ${workspace === ws ? 'is-active' : ''}`}
               style={{ fontSize: 11 }}
             >
-              {ws}
+              <span className="ms-workspace-icon">{WORKSPACE_ICONS[ws]}</span>
+              <span>{ws}</span>
             </button>
           ))}
         </nav>
@@ -1590,13 +1606,11 @@ export const EditorShell: React.FC<EditorShellProps> = ({
               type="button"
               aria-current={workspace === ws ? 'true' : undefined}
               onClick={() => switchWorkspace(ws)}
-              className="px-2.5 py-1 rounded-[2px] text-[11px] font-medium cursor-pointer whitespace-nowrap shrink-0"
-              style={{
-                backgroundColor: workspace === ws ? 'var(--ms-surface)' : 'transparent',
-                color: workspace === ws ? 'var(--ms-accent)' : 'var(--ms-text-muted)',
-              }}
+              className={`ms-mobile-workspace-tab px-2.5 py-1 rounded-[2px] text-[11px] font-medium cursor-pointer whitespace-nowrap shrink-0 ${workspace === ws ? 'is-active' : ''}`}
+              title={ws}
             >
-              {ws}
+              {WORKSPACE_ICONS[ws]}
+              <span>{ws}</span>
             </button>
           ))}
         </div>
@@ -1931,6 +1945,35 @@ export const EditorShell: React.FC<EditorShellProps> = ({
               </div>
             )}
           </div>
+
+          {workspace === 'Edit' && (
+            <nav className="ms-mobile-action-shelf" aria-label="Quick editing tools">
+              <button type="button" onClick={() => setActiveTool('select')} aria-pressed={activeTool === 'select'} className={activeTool === 'select' ? 'is-active' : ''}>
+                <MousePointer /><span>Select</span>
+              </button>
+              <button type="button" onClick={() => { setInspectorTab('media'); setMobilePane('inspector'); }}>
+                <ImagePlus /><span>Media</span>
+              </button>
+              <button type="button" onClick={() => switchWorkspace('Audio')}>
+                <Activity /><span>Audio</span>
+              </button>
+              <button type="button" onClick={() => { addLayer('text'); setMobilePane('viewer'); }}>
+                <Type /><span>Text</span>
+              </button>
+              <button type="button" onClick={() => { addLayer('shape'); setMobilePane('viewer'); }}>
+                <Square /><span>Shape</span>
+              </button>
+              <button type="button" onClick={() => { setInspectorTab('effects'); setMobilePane('inspector'); }}>
+                <Sparkles /><span>Effects</span>
+              </button>
+              <button type="button" onClick={() => { setInspectorTab('inspector'); setMobilePane('inspector'); }}>
+                <Sliders /><span>Adjust</span>
+              </button>
+              <button type="button" onClick={() => setShowGraphEditor((value) => !value)} aria-pressed={showGraphEditor}>
+                <Layers /><span>Graph</span>
+              </button>
+            </nav>
+          )}
 
           {/* Bottom Dock: Color, Audio, or Timeline */}
           {workspace === 'Color' ? (
