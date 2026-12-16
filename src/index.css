@@ -848,3 +848,138 @@
   .ms-studio-v3 button{transition:none!important}
   .ms-studio-v3 button:active{transform:none!important}
 }
+
+
+/* Component-level finish: viewer, timeline and property dock share one grid. */
+.ms-studio-v3 .ms-composition-viewer{
+  min-height:0;
+  background:
+    radial-gradient(ellipse at 50% 45%,rgba(34,48,73,.34),transparent 62%),
+    #080c15!important;
+}
+.ms-studio-v3 .ms-viewer-toolbar{
+  min-height:42px!important;height:42px!important;
+  padding-inline:12px!important;
+  background:rgba(16,24,38,.96)!important;
+  border-color:rgba(119,139,173,.18)!important;
+  color:#c4cee0;
+}
+.ms-studio-v3 .ms-viewer-toolbar button,
+.ms-studio-v3 .ms-viewer-toolbar select{
+  min-height:32px;
+  border-radius:8px!important;
+  border-color:rgba(127,148,183,.23)!important;
+  background:#1a263a!important;
+  color:#cbd5e5!important;
+}
+.ms-studio-v3 .ms-viewer-canvas-stage{
+  min-height:0;
+  padding:clamp(10px,2vw,24px)!important;
+  background-color:#080c15!important;
+  background-image:
+    linear-gradient(rgba(140,157,188,.035) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(140,157,188,.035) 1px,transparent 1px),
+    radial-gradient(ellipse at center,rgba(34,48,73,.26),transparent 70%);
+  background-size:28px 28px,28px 28px,auto;
+}
+.ms-studio-v3 .ms-viewer-canvas-stage>div{
+  border-radius:7px!important;
+  border-color:rgba(160,174,203,.34)!important;
+  box-shadow:0 22px 64px rgba(0,0,0,.48),0 0 0 8px rgba(255,255,255,.018);
+}
+.ms-studio-v3 .ms-viewer-canvas-stage canvas{
+  max-height:100%!important;
+  max-width:100%!important;
+  object-fit:contain;
+}
+.ms-studio-v3 .ms-composition-viewer>div:last-child{
+  min-height:54px;
+  background:rgba(15,23,37,.98)!important;
+  border-color:rgba(119,139,173,.18)!important;
+}
+.ms-studio-v3 .ms-composition-viewer>div:last-child button{
+  min-width:38px;min-height:38px;
+  border-radius:10px!important;
+  border-color:rgba(127,148,183,.23)!important;
+  background:#1b2940!important;
+}
+.ms-studio-v3 .ms-composition-viewer>div:last-child button[aria-label="Play composition"],
+.ms-studio-v3 .ms-composition-viewer>div:last-child button[aria-label="Pause playback"]{
+  min-width:84px;
+  background:linear-gradient(135deg,#c0b4ff,#9380ff)!important;
+  color:#17122b!important;
+  border-color:transparent!important;
+  box-shadow:0 5px 18px rgba(139,124,246,.22);
+}
+.ms-studio-v3 .ms-timeline-panel{
+  flex:0 0 auto;
+  border-top:1px solid rgba(125,146,182,.24)!important;
+}
+.ms-studio-v3 .ms-timeline-toolbar>div:first-child>div{
+  border-radius:9px!important;
+  border-color:rgba(127,148,183,.2)!important;
+  background:#0f1827!important;
+}
+.ms-studio-v3 .ms-timeline-panel input,
+.ms-studio-v3 .ms-timeline-panel select{
+  border-radius:8px!important;
+  border-color:rgba(127,148,183,.23)!important;
+  background:#0d1421!important;
+  color:#e7edf8!important;
+}
+.ms-studio-v3 .ms-inspector-content{
+  padding:14px!important;
+  gap:16px!important;
+  background:linear-gradient(180deg,#131d2c,#101725);
+}
+.ms-studio-v3 .ms-inspector-content>div{
+  border-color:rgba(127,148,183,.18)!important;
+}
+.ms-studio-v3 .ms-inspector-content input,
+.ms-studio-v3 .ms-inspector-content select,
+.ms-studio-v3 .ms-inspector-content textarea{
+  border-radius:9px!important;
+  border-color:rgba(127,148,183,.23)!important;
+  background:#0d1421!important;
+  color:#e7edf8!important;
+}
+.ms-studio-v3 .ms-inspector-content button{
+  border-radius:8px;
+}
+.ms-studio-v3 .ms-inspector-content input[type=range]{accent-color:var(--ms-accent)}
+.ms-studio-v3 .ms-inspector-content .ms-label{
+  color:#c1cbe0!important;
+  font-size:10px!important;
+  font-weight:750;
+  letter-spacing:.11em;
+  text-transform:uppercase;
+}
+@media(max-width:640px){
+  .ms-studio-v3 .ms-viewer-toolbar{
+    min-height:40px!important;height:40px!important;
+    padding-inline:7px!important;gap:6px!important;
+  }
+  .ms-studio-v3 .ms-viewer-toolbar>div{gap:5px!important}
+  .ms-studio-v3 .ms-viewer-canvas-stage{
+    padding:8px!important;
+    overflow:hidden!important;
+  }
+  .ms-studio-v3 .ms-viewer-canvas-stage canvas{
+    max-height:100%!important;
+    width:auto!important;height:auto!important;
+  }
+  .ms-studio-v3 .ms-composition-viewer>div:last-child{
+    min-height:52px!important;height:52px!important;
+    padding-inline:9px!important;gap:7px!important;
+  }
+  .ms-studio-v3 .ms-composition-viewer>div:last-child button{
+    min-width:36px;min-height:36px;padding-inline:9px!important;
+  }
+  .ms-studio-v3 .ms-timeline-panel:not(.ms-timeline-collapsed){
+    height:clamp(180px,31dvh,258px)!important;
+    min-height:180px!important;max-height:35dvh!important;
+  }
+  .ms-studio-v3 .ms-inspector-content{
+    padding:12px!important;gap:14px!important;
+  }
+}
