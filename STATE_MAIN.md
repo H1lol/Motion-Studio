@@ -138,3 +138,15 @@ Molob beta-readiness: improve graph planning for complex compositions and add An
 - Run #279 passed native CTest, TypeScript, web tests, Android JVM tests, device debug APK and x86_64 emulator debug APK builds. The release APK step had not completed before subsequent source changes superseded it; do not count release packaging or Android 10 install/launch as validated by #279.
 - Run #282 validates the Terminal UI + bridge integration: https://github.com/H1lol/Motion-Studio/actions/runs/49605119567. It was in progress at the time of this update.
 - Python is still a planned embedded CPython runtime, not yet in the APK. Do not describe the current Script editor as a Python editor.
+
+## Mobile-first Atelier UI redesign — 2026-12-16
+
+- Began a full UI redesign on `main`; Python/runtime work is paused while UI takes priority.
+- Added a new Atelier visual system in `src/index.css`: deep ink/navy panels, lavender focus states, a layered canvas stage, redesigned home/project cards, and more consistent viewer/timeline/inspector surfaces.
+- Reworked editor navigation with workspace icons and a mobile horizontal workspace rail.
+- Added a phone-first quick-action shelf for Select, Media, Audio, Text, Shape, Effects, Adjust and Graph.
+- Reworked project launcher surfaces with a new hero, starter-template cards and project-card styling.
+- Added explicit component styling hooks to the composition viewer, timeline panel/track/clip and inspector content.
+- Files changed: `src/components/EditorShell.tsx`, `src/components/StarterHome.tsx`, `src/components/CompositionViewer.tsx`, `src/components/TimelinePanel.tsx`, `src/components/InspectorPanel.tsx`, `src/index.css`.
+- Latest validation run: #291, commit `46b443de0796ca0fe64541ea4fd000c169804db4`: https://github.com/H1lol/Motion-Studio/actions/runs/49698994422. The preceding UI commits caused earlier builds #283–#290 to be superseded/cancelled while the batch was being pushed; #291 is the first run for the consolidated UI changes.
+- Visual review on a physical Android device is still required. Do not call the redesign complete based on CSS or build success alone.
