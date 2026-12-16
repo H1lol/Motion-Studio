@@ -136,6 +136,7 @@ const WORKSPACE_ICONS: Record<WorkspaceId, React.ReactNode> = {
   Color: <Palette className="w-3.5 h-3.5" />,
   Audio: <Activity className="w-3.5 h-3.5" />,
   Script: <Code2 className="w-3.5 h-3.5" />,
+  Export: <Download className="w-3.5 h-3.5" />,
 };
 
 const SNAPSHOTS_KEY = 'motionstudio_snapshots_v1';
