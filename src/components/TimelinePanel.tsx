@@ -1667,7 +1667,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
 
                   return (
                     <React.Fragment key={layer.id}>
-                      <div className="flex" data-track-index={index} style={{ height: ROW_HEIGHT }}>
+                      <div className="ms-timeline-track-row flex" data-track-index={index} style={{ height: ROW_HEIGHT }}>
                         <div
                           className="group sticky left-0 z-30 shrink-0 flex items-center gap-1 px-1.5 border-r border-b"
                           style={{
@@ -1768,7 +1768,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                                 y: Math.min(e.clientY, Math.max(8, window.innerHeight - 260)),
                               });
                             }}
-                            className={`group absolute top-[2px] bottom-[2px] rounded-[3px] overflow-hidden flex items-center gap-1.5 pl-2 pr-2 border select-none ${
+                            className={`ms-timeline-clip group absolute top-[2px] bottom-[2px] rounded-[3px] overflow-hidden flex items-center gap-1.5 pl-2 pr-2 border select-none ${
                               layer.locked ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'
                             }`}
                             style={{
