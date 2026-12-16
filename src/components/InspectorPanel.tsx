@@ -150,7 +150,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
       </div>
 
       {/* Tab Body */}
-      <div className="flex-1 min-h-0 overflow-y-auto p-2 flex flex-col gap-3">
+      <div className="ms-inspector-content flex-1 min-h-0 overflow-y-auto p-2 flex flex-col gap-3">
         {activeTab === 'inspector' && (
           <>
             {!selectedLayer || !evaluated ? (
