@@ -99,7 +99,7 @@ export const StarterHome: React.FC<StarterHomeProps> = ({
 
   return (
     <div
-      className="ms-home-shell min-h-screen flex flex-col"
+      className="ms-home-shell ms-studio-v3 ms-studio-home min-h-screen flex flex-col"
       style={{
         backgroundColor: 'var(--ms-bg)',
         color: 'var(--ms-text)',
@@ -148,10 +148,10 @@ export const StarterHome: React.FC<StarterHomeProps> = ({
         </button>
       </header>
 
-      <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 py-5 flex flex-col gap-5">
+      <main className="ms-home-main flex-1 w-full max-w-[1440px] mx-auto px-4 py-5 flex flex-col gap-5">
         {/* Hero + primary actions */}
         <section
-          className="flex flex-col gap-4 pb-5 border-b"
+          className="ms-home-hero flex flex-col gap-4 pb-5 border-b"
           style={{ borderColor: 'var(--ms-border)' }}
         >
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
@@ -226,7 +226,7 @@ export const StarterHome: React.FC<StarterHomeProps> = ({
           {onCreateTemplate && (
             <div className="flex flex-col gap-2">
               <span className="ms-label">Starter compositions</span>
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2">
+              <div className="ms-template-grid grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2">
                 {STARTER_TEMPLATES.map((tpl) => (
                   <button
                     key={tpl.id}
@@ -276,7 +276,7 @@ export const StarterHome: React.FC<StarterHomeProps> = ({
         </section>
 
         {/* Recent projects */}
-        <section className="flex flex-col gap-3 flex-1">
+        <section className="ms-recent-projects flex flex-col gap-3 flex-1">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
               <h2 className="font-display text-[13px] font-semibold tracking-tight">
@@ -382,7 +382,7 @@ export const StarterHome: React.FC<StarterHomeProps> = ({
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+            <div className="ms-project-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
               {filtered.map((proj) => {
                 const isRenaming = renamingId === proj.id;
                 const aspectRatio = proj.width / proj.height;
@@ -391,7 +391,7 @@ export const StarterHome: React.FC<StarterHomeProps> = ({
                 return (
                   <article
                     key={proj.id}
-                    className="rounded-[4px] border overflow-visible flex flex-col transition-colors group/card"
+                    className="ms-project-card rounded-[4px] border overflow-visible flex flex-col transition-colors group/card"
                     style={{
                       backgroundColor: 'var(--ms-panel)',
                       borderColor: 'var(--ms-border)',
@@ -407,7 +407,7 @@ export const StarterHome: React.FC<StarterHomeProps> = ({
                       type="button"
                       onClick={() => onOpenProject(proj.id)}
                       aria-label={`Open project ${proj.name}`}
-                      className="relative h-36 w-full rounded-t-[3px] overflow-hidden flex items-center justify-center p-4 cursor-pointer border-b text-center"
+                      className="ms-project-art relative h-36 w-full rounded-t-[3px] overflow-hidden flex items-center justify-center p-4 cursor-pointer border-b text-center"
                       style={{
                         backgroundColor: proj.backgroundColor || '#0c0c12',
                         borderColor: 'var(--ms-border)',
