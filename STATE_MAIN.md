@@ -48,6 +48,7 @@ npm run lint && npm test
 - Storage quota failure now shows a warning instead of silently losing edits.
 - APK workflow: version 2026.1.6 (code 8), debug + release artifacts.
 - Atelier CSS moved to `src/atelier.css` and made theme-aware with CSS tokens. The deep ink palette now applies only to the dark themes, so light and high-contrast themes keep their own colors on home, editor and inspector (2026.1.7, code 9).
+- More light-theme fixes: editor buttons, viewer canvas and the workspace bar no longer use hard-coded dark colors. Export warning text now uses the theme text color. The timeline quick-add bar got its `ms-object-toolbar` class, so it hides on phones as the Atelier CSS expects and the timeline gets the space back (2026.1.8, code 10).
 
 ---
 

@@ -167,8 +167,8 @@ export const ExportWorkspace: React.FC<ExportWorkspaceProps> = ({
               className="p-2 rounded-[2px] border text-[10px] leading-relaxed"
               style={{
                 borderColor: '#f59e0b',
-                backgroundColor: 'rgba(245, 158, 11, 0.08)',
-                color: '#fcd34d',
+                backgroundColor: 'color-mix(in srgb, #f59e0b 12%, transparent)',
+                color: 'color-mix(in srgb, #f59e0b 55%, var(--ms-text))',
               }}
             >
               FFmpeg unavailable — use WebM preview or PNG. Install FFmpeg for H.264/H.265/ProRes.
@@ -266,7 +266,7 @@ export const ExportWorkspace: React.FC<ExportWorkspaceProps> = ({
               style={{
                 color:
                   webmExport.status === 'failed' || webmExport.status === 'canceled'
-                    ? '#fb7185'
+                    ? 'color-mix(in srgb, #f43f5e 60%, var(--ms-text))'
                     : 'var(--ms-text-muted)',
               }}
             >
@@ -369,7 +369,7 @@ export const ExportWorkspace: React.FC<ExportWorkspaceProps> = ({
                       <span
                         className="text-[10px] font-mono tabular-nums"
                         style={{
-                          color: job.status === 'failed' ? '#fb7185' : 'var(--ms-accent)',
+                          color: job.status === 'failed' ? 'color-mix(in srgb, #f43f5e 60%, var(--ms-text))' : 'var(--ms-accent)',
                         }}
                       >
                         {job.status === 'completed'

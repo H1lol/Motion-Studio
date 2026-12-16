@@ -2039,7 +2039,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
 
           {/* Object toolbar (Alight-style quick add) */}
           <div
-            className="h-[50px] shrink-0 border-t flex items-center gap-0 overflow-x-auto px-1.5"
+            className="ms-object-toolbar h-[50px] shrink-0 border-t flex items-center gap-0 overflow-x-auto px-1.5"
             style={{ backgroundColor: 'var(--ms-panel-alt)', borderColor: 'var(--ms-border)' }}
           >
             {OBJECT_BUTTONS.map((obj) => (
