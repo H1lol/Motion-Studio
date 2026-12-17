@@ -240,10 +240,10 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
 
   return (
     <div
-      className="flex-1 min-h-0 min-w-0 flex flex-col md:flex-row"
+      className="ms-nodes-root flex-1 min-h-0 min-w-0 flex flex-col md:flex-row"
       style={{ backgroundColor: 'var(--ms-viewer-bg)' }}
     >
-      <div className="flex-1 min-h-0 min-w-0 flex flex-col">
+      <div className="ms-nodes-graph flex-1 min-h-0 min-w-0 flex flex-col">
         <div
           className="ms-nodes-bar flex items-center justify-between gap-2 px-2 h-7 border-b shrink-0 overflow-x-auto"
           style={{ backgroundColor: 'var(--ms-panel)', borderColor: 'var(--ms-border)' }}
@@ -470,7 +470,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
                                     ? `Disconnect ${port}`
                                     : `${port}`
                               }
-                              className="inline-flex items-center gap-1 text-left cursor-pointer hover:text-white"
+                              className="ms-port-btn inline-flex items-center gap-1 text-left cursor-pointer hover:text-white"
                             >
                               <span
                                 className="ms-port shrink-0"
@@ -507,7 +507,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
                                 setLinkingFrom(activeStart ? null : { nodeId: node.id, port });
                               }}
                               title={`Link from ${node.title}.${port}`}
-                              className="inline-flex items-center gap-1 cursor-pointer hover:text-white"
+                              className="ms-port-btn inline-flex items-center gap-1 cursor-pointer hover:text-white"
                             >
                               <span className="font-mono">{port}</span>
                               <span
@@ -532,7 +532,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
       </div>
 
       <div
-        className="w-full md:w-56 border-t md:border-t-0 md:border-l p-2.5 flex flex-col gap-2 overflow-y-auto shrink-0"
+        className="ms-nodes-panel w-full md:w-56 border-t md:border-t-0 md:border-l p-2.5 flex flex-col gap-2 overflow-y-auto shrink-0"
         style={{ backgroundColor: 'var(--ms-panel)', borderColor: 'var(--ms-border)' }}
       >
         <div className="ms-label">Inspector</div>

@@ -174,3 +174,12 @@ Molob beta-readiness: improve graph planning for complex compositions and add An
 - Animation graph editor: "Add keyframe" button is 44 px on phones.
 - The "Drag corners…" mouse tip in the Move & Transform quick panel is hidden on phones.
 - Workspace tab strip no longer shows a scrollbar on tablets.
+
+### UI polish pass follow-up 2 (v2026.1.11, code 13)
+
+- Graph Editor on phones: the curve now gets real height (the panel grows to about 46% of the screen while the curve is open), the layer name row is compact, and interpolation mode chips sit in one swipeable row. (Before, the curve was pushed out of the clipped panel.)
+- Timeline clip menu and marker menu now use the larger menu style (44 px rows) and open fully inside the phone viewport; marker diamonds have a 24 px tap zone.
+- Node graph: small port buttons ("src", "rgba", etc.) have 32 px tap rows; the node add-menu fix from the previous note still applies.
+- 3D workspace on phones: shading mode chips are 32 px tall and all fit in the header (title hidden there).
+- Every visible control in Edit, Compositing, Nodes, 3D, Color, Audio, Script and Export measured at least 30 px on a 360 px wide screen in the browser check.
+- 3D and Nodes workspaces on phones (below 768 px): the stage / graph column now keeps its height (flex-basis 0) and the settings column below is capped at 40% and scrolls inside itself. Before this, the settings column grew to its full content height, the stage collapsed to 0 px and the graph could be squeezed. Classes: `ms-3d-root`, `ms-3d-stage`, `ms-3d-panel`, `ms-nodes-root`, `ms-nodes-graph`, `ms-nodes-panel`.

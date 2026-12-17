@@ -888,7 +888,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
         setMarkerMenu(null);
         action();
       }}
-      className="w-full px-2.5 py-[5px] text-left text-[11px] flex items-center gap-2 hover:bg-white/5 cursor-pointer disabled:opacity-40 disabled:cursor-default whitespace-nowrap"
+      className="ms-add-menu-item w-full px-2.5 py-[5px] text-left text-[11px] flex items-center gap-2 hover:bg-white/5 cursor-pointer disabled:opacity-40 disabled:cursor-default whitespace-nowrap"
       style={opts?.danger ? { color: '#fb7185' } : undefined}
     >
       {icon}
@@ -917,7 +917,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
       aria-label="Timeline"
       className={`ms-timeline-panel flex flex-col border-t shrink-0 ${
         timelineCollapsed ? 'h-8 ms-timeline-collapsed' : 'h-[236px] md:h-[300px]'
-      }`}
+      } ${showGraphEditor && !timelineCollapsed ? 'ms-timeline-graph' : ''}`}
       style={{
         backgroundColor: 'var(--ms-panel)',
         borderColor: 'var(--ms-border)',
@@ -1351,7 +1351,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
       ) : showGraphEditor ? (
         <div className="flex-1 min-h-0 flex flex-col sm:flex-row">
           <div
-            className="sm:w-52 border-b sm:border-b-0 sm:border-r p-3 flex flex-col gap-2 shrink-0"
+            className="ms-graph-side sm:w-52 border-b sm:border-b-0 sm:border-r p-3 flex flex-col gap-2 shrink-0"
             style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
           >
             <div className="text-[11px] font-semibold truncate">
@@ -1386,10 +1386,10 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
             </div>
           </div>
 
-          <div className="flex-1 min-h-0 p-3 flex flex-col gap-2 overflow-hidden">
+          <div className="ms-graph-main flex-1 min-h-0 p-3 flex flex-col gap-2 overflow-hidden">
             {selectedLayer && activeGraphKfs.length >= 2 ? (
               <>
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <div className="ms-graph-bar flex flex-wrap items-center justify-between gap-2 text-[11px]">
                   <span style={{ color: 'var(--ms-text-muted)' }}>
                     Curve · {graphProp.toUpperCase()} ({activeGraphKfs.length} keys)
                   </span>
@@ -1403,7 +1403,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                             onUpdateKeyframeInterpolation(selectedLayer.id, graphProp, activeKf.id, mode);
                           }
                         }}
-                        className="px-2 py-0.5 rounded-[2px] border text-[11px] cursor-pointer"
+                        className="ms-mode-chip px-2 py-0.5 rounded-[2px] border text-[11px] cursor-pointer"
                         style={{
                           borderColor: activeKf?.interpolation === mode ? 'var(--ms-accent)' : 'var(--ms-border)',
                           color: activeKf?.interpolation === mode ? 'var(--ms-accent)' : 'var(--ms-text-muted)',
@@ -1416,7 +1416,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                       type="button"
                       onClick={() => reverseKeyframes(selectedLayer.id, graphProp)}
                       aria-label="Reverse keyframes"
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] border text-[11px] cursor-pointer ml-1"
+                      className="ms-mode-chip inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] border text-[11px] cursor-pointer ml-1"
                       style={{ borderColor: 'var(--ms-border)', color: 'var(--ms-text-muted)' }}
                     >
                       <Repeat className="w-3 h-3" />
@@ -1593,13 +1593,18 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                         e.stopPropagation();
                         setMarkerMenu({
                           markerId: mk.id,
-                          x: Math.min(e.clientX, window.innerWidth - 190),
-                          y: Math.min(e.clientY, window.innerHeight - 130),
+                          x: Math.max(8, Math.min(e.clientX, window.innerWidth - 208)),
+                          y: Math.max(8, Math.min(e.clientY, window.innerHeight - 220)),
                         });
                       }}
-                      className="absolute top-1.5 -translate-x-1/2 w-2.5 h-2.5 rotate-45 cursor-pointer hover:scale-125 transition-transform"
-                      style={{ left: mk.time * pxPerSecond, backgroundColor: mk.color }}
-                    />
+                      className="ms-marker-pin absolute top-0 -translate-x-1/2 flex items-center justify-center w-6 h-7 cursor-pointer"
+                      style={{ left: mk.time * pxPerSecond }}
+                    >
+                      <span
+                        className="block w-2.5 h-2.5 rotate-45 transition-transform"
+                        style={{ backgroundColor: mk.color }}
+                      />
+                    </button>
                   ))}
 
                   {renamingMarkerId &&
@@ -1820,8 +1825,8 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                               onSelectLayer(layer.id);
                               setClipMenu({
                                 layerId: layer.id,
-                                x: Math.min(e.clientX, Math.max(8, window.innerWidth - 188)),
-                                y: Math.min(e.clientY, Math.max(8, window.innerHeight - 260)),
+                                x: Math.max(8, Math.min(e.clientX, window.innerWidth - 208)),
+                                y: Math.max(8, Math.min(e.clientY, window.innerHeight - Math.min(440, window.innerHeight * 0.68))),
                               });
                             }}
                             className={`ms-timeline-clip group absolute top-[2px] bottom-[2px] rounded-[3px] overflow-hidden flex items-center gap-1.5 pl-2 pr-2 border select-none ${
@@ -2118,7 +2123,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
         <div
           role="menu"
           aria-label={`Clip actions for ${menuLayer.name}`}
-          className="fixed z-50 w-44 rounded-[3px] border shadow-2xl py-1"
+          className="ms-add-menu fixed z-50 w-44 rounded-[3px] border shadow-2xl py-1"
           style={{
             left: clipMenu.x,
             top: clipMenu.y,
@@ -2202,7 +2207,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
             <div
               role="menu"
               aria-label={`Marker actions for ${mk.label}`}
-              className="fixed z-50 w-44 rounded-[3px] border shadow-2xl py-1"
+              className="ms-add-menu fixed z-50 w-44 rounded-[3px] border shadow-2xl py-1"
               style={{
                 left: markerMenu.x,
                 top: markerMenu.y,

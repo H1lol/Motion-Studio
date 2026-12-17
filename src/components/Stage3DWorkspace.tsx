@@ -395,10 +395,10 @@ export const Stage3DWorkspace: React.FC<Stage3DWorkspaceProps> = ({
   };
 
   return (
-    <div className="flex-1 min-h-0 min-w-0 flex flex-col md:flex-row" style={{ backgroundColor: 'var(--ms-viewer-bg)' }}>
-      <div className="flex-1 min-h-0 min-w-0 flex flex-col">
+    <div className="ms-3d-root flex-1 min-h-0 min-w-0 flex flex-col md:flex-row" style={{ backgroundColor: 'var(--ms-viewer-bg)' }}>
+      <div className="ms-3d-stage flex-1 min-h-0 min-w-0 flex flex-col">
         <div
-          className="flex items-center justify-between gap-2 px-2.5 h-8 border-b shrink-0 text-[11px] overflow-x-auto"
+          className="ms-3d-bar flex items-center justify-between gap-2 px-2.5 h-8 border-b shrink-0 text-[11px] overflow-x-auto"
           style={{ backgroundColor: 'var(--ms-panel)', borderColor: 'var(--ms-border)' }}
         >
           <div className="flex items-center gap-2 font-semibold whitespace-nowrap shrink-0">
@@ -406,13 +406,14 @@ export const Stage3DWorkspace: React.FC<Stage3DWorkspaceProps> = ({
             <span>3D Stage Viewport</span>
           </div>
           <div className="flex items-center gap-2 shrink-0">
-            <div className="flex items-center p-0.5 rounded-[2px] border" style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}>
+            <div className="ms-seg flex items-center p-0.5 rounded-[2px] border" style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}>
               {(['wireframe', 'solid', 'material', 'rendered'] as ViewportShadingMode[]).map((mode) => (
                 <button
                   key={mode}
                   type="button"
                   onClick={() => setShadingMode(mode)}
-                  className="px-2 py-0.5 rounded-[2px] text-[11px] capitalize cursor-pointer"
+                  aria-pressed={shadingMode === mode}
+                  className={`ms-seg-btn px-2 py-0.5 rounded-[2px] text-[11px] capitalize cursor-pointer ${shadingMode === mode ? 'is-active' : ''}`}
                   style={{
                     backgroundColor: shadingMode === mode ? 'var(--ms-surface)' : 'transparent',
                     color: shadingMode === mode ? 'var(--ms-accent)' : 'var(--ms-text-muted)',
@@ -461,7 +462,7 @@ export const Stage3DWorkspace: React.FC<Stage3DWorkspaceProps> = ({
       </div>
 
       <div
-        className="w-full md:w-64 border-t md:border-t-0 md:border-l p-4 flex flex-col gap-3 overflow-y-auto shrink-0"
+        className="ms-3d-panel w-full md:w-64 border-t md:border-t-0 md:border-l p-4 flex flex-col gap-3 overflow-y-auto shrink-0"
         style={{ backgroundColor: 'var(--ms-panel)', borderColor: 'var(--ms-border)' }}
       >
         <div className="ms-label" style={{ color: 'var(--ms-text-muted)' }}>

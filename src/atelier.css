@@ -1116,3 +1116,95 @@
 .ms-studio-v3 .ms-workspace-bar > div:first-child::-webkit-scrollbar {
   display: none;
 }
+
+/* Graph Editor on phones: give the curve real height and keep mode chips
+   in one swipeable row. */
+@media (max-width: 640px) {
+  .ms-studio-v3 .ms-timeline-panel.ms-timeline-graph {
+    height: clamp(286px, 46dvh, 400px) !important;
+    max-height: 48dvh !important;
+    min-height: 270px !important;
+  }
+  .ms-studio-v3 .ms-graph-side {
+    padding: 8px 10px !important;
+    gap: 4px !important;
+  }
+  .ms-studio-v3 .ms-graph-side > div:nth-child(2) { display: none !important; }
+  .ms-studio-v3 .ms-graph-side > div:first-child { font-size: 12.5px !important; }
+  .ms-studio-v3 .ms-graph-main {
+    padding: 8px 10px !important;
+    gap: 6px !important;
+  }
+  .ms-studio-v3 .ms-graph-bar {
+    flex-wrap: nowrap !important;
+    overflow-x: auto;
+    gap: 6px !important;
+    padding-bottom: 2px;
+    flex: 0 0 auto;
+  }
+  .ms-studio-v3 .ms-graph-bar > span { white-space: nowrap; font-size: 11.5px; }
+  .ms-studio-v3 .ms-graph-bar > div { gap: 4px !important; flex-wrap: nowrap; }
+  .ms-studio-v3 .ms-graph-main .ms-mode-chip {
+    flex: 0 0 auto;
+    min-height: 32px;
+    padding: 0 10px !important;
+    border-radius: 8px !important;
+    font-size: 11.5px !important;
+  }
+  .ms-studio-v3 .ms-graph-main > svg { min-height: 104px; flex: 1 1 auto; }
+}
+
+/* Small remaining touch targets: viewer chips, 3D shading row, node ports. */
+@media (max-width: 640px) {
+  .ms-studio-v3 .ms-viewer-toolbar .ms-viewer-actions button,
+  .ms-studio-v3 .ms-viewer-toolbar .ms-viewer-actions select { min-width: 32px; }
+  .ms-studio-v3 .ms-3d-bar {
+    height: auto !important;
+    min-height: 44px;
+    padding: 5px 8px !important;
+    gap: 8px;
+  }
+  .ms-studio-v3 .ms-nodes-canvas .ms-port-btn {
+    min-height: 32px;
+    padding: 4px 4px;
+    margin-inline: -4px;
+  }
+  .ms-studio-v3 .ms-nodes-canvas .ms-port-btn .ms-port { width: 10px; height: 10px; }
+}
+
+/* Marker pins keep a 24 px tap zone around the small diamond. */
+.ms-marker-pin span { transform: rotate(45deg); }
+.ms-marker-pin:hover span,
+.ms-marker-pin:focus-visible span { transform: rotate(45deg) scale(1.25); }
+
+/* 3D stage bar on phones: hide the title so all shading modes fit. */
+@media (max-width: 640px) {
+  .ms-studio-v3 .ms-3d-bar > div:first-child { display: none !important; }
+  .ms-studio-v3 .ms-3d-bar > div:last-child {
+    width: 100%;
+    justify-content: space-between;
+    gap: 6px !important;
+  }
+  .ms-studio-v3 .ms-3d-bar .ms-seg-btn { padding: 0 9px !important; }
+}
+
+/* 3D stage and node graph on phones: keep the canvas height fixed and let
+   the settings column below take only its share (it scrolls inside). */
+@media (max-width: 767px) {
+  .ms-studio-v3 .ms-3d-stage,
+  .ms-studio-v3 .ms-nodes-graph {
+    flex: 1 1 0 !important;
+    min-height: 0 !important;
+  }
+  .ms-studio-v3 .ms-3d-panel,
+  .ms-studio-v3 .ms-nodes-panel {
+    flex: 0 0 40% !important;
+    width: 100% !important;
+    max-height: 40% !important;
+    min-height: 0 !important;
+    overflow-y: auto !important;
+  }
+  .ms-studio-v3 .ms-3d-panel { padding: 10px 12px !important; gap: 10px !important; }
+  .ms-studio-v3 .ms-3d-panel .ms-label { font-size: 11px !important; }
+  .ms-studio-v3 .ms-nodes-panel { padding: 10px 12px !important; }
+}
