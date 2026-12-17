@@ -129,7 +129,7 @@ export const ExportWorkspace: React.FC<ExportWorkspaceProps> = ({
 
   return (
     <div
-      className="flex-1 min-h-0 overflow-y-auto p-2.5 flex flex-col gap-3"
+      className="ms-export-ws flex-1 min-h-0 overflow-y-auto p-2.5 flex flex-col gap-3"
       style={{ backgroundColor: 'var(--ms-bg)' }}
     >
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 max-w-6xl w-full mx-auto">
@@ -176,7 +176,7 @@ export const ExportWorkspace: React.FC<ExportWorkspaceProps> = ({
             </div>
           )}
 
-          <div className="grid grid-cols-3 gap-2">
+          <div className="ms-export-codec-row grid grid-cols-3 gap-2">
             <div>
               <label className="ms-label block mb-0.5">Codec</label>
               <select

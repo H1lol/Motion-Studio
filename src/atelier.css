@@ -1298,3 +1298,8 @@ html { -webkit-tap-highlight-color: transparent; }
     transition-duration: .001s !important;
   }
 }
+
+/* Export on phones: give the Codec select more width so its value fits. */
+@media (max-width: 640px) {
+  .ms-studio-v3 .ms-export-codec-row { grid-template-columns: 1.55fr 1fr 1fr !important; }
+}
