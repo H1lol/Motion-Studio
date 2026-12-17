@@ -194,3 +194,7 @@ Molob beta-readiness: improve graph planning for complex compositions and add An
 ### UI polish pass follow-up 4 (v2026.1.13, code 15)
 
 - Timeline touch long-press: holding a clip for ~0.5 s opens the clip action menu (Duplicate, Split, Start/End to Playhead, Hide/Lock, Ripple Delete, Delete); holding a marker pin opens the marker menu. A short vibration fires where supported. Moving the finger more than 8 px or lifting earlier cancels the press, so normal tap-to-select, drag and scrub are unchanged. (`clipLongPressRef` in TimelinePanel, `markerPressRef` / `markerLongPressRef`.)
+
+### UI polish pass follow-up 5 (v2026.1.14, code 16)
+
+- Motion and touch feedback: dialogs on phones slide up 200 ms, pop-up menus fade/scale in 120 ms (fill mode `backwards`, so no leftover transform), pressed buttons brighten slightly on touch screens (`@media (hover: none)`), and the default tap-highlight rectangle is removed. `prefers-reduced-motion` shortens these animations to almost zero.

@@ -1265,3 +1265,36 @@
   }
   .ms-studio-v3 .ms-color-dock > div:first-child .ms-seg-btn { padding: 0 8px !important; }
 }
+
+/* ---------- Motion and touch feedback ---------- */
+html { -webkit-tap-highlight-color: transparent; }
+@keyframes ms-sheet-in {
+  from { transform: translateY(22px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+@keyframes ms-pop-in {
+  from { transform: translateY(-5px) scale(.985); opacity: 0; }
+  to { transform: translateY(0) scale(1); opacity: 1; }
+}
+.ms-add-menu, .ms-card-menu { animation: ms-pop-in .12s ease-out backwards; }
+@media (max-width: 640px) {
+  .ms-dialog:not(.ms-dialog--palette) { animation: ms-sheet-in .2s cubic-bezier(.2, .8, .2, 1) backwards; }
+  .ms-dialog--palette { animation: ms-pop-in .14s ease-out backwards; }
+}
+@media (hover: none) {
+  .ms-studio-v3 .ms-btn:active,
+  .ms-dialog .ms-btn:active,
+  .ms-icon-btn:active,
+  .ms-mini-btn:active,
+  .ms-seg-btn:active,
+  .ms-chip:active,
+  .ms-add-menu-item:active,
+  .ms-add-menu-item:not(:disabled):active { filter: brightness(1.2); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ms-dialog, .ms-add-menu, .ms-card-menu,
+  .ms-studio-v3 *, .ms-dialog * {
+    animation-duration: .001s !important;
+    transition-duration: .001s !important;
+  }
+}
