@@ -1540,7 +1540,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
               >
                 Reset Transform
               </button>
-              <span className="font-mono ml-auto" style={{ color: 'var(--ms-text-muted)' }}>
+              <span className="ms-quick-hint font-mono ml-auto" style={{ color: 'var(--ms-text-muted)' }}>
                 Drag corners to scale · Top knob to rotate · Alt+Click for layers underneath
               </span>
             </div>

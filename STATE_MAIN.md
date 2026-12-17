@@ -165,3 +165,12 @@ Molob beta-readiness: improve graph planning for complex compositions and add An
 - Home: hero actions now form a 3-button grid (New Project full width, Open + Import side by side); home buttons are 40 px on desktop as well; card menu button is 36 px on phones.
 - Viewer toolbar: fits one row on phones without clipping (composition meta hidden on phones; icons compacted under 380 px). Muted/duplicate/delete/FX quick actions enlarged.
 - Version 2026.1.9 (code 11). Verified in the browser at 360×800, 390×844, 844×390, 1440×900 in Motion Dark, Studio Light and High Contrast. Physical-device touch feel is still unverified.
+
+### UI polish pass follow-up (v2026.1.10, code 12)
+
+- Fixed clipped pop-up menus: the timeline "Add Layer" menu and the node graph "Add" menu now use fixed positioning with outside-tap and Escape closing, so the scrolling toolbars no longer cut them off. The menus scroll when they are long.
+- The phone "More actions" menu now closes on any outside tap (window pointer listener instead of a fixed overlay, which the top-bar backdrop blur limited to the bar). Its rows no longer inherit the top-bar chip button style.
+- Script workspace on phones: the timeline is hidden there so code and console use the full height; the header wraps into a tabs row and a preset / Reset / Run row, so Run is always reachable; code text is larger.
+- Animation graph editor: "Add keyframe" button is 44 px on phones.
+- The "Drag corners…" mouse tip in the Move & Transform quick panel is hidden on phones.
+- Workspace tab strip no longer shows a scrollbar on tablets.

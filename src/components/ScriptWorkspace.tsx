@@ -39,10 +39,10 @@ export const ScriptWorkspace: React.FC<ScriptWorkspaceProps> = ({
       style={{ backgroundColor: 'var(--ms-viewer-bg)' }}
     >
       <div
-        className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-2 py-1 border-b shrink-0"
+        className="ms-script-head flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-2 py-1 border-b shrink-0"
         style={{ backgroundColor: 'var(--ms-panel)', borderColor: 'var(--ms-border)' }}
       >
-        <div className="flex items-center gap-1.5 text-[11px] font-semibold whitespace-nowrap">
+        <div className="ms-script-title flex items-center gap-1.5 text-[11px] font-semibold whitespace-nowrap">
           {activeSurface === 'script' ? (
             <Code2 className="w-3.5 h-3.5" style={{ color: 'var(--ms-accent)' }} />
           ) : (
@@ -54,7 +54,7 @@ export const ScriptWorkspace: React.FC<ScriptWorkspaceProps> = ({
           </span>
         </div>
 
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="ms-script-tools flex items-center gap-1 shrink-0">
           <div role="tablist" aria-label="Script tools" className="flex items-center gap-1 mr-1">
             <button
               type="button"

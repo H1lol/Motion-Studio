@@ -180,6 +180,8 @@ export const EditorShell: React.FC<EditorShellProps> = ({
   const lastWorkspaceRef = useRef<WorkspaceId>('Edit');
   const workspaceBarRef = useRef<HTMLDivElement | null>(null);
   const [moreOpen, setMoreOpen] = useState(false);
+  const moreBtnRef = useRef<HTMLButtonElement | null>(null);
+  const moreMenuRef = useRef<HTMLDivElement | null>(null);
 
   // Keep the active mobile tab fully visible in the scrolling workspace bar.
   useEffect(() => {
@@ -197,8 +199,21 @@ export const EditorShell: React.FC<EditorShellProps> = ({
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setMoreOpen(false);
     };
+    // The top bar has a backdrop blur, so a fixed overlay would only cover the
+    // bar itself. Listen on the window instead to close on any outside tap.
+    const onDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (target && (moreMenuRef.current?.contains(target) || moreBtnRef.current?.contains(target))) {
+        return;
+      }
+      setMoreOpen(false);
+    };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('pointerdown', onDown);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('pointerdown', onDown);
+    };
   }, [moreOpen]);
   const [currentTime, setCurrentTime] = useState(1.2);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -1526,6 +1541,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
           </button>
           <div className="relative sm:hidden">
             <button
+              ref={moreBtnRef}
               type="button"
               onClick={() => setMoreOpen((v) => !v)}
               aria-label="More actions"
@@ -1538,11 +1554,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
             {moreOpen && (
               <>
                 <div
-                  className="fixed inset-0 z-40"
-                  aria-hidden="true"
-                  onClick={() => setMoreOpen(false)}
-                />
-                <div
+                  ref={moreMenuRef}
                   role="menu"
                   aria-label="Editor actions"
                   className="absolute right-0 top-full mt-1 z-50 w-52 rounded-[10px] border p-1.5 shadow-xl"
@@ -1665,7 +1677,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
         />
         </React.Suspense>
       ) : (
-        <div className="ms-editor-main flex-1 min-h-0 flex flex-col">
+        <div className="ms-editor-main flex-1 min-h-0 flex flex-col" data-workspace={workspace}>
           <div className="ms-editor-stage flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
             {/* Left Vertical Tool Rail (Desktop) */}
             <div

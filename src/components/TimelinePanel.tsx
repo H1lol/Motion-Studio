@@ -279,6 +279,11 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
 }) => {
   const [zoom, setZoom] = useState(1);
   const [addMenuOpen, setAddMenuOpen] = useState(false);
+  // The Add Layer menu is fixed to the viewport so the scrolling toolbar
+  // cannot clip it.
+  const [addMenuPos, setAddMenuPos] = useState<{ left: number; top: number } | null>(null);
+  const addMenuBtnRef = useRef<HTMLButtonElement | null>(null);
+  const addMenuRef = useRef<HTMLDivElement | null>(null);
   // Phones: fold the timeline down to its action bar so the viewer gets the
   // whole screen while scrubbing or watching playback.
   const [timelineCollapsed, setTimelineCollapsed] = useState(false);
@@ -310,6 +315,26 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
   const [markerDraft, setMarkerDraft] = useState('');
   const markerCancelRef = useRef(false);
 
+  const toggleAddMenu = () => {
+    if (addMenuOpen) {
+      setAddMenuOpen(false);
+      return;
+    }
+    const rect = addMenuBtnRef.current?.getBoundingClientRect();
+    if (rect) {
+      const phone = window.innerWidth <= 640;
+      const width = phone ? 200 : 170;
+      const height = (phone ? 8 * 44 : 8 * 34) + 16;
+      const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+      const top =
+        rect.bottom + 6 + height > window.innerHeight
+          ? Math.max(8, rect.top - height - 6)
+          : rect.bottom + 6;
+      setAddMenuPos({ left, top });
+    }
+    setAddMenuOpen(true);
+  };
+
   const scrollerRef = useRef<HTMLDivElement>(null);
   const trackRowsRef = useRef<HTMLDivElement>(null);
   const subInputRef = useRef<HTMLInputElement>(null);
@@ -332,6 +357,29 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
   const pxPerSecond =
     (Math.max(160, (viewportWidth || 720) - labelWidth) * zoom) / Math.max(0.1, viewDuration);
   const trackWidth = Math.max(160, project.duration * pxPerSecond);
+
+  useEffect(() => {
+    if (!addMenuOpen) return;
+    const close = () => setAddMenuOpen(false);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close();
+    };
+    const onDown = (e: PointerEvent) => {
+      const target = e.target as Node | null;
+      if (target && (addMenuRef.current?.contains(target) || addMenuBtnRef.current?.contains(target))) {
+        return;
+      }
+      close();
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('pointerdown', onDown);
+    window.addEventListener('resize', close);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('resize', close);
+    };
+  }, [addMenuOpen]);
 
   const callbacksRef = useRef({ onUpdateLayer, onUpdateLayerAndDuration, onSeek, onSelectLayer, onReorderLayer });
   callbacksRef.current = { onUpdateLayer, onUpdateLayerAndDuration, onSeek, onSelectLayer, onReorderLayer };
@@ -931,8 +979,11 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
 
           <div className="relative">
             <button
+              ref={addMenuBtnRef}
               type="button"
-              onClick={() => setAddMenuOpen(!addMenuOpen)}
+              onClick={toggleAddMenu}
+              aria-haspopup="menu"
+              aria-expanded={addMenuOpen}
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[2px] text-[11px] font-medium border cursor-pointer whitespace-nowrap"
               style={{
                 backgroundColor: 'var(--ms-surface)',
@@ -942,10 +993,15 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
               <Plus className="w-3.5 h-3.5" />
               <span>Add Layer</span>
             </button>
-            {addMenuOpen && (
+            {addMenuOpen && addMenuPos && (
               <div
-                className="ms-add-menu absolute left-0 mt-1 w-40 rounded-[3px] border shadow-xl py-1 z-30"
+                ref={addMenuRef}
+                role="menu"
+                aria-label="Add layer"
+                className="ms-add-menu fixed w-40 rounded-[3px] border shadow-xl py-1 z-[80]"
                 style={{
+                  left: addMenuPos.left,
+                  top: addMenuPos.top,
                   backgroundColor: 'var(--ms-panel-alt)',
                   borderColor: 'var(--ms-border-strong)',
                 }}
@@ -1438,7 +1494,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                   <button
                     type="button"
                     onClick={() => onToggleKeyframeAtPlayhead(selectedLayer.id, graphProp)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[2px] text-[11px] font-medium cursor-pointer"
+                    className="ms-graph-add-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[2px] text-[11px] font-medium cursor-pointer"
                     style={{ backgroundColor: 'var(--ms-accent)', color: 'var(--ms-accent-fg)' }}
                   >
                     <Diamond className="w-3.5 h-3.5" />

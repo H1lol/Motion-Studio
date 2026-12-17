@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Eye,
   EyeOff,
@@ -110,6 +110,48 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
   const [linkingFrom, setLinkingFrom] = useState<{ nodeId: string; port: string } | null>(null);
   const [linkNotice, setLinkNotice] = useState<string | null>(null);
   const [addMenuOpen, setAddMenuOpen] = useState(false);
+  // Fixed to the viewport so the scrolling graph toolbar cannot clip it.
+  const [addMenuPos, setAddMenuPos] = useState<{ left: number; top: number } | null>(null);
+  const addMenuBtnRef = useRef<HTMLButtonElement | null>(null);
+  const addMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!addMenuOpen) return;
+    const close = () => setAddMenuOpen(false);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close();
+    };
+    const onDown = (e: PointerEvent) => {
+      const target = e.target as Node | null;
+      if (target && (addMenuRef.current?.contains(target) || addMenuBtnRef.current?.contains(target))) {
+        return;
+      }
+      close();
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('pointerdown', onDown);
+    window.addEventListener('resize', close);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('resize', close);
+    };
+  }, [addMenuOpen]);
+
+  const toggleAddMenu = () => {
+    if (addMenuOpen) {
+      setAddMenuOpen(false);
+      return;
+    }
+    const rect = addMenuBtnRef.current?.getBoundingClientRect();
+    if (rect) {
+      const width = window.innerWidth <= 640 ? 200 : 150;
+      const left = Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8));
+      const top = Math.min(rect.bottom + 6, Math.max(8, window.innerHeight - 260));
+      setAddMenuPos({ left, top });
+    }
+    setAddMenuOpen(true);
+  };
 
   const dragRef = useRef<{
     id: string;
@@ -222,17 +264,25 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
           <div className="flex items-center gap-1 shrink-0">
             <div className="relative">
               <button
+                ref={addMenuBtnRef}
                 type="button"
-                onClick={() => setAddMenuOpen((v) => !v)}
+                onClick={toggleAddMenu}
+                aria-haspopup="menu"
+                aria-expanded={addMenuOpen}
                 className="ms-btn h-6 px-2"
               >
                 <Plus className="w-3 h-3" />
                 <span>Add</span>
               </button>
-              {addMenuOpen && (
+              {addMenuOpen && addMenuPos && (
                 <div
-                  className="ms-add-menu absolute right-0 top-full mt-1 w-36 rounded-[2px] border shadow-xl py-1 z-30"
+                  ref={addMenuRef}
+                  role="menu"
+                  aria-label="Add node"
+                  className="ms-add-menu fixed w-36 rounded-[2px] border shadow-xl py-1 z-[80]"
                   style={{
+                    left: addMenuPos.left,
+                    top: addMenuPos.top,
                     backgroundColor: 'var(--ms-panel-alt)',
                     borderColor: 'var(--ms-border-strong)',
                   }}

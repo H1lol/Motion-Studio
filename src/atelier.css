@@ -1027,3 +1027,92 @@
   .ms-studio-v3 .ms-viewer-toolbar .ms-viewer-actions button svg { display: none; }
   .ms-studio-v3 .ms-viewer-toolbar .ms-viewer-actions button[aria-label="Toggle Viewer Grid"] svg { display: block; }
 }
+
+/* Pop-up menus never get clipped and always scroll if they are long. */
+.ms-add-menu {
+  max-height: min(70dvh, 480px);
+  overflow-y: auto;
+}
+
+@media (max-width: 640px) {
+  .ms-studio-v3 .ms-graph-add-btn {
+    min-height: 44px;
+    padding: 0 16px !important;
+    border-radius: 11px !important;
+    font-size: 12.5px !important;
+  }
+  /* Script gets the whole phone height: the timeline is hidden there. */
+  .ms-studio-v3 .ms-editor-main[data-workspace="Script"] > .ms-timeline-panel {
+    display: none !important;
+  }
+  .ms-studio-v3 .ms-editor-main[data-workspace="Script"] textarea {
+    font-size: 13px !important;
+    line-height: 1.6 !important;
+    padding: 12px !important;
+  }
+  .ms-studio-v3 .ms-editor-main[data-workspace="Script"] .ms-btn { min-height: 36px !important; }
+  .ms-studio-v3 .ms-editor-main[data-workspace="Script"] [class*="text-[10px]"] { font-size: 11.5px !important; }
+  .ms-studio-v3 .ms-editor-main[data-workspace="Script"] [class*="text-[11px]"] { font-size: 12px !important; }
+}
+
+/* Script header on phones: tabs on row one, preset and Run on row two. */
+@media (max-width: 640px) {
+  .ms-studio-v3 .ms-script-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px !important;
+    padding: 8px 10px !important;
+  }
+  .ms-studio-v3 .ms-script-title { display: none !important; }
+  .ms-studio-v3 .ms-script-tools {
+    width: 100%;
+    flex-wrap: wrap;
+    gap: 6px !important;
+  }
+  .ms-studio-v3 .ms-script-tools [role="tablist"] {
+    flex: 1 1 100%;
+    margin-right: 0 !important;
+  }
+  .ms-studio-v3 .ms-script-tools [role="tablist"] .ms-btn { min-height: 36px; padding-inline: 14px !important; }
+  .ms-studio-v3 .ms-script-tools select {
+    flex: 1 1 120px;
+    min-width: 0;
+    min-height: 36px !important;
+    font-size: 12px !important;
+  }
+}
+
+/* The More-actions dropdown sits inside the top bar. It must not inherit
+   the icon-button chip style from the top bar buttons. */
+.ms-studio-v3 .ms-topbar [role="menu"] {
+  padding: 6px !important;
+  border-radius: 14px !important;
+}
+.ms-studio-v3 .ms-topbar [role="menu"] button {
+  background: transparent !important;
+  border-color: transparent !important;
+  border-radius: 9px !important;
+  color: var(--ms-text) !important;
+  min-height: 38px;
+  padding: 8px 10px !important;
+  font-size: 13px !important;
+}
+.ms-studio-v3 .ms-topbar [role="menu"] button:hover {
+  background: color-mix(in srgb, var(--ms-accent) 12%, transparent) !important;
+}
+@media (max-width: 640px) {
+  .ms-studio-v3 .ms-topbar [role="menu"] button { min-height: 44px; }
+}
+
+/* Mouse-only tips stay off phone screens. */
+@media (max-width: 640px) {
+  .ms-studio-v3 .ms-quick-hint { display: none !important; }
+}
+
+/* The workspace tab strip scrolls by swipe on every touch width. */
+.ms-studio-v3 .ms-workspace-bar > div:first-child {
+  scrollbar-width: none;
+}
+.ms-studio-v3 .ms-workspace-bar > div:first-child::-webkit-scrollbar {
+  display: none;
+}
