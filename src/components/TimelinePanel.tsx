@@ -314,6 +314,11 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
   const [renamingMarkerId, setRenamingMarkerId] = useState<string | null>(null);
   const [markerDraft, setMarkerDraft] = useState('');
   const markerCancelRef = useRef(false);
+  // Touch long-press: opens the marker and clip menus (right-click is not
+  // available on a phone touchscreen).
+  const markerPressRef = useRef(0);
+  const markerLongPressRef = useRef(false);
+  const clipLongPressRef = useRef<{ timer: number; x: number; y: number } | null>(null);
 
   const toggleAddMenu = () => {
     if (addMenuOpen) {
@@ -644,6 +649,11 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
       }
     };
     const onMove = (e: PointerEvent) => {
+      const lp = clipLongPressRef.current;
+      if (lp && Math.hypot(e.clientX - lp.x, e.clientY - lp.y) > 8) {
+        window.clearTimeout(lp.timer);
+        clipLongPressRef.current = null;
+      }
       if (!gainDragRef.current && !clipDragRef.current && !scrubRef.current) return;
       if (gainDragRef.current || clipDragRef.current) e.preventDefault();
       pendingPointerRef.current = { clientX: e.clientX, clientY: e.clientY };
@@ -654,6 +664,10 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
       });
     };
     const onUp = (e: PointerEvent) => {
+      if (clipLongPressRef.current) {
+        window.clearTimeout(clipLongPressRef.current.timer);
+        clipLongPressRef.current = null;
+      }
       if (gainDragRef.current || clipDragRef.current || scrubRef.current) {
         // Pointer-up can be the final position event; include it before commit.
         pendingPointerRef.current = { clientX: e.clientX, clientY: e.clientY };
@@ -668,6 +682,10 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
     return () => {
       cancelQueuedMove();
       pendingPointerRef.current = null;
+      if (clipLongPressRef.current) {
+        window.clearTimeout(clipLongPressRef.current.timer);
+        clipLongPressRef.current = null;
+      }
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
@@ -732,6 +750,24 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
     e.stopPropagation();
     onSelectLayer(layer.id);
     if (layer.locked) return;
+    if (e.pointerType === 'touch') {
+      // Holding a clip still for half a second opens its action menu.
+      const x = Math.max(8, Math.min(e.clientX, window.innerWidth - 208));
+      const y = Math.max(8, Math.min(e.clientY, window.innerHeight - Math.min(440, window.innerHeight * 0.68)));
+      if (clipLongPressRef.current) window.clearTimeout(clipLongPressRef.current.timer);
+      clipLongPressRef.current = {
+        x: e.clientX,
+        y: e.clientY,
+        timer: window.setTimeout(() => {
+          clipLongPressRef.current = null;
+          clipDragRef.current = null;
+          setSnapGuide(null);
+          setDropIndex(null);
+          setClipMenu({ layerId: layer.id, x, y });
+          if (navigator.vibrate) navigator.vibrate(8);
+        }, 480),
+      };
+    }
     clipDragRef.current = {
       layerId: layer.id,
       mode,
@@ -1586,8 +1622,39 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                       type="button"
                       title={`${mk.label} · ${mk.time.toFixed(2)}s`}
                       aria-label={`Marker ${mk.label}`}
-                      onPointerDown={(e) => e.stopPropagation()}
-                      onClick={() => onSeek(mk.time)}
+                      onPointerDown={(e) => {
+                        e.stopPropagation();
+                        if (e.pointerType !== 'touch') return;
+                        const x = Math.max(8, Math.min(e.clientX, window.innerWidth - 208));
+                        const y = Math.max(8, Math.min(e.clientY, window.innerHeight - 220));
+                        markerLongPressRef.current = false;
+                        if (markerPressRef.current) window.clearTimeout(markerPressRef.current);
+                        markerPressRef.current = window.setTimeout(() => {
+                          markerPressRef.current = 0;
+                          markerLongPressRef.current = true;
+                          setMarkerMenu({ markerId: mk.id, x, y });
+                          if (navigator.vibrate) navigator.vibrate(8);
+                        }, 480);
+                      }}
+                      onPointerUp={() => {
+                        if (markerPressRef.current) {
+                          window.clearTimeout(markerPressRef.current);
+                          markerPressRef.current = 0;
+                        }
+                      }}
+                      onPointerCancel={() => {
+                        if (markerPressRef.current) {
+                          window.clearTimeout(markerPressRef.current);
+                          markerPressRef.current = 0;
+                        }
+                      }}
+                      onClick={() => {
+                        if (markerLongPressRef.current) {
+                          markerLongPressRef.current = false;
+                          return;
+                        }
+                        onSeek(mk.time);
+                      }}
                       onContextMenu={(e) => {
                         e.preventDefault();
                         e.stopPropagation();

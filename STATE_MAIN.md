@@ -190,3 +190,7 @@ Molob beta-readiness: improve graph planning for complex compositions and add An
 - Color dock on phones: dock children no longer shrink (the scope header used to be covered by the histogram chart), and the scope mode row fits on one line with Reset.
 - New Project dialog: the name field starts with "Untitled Project" (selected on focus), so Create works with one tap. Empty names still show the validation message.
 - Android shell (MainActivity.kt, UI only): the WebView now pads itself by the system bars and display cutout via `setOnApplyWindowInsetsListener`. Android 15 (targetSdk 35) forces edge-to-edge and Android WebView reports `env(safe-area-inset-*)` as 0, so without this the top bar sat under the clock and the bottom dock under the gesture bar. The existing CSS env() rules stay harmless (0).
+
+### UI polish pass follow-up 4 (v2026.1.13, code 15)
+
+- Timeline touch long-press: holding a clip for ~0.5 s opens the clip action menu (Duplicate, Split, Start/End to Playhead, Hide/Lock, Ripple Delete, Delete); holding a marker pin opens the marker menu. A short vibration fires where supported. Moving the finger more than 8 px or lifting earlier cancels the press, so normal tap-to-select, drag and scrub are unchanged. (`clipLongPressRef` in TimelinePanel, `markerPressRef` / `markerLongPressRef`.)
