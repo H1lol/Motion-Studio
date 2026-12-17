@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.util.Base64
 import android.view.KeyEvent
 import android.view.ViewGroup
+import android.view.WindowInsets
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
@@ -92,6 +93,29 @@ class MainActivity : Activity() {
             }
         }
         setContentView(webView)
+        // Android 15 (targetSdk 35) draws apps edge to edge, so without this the
+        // top bar would sit under the clock and the bottom dock under the
+        // gesture bar. Inset the WebView by the system bars and display cutout.
+        // Android WebView reports env(safe-area-inset-*) as 0, so padding the
+        // view itself is the reliable fix. Older Android versions already fit
+        // the content inside the system bars and report zero insets here.
+        webView.setOnApplyWindowInsetsListener { view, insets ->
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                val bars = insets.getInsets(
+                    WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout(),
+                )
+                view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            } else {
+                @Suppress("DEPRECATION")
+                view.setPadding(
+                    insets.systemWindowInsetLeft,
+                    insets.systemWindowInsetTop,
+                    insets.systemWindowInsetRight,
+                    insets.systemWindowInsetBottom,
+                )
+            }
+            insets
+        }
         if (savedInstanceState == null) {
             webView.loadUrl("https://$HOST/$INDEX")
         } else {

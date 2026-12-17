@@ -1208,3 +1208,60 @@
   .ms-studio-v3 .ms-3d-panel .ms-label { font-size: 11px !important; }
   .ms-studio-v3 .ms-nodes-panel { padding: 10px 12px !important; }
 }
+
+/* Phone quick strip: one swipeable row so the viewer keeps its height. */
+@media (max-width: 640px) {
+  .ms-studio-v3 .ms-quick-row {
+    flex-wrap: nowrap !important;
+    justify-content: flex-start !important;
+    gap: 6px !important;
+    overflow-x: auto;
+    padding-bottom: 2px;
+  }
+  .ms-studio-v3 .ms-quick-select,
+  .ms-studio-v3 .ms-quick-actions {
+    flex: 0 0 auto;
+    flex-wrap: nowrap !important;
+    gap: 6px !important;
+  }
+  .ms-studio-v3 .ms-quick-row .ms-mini-btn,
+  .ms-studio-v3 .ms-quick-row .ms-icon-btn { flex: 0 0 auto; }
+}
+
+/* Narrow phones: keep all four transport controls on screen. */
+@media (max-width: 380px) {
+  .ms-studio-v3 .ms-composition-viewer > div:last-child {
+    padding-inline: 7px !important;
+    gap: 5px !important;
+  }
+  .ms-studio-v3 .ms-composition-viewer > div:last-child > div:first-child {
+    font-size: 10px !important;
+    gap: 3px !important;
+  }
+  .ms-studio-v3 .ms-composition-viewer > div:last-child > div:nth-child(2) { gap: 4px !important; }
+  .ms-studio-v3 .ms-composition-viewer > div:last-child > div:nth-child(2) button {
+    min-width: 34px !important;
+    min-height: 38px !important;
+    padding: 0 7px !important;
+  }
+  .ms-studio-v3 .ms-composition-viewer > div:last-child > div:nth-child(2) button[aria-label="Play composition"],
+  .ms-studio-v3 .ms-composition-viewer > div:last-child > div:nth-child(2) button[aria-label="Pause playback"] {
+    min-width: 72px !important;
+  }
+}
+
+/* Color dock on phones: dock children keep their natural height (so the
+   scope header cannot shrink under the chart) and the header fits in one row. */
+@media (max-width: 640px) {
+  .ms-studio-v3 .ms-dock > * {
+    flex: 0 0 auto !important;
+    min-height: auto !important;
+  }
+  .ms-studio-v3 .ms-color-dock > div:first-child { flex-wrap: nowrap !important; }
+  .ms-studio-v3 .ms-color-dock > div:first-child > .ms-label { display: none; }
+  .ms-studio-v3 .ms-color-dock > div:first-child > div {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .ms-studio-v3 .ms-color-dock > div:first-child .ms-seg-btn { padding: 0 8px !important; }
+}

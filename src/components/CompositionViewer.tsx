@@ -1372,8 +1372,8 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
           className="ms-quick-strip border-t px-3 py-1.5 flex flex-col gap-1.5 shrink-0"
           style={{ backgroundColor: 'var(--ms-panel-alt)', borderColor: 'var(--ms-border)' }}
         >
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-            <div className="flex items-center gap-1.5 min-w-0">
+          <div className="ms-quick-row flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <div className="ms-quick-select flex items-center gap-1.5 min-w-0">
               <Layers className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--ms-accent)' }} />
               <select
                 aria-label="Quick select layer"
@@ -1412,7 +1412,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
               )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-1">
+            <div className="ms-quick-actions flex flex-wrap items-center gap-1">
               <button
                 type="button"
                 onClick={() => setQuickPanel(quickPanel === 'move' ? 'none' : 'move')}

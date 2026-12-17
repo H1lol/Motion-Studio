@@ -183,3 +183,10 @@ Molob beta-readiness: improve graph planning for complex compositions and add An
 - 3D workspace on phones: shading mode chips are 32 px tall and all fit in the header (title hidden there).
 - Every visible control in Edit, Compositing, Nodes, 3D, Color, Audio, Script and Export measured at least 30 px on a 360 px wide screen in the browser check.
 - 3D and Nodes workspaces on phones (below 768 px): the stage / graph column now keeps its height (flex-basis 0) and the settings column below is capped at 40% and scrolls inside itself. Before this, the settings column grew to its full content height, the stage collapsed to 0 px and the graph could be squeezed. Classes: `ms-3d-root`, `ms-3d-stage`, `ms-3d-panel`, `ms-nodes-root`, `ms-nodes-graph`, `ms-nodes-panel`.
+
+### UI polish pass follow-up 3 (v2026.1.12, code 14)
+
+- Phone Edit layout: the selected-layer quick strip is now one swipeable row (was 2–3 wrapped rows), so the viewer keeps its height (canvas grew from ~110 px to ~187 px at 360×800). On ≤380 px wide screens the transport bar tightens so Previous / Play / Next / Loop all stay on screen.
+- Color dock on phones: dock children no longer shrink (the scope header used to be covered by the histogram chart), and the scope mode row fits on one line with Reset.
+- New Project dialog: the name field starts with "Untitled Project" (selected on focus), so Create works with one tap. Empty names still show the validation message.
+- Android shell (MainActivity.kt, UI only): the WebView now pads itself by the system bars and display cutout via `setOnApplyWindowInsetsListener`. Android 15 (targetSdk 35) forces edge-to-edge and Android WebView reports `env(safe-area-inset-*)` as 0, so without this the top bar sat under the clock and the bottom dock under the gesture bar. The existing CSS env() rules stay harmless (0).

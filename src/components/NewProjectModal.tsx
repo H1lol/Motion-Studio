@@ -34,7 +34,7 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
   onClose,
   onCreate,
 }) => {
-  const [name, setName] = useState('');
+  const [name, setName] = useState('Untitled Project');
   const [presetIdx, setPresetIdx] = useState(0);
   const [customWidth, setCustomWidth] = useState(1920);
   const [customHeight, setCustomHeight] = useState(1080);
@@ -50,6 +50,9 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
 
   useEffect(() => {
     if (!open) return;
+    // Start every new project with a ready name so Create works with one tap.
+    setName('Untitled Project');
+    setError('');
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
@@ -86,7 +89,7 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
       audioSampleRate,
       audioChannels,
     });
-    setName('');
+    setName('Untitled Project');
   };
 
   return (
@@ -130,6 +133,8 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
               id="proj-name-input"
               type="text"
               placeholder="Title Sequence 01"
+              autoFocus
+              onFocus={(e) => e.currentTarget.select()}
               value={name}
               onChange={(e) => {
                 setName(e.target.value);

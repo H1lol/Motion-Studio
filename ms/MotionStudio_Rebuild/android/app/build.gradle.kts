@@ -13,8 +13,8 @@ android {
         applicationId = "com.motionstudio.app"
         minSdk = 29
         targetSdk = 35
-        versionCode = 13
-        versionName = "2026.1.11"
+        versionCode = 14
+        versionName = "2026.1.12"
 
         externalNativeBuild {
             cmake {
