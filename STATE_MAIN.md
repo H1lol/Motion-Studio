@@ -152,3 +152,16 @@ Molob beta-readiness: improve graph planning for complex compositions and add An
 - Files changed: `src/components/EditorShell.tsx`, `src/components/StarterHome.tsx`, `src/components/CompositionViewer.tsx`, `src/components/TimelinePanel.tsx`, `src/components/InspectorPanel.tsx`, `src/index.css`.
 - Latest validation run: #291, commit `46b443de0796ca0fe64541ea4fd000c169804db4`: https://github.com/H1lol/Motion-Studio/actions/runs/49698994422. The preceding UI commits caused earlier builds #283–#290 to be superseded/cancelled while the batch was being pushed; #291 is the first run for the consolidated UI changes.
 - Visual review on a physical Android device is still required. Do not call the redesign complete based on CSS or build success alone.
+
+## UI polish pass — 2026-12-17 (freebuff, UI only)
+
+- Phone layout fixes:
+  - Color and Audio workspaces now always show the viewer on phones (their controls live in the bottom dock). Previously, opening Color/Audio from the "Panel" view hid the preview. The Viewer/Panel toggle is hidden for those workspaces and for Script/Nodes, where the old `div:last-child` rule also shrank the workspace tab strip.
+  - The pane toggle now uses its own `ms-pane-toggle` class instead of `div:last-child`.
+  - Phone scrollbars are fully hidden (the late desktop `scrollbar-width: thin` rule was overriding the phone rule, and the timeline had an inline thin scrollbar).
+- Dialogs: one shared Atelier dialog style (`ms-dialog`, `ms-dialog-head`) for New Project, Settings, Composition, Snapshots, Shortcuts and Command Palette. Rounded surfaces, 40–46 px fields, larger type, soft focus ring on text fields (no white outline box), phone bottom sheets with a drag handle, and a top sheet for the command palette.
+- Settings: theme cards now show a small swatch preview; accent chips show pressed state.
+- Touch targets on phones: icon buttons (keyframe/expression toggles, layer reorder, quick strip, node bypass, timeline layer eye/expander) are 30–34 px; chips and mini buttons are 34 px; timeline layer labels are roomier; Color scope mode buttons and the timeline Add Layer / node Add menus are larger.
+- Home: hero actions now form a 3-button grid (New Project full width, Open + Import side by side); home buttons are 40 px on desktop as well; card menu button is 36 px on phones.
+- Viewer toolbar: fits one row on phones without clipping (composition meta hidden on phones; icons compacted under 380 px). Muted/duplicate/delete/FX quick actions enlarged.
+- Version 2026.1.9 (code 11). Verified in the browser at 360×800, 390×844, 844×390, 1440×900 in Motion Dark, Studio Light and High Contrast. Physical-device touch feel is still unverified.

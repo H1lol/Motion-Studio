@@ -168,7 +168,7 @@ export const StarterHome: React.FC<StarterHomeProps> = ({
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+            <div className="ms-home-actions flex flex-wrap items-center gap-1.5 shrink-0">
               <button
                 type="button"
                 onClick={onNewProject}
@@ -510,7 +510,7 @@ export const StarterHome: React.FC<StarterHomeProps> = ({
                           }}
                           aria-label={`Project options for ${proj.name}`}
                           aria-expanded={menuOpenId === proj.id}
-                          className="p-1.5 rounded-[2px] border transition-colors cursor-pointer"
+                          className="ms-card-menu p-1.5 rounded-[2px] border transition-colors cursor-pointer"
                           style={{
                             borderColor: 'var(--ms-border)',
                             color: 'var(--ms-text-muted)',
@@ -523,7 +523,7 @@ export const StarterHome: React.FC<StarterHomeProps> = ({
                         {menuOpenId === proj.id && (
                           <div
                             role="menu"
-                            className="absolute right-0 mt-1.5 w-40 rounded-[3px] border shadow-xl py-1 z-30"
+                            className="ms-add-menu absolute right-0 mt-1.5 w-40 rounded-[3px] border shadow-xl py-1 z-30"
                             style={{
                               backgroundColor: 'var(--ms-panel-alt)',
                               borderColor: 'var(--ms-border-strong)',
@@ -535,7 +535,7 @@ export const StarterHome: React.FC<StarterHomeProps> = ({
                               type="button"
                               role="menuitem"
                               onClick={() => startRename(proj)}
-                              className="w-full px-3 py-2 text-left text-[11px] flex items-center gap-2 hover:bg-white/5 cursor-pointer"
+                              className="ms-add-menu-item w-full px-3 py-2 text-left text-[11px] flex items-center gap-2 hover:bg-white/5 cursor-pointer"
                             >
                               <Pencil className="w-3.5 h-3.5" />
                               <span>Rename</span>
@@ -547,7 +547,7 @@ export const StarterHome: React.FC<StarterHomeProps> = ({
                                 onDuplicateProject(proj.id);
                                 setMenuOpenId(null);
                               }}
-                              className="w-full px-3 py-2 text-left text-[11px] flex items-center gap-2 hover:bg-white/5 cursor-pointer"
+                              className="ms-add-menu-item w-full px-3 py-2 text-left text-[11px] flex items-center gap-2 hover:bg-white/5 cursor-pointer"
                             >
                               <Copy className="w-3.5 h-3.5" />
                               <span>Duplicate</span>
@@ -556,7 +556,7 @@ export const StarterHome: React.FC<StarterHomeProps> = ({
                               type="button"
                               role="menuitem"
                               onClick={() => downloadProject(proj)}
-                              className="w-full px-3 py-2 text-left text-[11px] flex items-center gap-2 hover:bg-white/5 cursor-pointer"
+                              className="ms-add-menu-item w-full px-3 py-2 text-left text-[11px] flex items-center gap-2 hover:bg-white/5 cursor-pointer"
                             >
                               <Download className="w-3.5 h-3.5" />
                               <span>Download</span>
@@ -572,7 +572,7 @@ export const StarterHome: React.FC<StarterHomeProps> = ({
                                 onDeleteProject(proj.id);
                                 setMenuOpenId(null);
                               }}
-                              className="w-full px-3 py-2 text-left text-[11px] text-rose-400 flex items-center gap-2 hover:bg-white/5 cursor-pointer"
+                              className="ms-add-menu-item w-full px-3 py-2 text-left text-[11px] text-rose-400 flex items-center gap-2 hover:bg-white/5 cursor-pointer"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                               <span>Delete</span>

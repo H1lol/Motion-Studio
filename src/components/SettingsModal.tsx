@@ -10,11 +10,36 @@ interface SettingsModalProps {
   onClose: () => void;
 }
 
-const THEMES: { id: StudioTheme; label: string; desc: string }[] = [
-  { id: 'motion-dark', label: 'Motion Dark', desc: 'Graphite NLE chrome' },
-  { id: 'dark', label: 'Dark Slate', desc: 'Cool neutral panels' },
-  { id: 'light', label: 'Studio Light', desc: 'Daylight clarity' },
-  { id: 'high-contrast', label: 'High Contrast', desc: 'Pure black / crisp' },
+const THEMES: {
+  id: StudioTheme;
+  label: string;
+  desc: string;
+  preview: { bg: string; panel: string; accent: string };
+}[] = [
+  {
+    id: 'motion-dark',
+    label: 'Motion Dark',
+    desc: 'Graphite NLE chrome',
+    preview: { bg: '#090c14', panel: '#1d2940', accent: '#a99aff' },
+  },
+  {
+    id: 'dark',
+    label: 'Dark Slate',
+    desc: 'Cool neutral panels',
+    preview: { bg: '#0f0f12', panel: '#25252b', accent: '#8b7cf6' },
+  },
+  {
+    id: 'light',
+    label: 'Studio Light',
+    desc: 'Daylight clarity',
+    preview: { bg: '#eceef1', panel: '#e3e5eb', accent: '#5b46d6' },
+  },
+  {
+    id: 'high-contrast',
+    label: 'High Contrast',
+    desc: 'Pure black / crisp',
+    preview: { bg: '#000000', panel: '#22222a', accent: '#b9a9ff' },
+  },
 ];
 
 const ACCENTS = [
@@ -59,7 +84,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       className="fixed inset-0 z-50 flex items-center justify-center ms-scrim p-3"
     >
       <div
-        className="w-full max-w-xl rounded-[2px] border shadow-2xl overflow-hidden flex flex-col max-h-[85vh]"
+        className="ms-dialog w-full max-w-xl rounded-[2px] border shadow-2xl overflow-hidden flex flex-col max-h-[85vh]"
         style={{
           backgroundColor: 'var(--ms-panel)',
           borderColor: 'var(--ms-border-strong)',
@@ -67,7 +92,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         }}
       >
         <div
-          className="flex items-center justify-between px-3.5 h-9 border-b"
+          className="ms-dialog-head flex items-center justify-between px-3.5 h-9 border-b shrink-0"
           style={{ borderColor: 'var(--ms-border)' }}
         >
           <h2 id="settings-title" className="font-display text-[12px] font-semibold">
@@ -100,7 +125,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 key={id}
                 type="button"
                 onClick={() => setTab(id)}
-                className="px-2.5 py-1.5 rounded-[2px] text-left text-[11px] font-medium whitespace-nowrap shrink-0 cursor-pointer"
+                className={`ms-settings-tab px-2.5 py-1.5 rounded-[2px] text-left text-[11px] font-medium whitespace-nowrap shrink-0 cursor-pointer ${tab === id ? 'is-active' : ''}`}
                 style={{
                   backgroundColor: tab === id ? 'var(--ms-surface)' : 'transparent',
                   color: tab === id ? 'var(--ms-accent)' : 'var(--ms-text-muted)',
@@ -130,9 +155,35 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             borderColor: active ? 'var(--ms-accent)' : 'var(--ms-border)',
                           }}
                         >
-                          <div className="text-[11px] font-medium">{t.label}</div>
-                          <div className="text-[10px]" style={{ color: 'var(--ms-text-muted)' }}>
-                            {t.desc}
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="text-[11px] font-medium">{t.label}</div>
+                              <div className="text-[10px]" style={{ color: 'var(--ms-text-muted)' }}>
+                                {t.desc}
+                              </div>
+                            </div>
+                            <span
+                              aria-hidden="true"
+                              className="shrink-0 inline-flex items-center gap-1 rounded-[5px] border p-1"
+                              style={{
+                                backgroundColor: t.preview.bg,
+                                borderColor: 'color-mix(in srgb, var(--ms-border-strong) 60%, transparent)',
+                              }}
+                            >
+                              <span
+                                className="block rounded-[3px]"
+                                style={{
+                                  width: 6,
+                                  height: 14,
+                                  backgroundColor: t.preview.panel,
+                                  boxShadow: 'inset 0 0 0 1px rgba(128,128,128,.25)',
+                                }}
+                              />
+                              <span
+                                className="block rounded-full"
+                                style={{ width: 7, height: 7, backgroundColor: t.preview.accent }}
+                              />
+                            </span>
                           </div>
                         </button>
                       );
@@ -150,15 +201,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           key={a.value}
                           type="button"
                           onClick={() => onUpdate({ ...settings, accentColor: a.value })}
-                          className="inline-flex items-center gap-1.5 px-2 py-1 rounded-[2px] border text-[11px] font-medium cursor-pointer"
+                          aria-pressed={active}
+                          className={`ms-accent-chip inline-flex items-center gap-1.5 px-2 py-1 rounded-[2px] border text-[11px] font-medium cursor-pointer ${active ? 'is-active' : ''}`}
                           style={{
                             borderColor: active ? a.value : 'var(--ms-border)',
-                            backgroundColor: 'var(--ms-panel-alt)',
+                            backgroundColor: active
+                              ? 'color-mix(in srgb, ' + a.value + ' 16%, var(--ms-panel-alt))'
+                              : 'var(--ms-panel-alt)',
                           }}
                         >
                           <span
-                            className="w-2.5 h-2.5 rounded-full shrink-0"
-                            style={{ backgroundColor: a.value }}
+                            className="w-3 h-3 rounded-full shrink-0"
+                            style={{ backgroundColor: a.value, boxShadow: 'inset 0 0 0 1px rgba(0,0,0,.18)' }}
                           />
                           <span>{a.label}</span>
                         </button>

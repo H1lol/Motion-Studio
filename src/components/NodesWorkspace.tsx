@@ -203,7 +203,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
     >
       <div className="flex-1 min-h-0 min-w-0 flex flex-col">
         <div
-          className="flex items-center justify-between gap-2 px-2 h-7 border-b shrink-0 overflow-x-auto"
+          className="ms-nodes-bar flex items-center justify-between gap-2 px-2 h-7 border-b shrink-0 overflow-x-auto"
           style={{ backgroundColor: 'var(--ms-panel)', borderColor: 'var(--ms-border)' }}
         >
           <div className="flex items-center gap-2 text-[11px] font-semibold whitespace-nowrap">
@@ -231,7 +231,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
               </button>
               {addMenuOpen && (
                 <div
-                  className="absolute right-0 top-full mt-1 w-36 rounded-[2px] border shadow-xl py-1 z-30"
+                  className="ms-add-menu absolute right-0 top-full mt-1 w-36 rounded-[2px] border shadow-xl py-1 z-30"
                   style={{
                     backgroundColor: 'var(--ms-panel-alt)',
                     borderColor: 'var(--ms-border-strong)',
@@ -242,7 +242,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
                       key={cat}
                       type="button"
                       onClick={() => addNode(cat)}
-                      className="w-full px-2.5 py-1.5 text-left text-[11px] flex items-center gap-2 hover:bg-white/5 cursor-pointer"
+                      className="ms-add-menu-item w-full px-2.5 py-1.5 text-left text-[11px] flex items-center gap-2 hover:bg-white/5 cursor-pointer"
                     >
                       <span
                         className="ms-port shrink-0"
@@ -315,7 +315,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
             })}
           </svg>
 
-          <div className="relative min-w-[1100px] min-h-[420px]">
+          <div className="ms-nodes-canvas relative min-w-[1100px] min-h-[420px]">
             {project.nodes.map((node) => {
               const accent = nodeColor(node.category);
               const selected = selectedNodeId === node.id;
@@ -367,7 +367,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
                           toggleBypass(node.id);
                         }}
                         aria-label={`Bypass ${node.title}`}
-                        className="p-0.5 rounded-[1px] hover:bg-white/10 cursor-pointer"
+                        className="ms-icon-btn p-0.5 rounded-[1px] hover:bg-white/10 cursor-pointer"
                       >
                         {node.bypassed ? (
                           <EyeOff className="w-2.5 h-2.5" />
@@ -383,7 +383,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
                             deleteNode(node.id);
                           }}
                           aria-label={`Delete ${node.title}`}
-                          className="p-0.5 rounded-[1px] text-rose-400 hover:bg-white/10 cursor-pointer"
+                          className="ms-icon-btn p-0.5 rounded-[1px] text-rose-400 hover:bg-white/10 cursor-pointer"
                         >
                           <Trash2 className="w-2.5 h-2.5" />
                         </button>
@@ -688,7 +688,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
                         type="button"
                         onClick={() => removeEdge(e.id)}
                         aria-label="Remove edge"
-                        className="text-rose-400 cursor-pointer"
+                        className="ms-icon-btn text-rose-400 cursor-pointer"
                       >
                         <Unlink className="w-3 h-3" />
                       </button>

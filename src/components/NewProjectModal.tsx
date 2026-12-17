@@ -97,7 +97,7 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
       className="fixed inset-0 z-50 flex items-center justify-center ms-scrim p-3"
     >
       <div
-        className="w-full max-w-md rounded-[2px] border shadow-2xl overflow-hidden"
+        className="ms-dialog w-full max-w-md rounded-[2px] border shadow-2xl overflow-hidden"
         style={{
           backgroundColor: 'var(--ms-panel)',
           borderColor: 'var(--ms-border-strong)',
@@ -105,7 +105,7 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
         }}
       >
         <div
-          className="flex items-center justify-between px-3 h-8 border-b"
+          className="ms-dialog-head flex items-center justify-between px-3 h-8 border-b shrink-0"
           style={{ borderColor: 'var(--ms-border)' }}
         >
           <h2 id="new-project-title" className="text-[12px] font-semibold">

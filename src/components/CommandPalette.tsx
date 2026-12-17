@@ -75,7 +75,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       }}
     >
       <div
-        className="w-full max-w-md rounded-[2px] border shadow-2xl overflow-hidden flex flex-col"
+        className="ms-dialog ms-dialog--palette w-full max-w-md rounded-[2px] border shadow-2xl overflow-hidden flex flex-col"
         style={{
           backgroundColor: 'var(--ms-panel)',
           borderColor: 'var(--ms-border-strong)',
@@ -83,7 +83,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         }}
       >
         <div
-          className="flex items-center gap-2 px-3 h-9 border-b"
+          className="ms-dialog-head flex items-center gap-2 px-3 h-9 border-b"
           style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
         >
           <Search className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--ms-text-dim)' }} />
@@ -132,7 +132,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           </button>
         </div>
 
-        <div className="max-h-72 overflow-y-auto py-1 flex flex-col">
+        <div className="ms-palette-list max-h-72 overflow-y-auto py-1 flex flex-col">
           {flat.length === 0 ? (
             <div className="py-6 text-center text-[11px]" style={{ color: 'var(--ms-text-dim)' }}>
               No matches
@@ -141,7 +141,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             grouped.map(([category, cmds]) => (
               <div key={category}>
                 <div
-                  className="px-3 pt-2 pb-0.5 ms-label"
+                  className="ms-palette-cat px-3 pt-2 pb-0.5 ms-label"
                   style={{ color: 'var(--ms-text-dim)' }}
                 >
                   {category}
@@ -156,7 +156,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                       type="button"
                       onMouseEnter={() => setActiveIdx(idx)}
                       onClick={() => execute(cmd)}
-                      className="w-full px-3 py-1.5 text-left flex items-center justify-between gap-2 text-[11px] cursor-pointer"
+                      className="ms-palette-item w-full px-3 py-1.5 text-left flex items-center justify-between gap-2 text-[11px] cursor-pointer"
                       style={{
                         backgroundColor: active ? 'var(--ms-surface)' : 'transparent',
                         color: active ? 'var(--ms-text)' : 'var(--ms-text-muted)',

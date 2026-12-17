@@ -100,7 +100,7 @@ export const CompositionSettingsModal: React.FC<CompositionSettingsModalProps> =
       }}
     >
       <div
-        className="w-full max-w-md rounded-[2px] border shadow-2xl overflow-hidden"
+        className="ms-dialog w-full max-w-md rounded-[2px] border shadow-2xl overflow-hidden"
         style={{
           backgroundColor: 'var(--ms-panel)',
           borderColor: 'var(--ms-border-strong)',
@@ -108,7 +108,7 @@ export const CompositionSettingsModal: React.FC<CompositionSettingsModalProps> =
         }}
       >
         <div
-          className="flex items-center justify-between px-3 h-8 border-b"
+          className="ms-dialog-head flex items-center justify-between px-3 h-8 border-b shrink-0"
           style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
         >
           <h2 id="composition-settings-title" className="text-[12px] font-semibold">
@@ -262,7 +262,7 @@ export const CompositionSettingsModal: React.FC<CompositionSettingsModalProps> =
           </div>
 
           {error && (
-            <p className="text-[10px]" style={{ color: '#fb7185' }}>
+            <p className="text-[10px]" style={{ color: 'color-mix(in srgb, #fb7185 75%, var(--ms-text))' }}>
               {error}
             </p>
           )}

@@ -444,8 +444,6 @@
  .ms-editor-shell>header .ms-btn--accent{min-width:44px}
  .ms-workspace-bar{min-height:46px;overflow:hidden;gap:6px}
  .ms-workspace-bar>div:first-child{flex:1;min-width:0;overflow-x:auto;scrollbar-width:none}
- .ms-workspace-bar>div:first-child button{flex:0 0 auto;min-height:36px;padding-inline:12px!important}
- .ms-workspace-bar>div:last-child{display:none!important}
  .ms-editor-main{display:flex;flex:1 1 auto;min-height:0}
  .ms-editor-stage{display:flex;flex:1 1 auto;min-height:0;overflow:hidden}
  .ms-editor-viewport{flex:1 1 auto;min-height:180px;overflow:hidden;background:radial-gradient(ellipse at center,var(--ms-panel-alt) 0%,var(--ms-viewer-bg) 72%)}
@@ -463,18 +461,19 @@
 }
 @media(min-width:641px){.ms-editor-stage{background:var(--ms-viewer-bg)}.ms-editor-viewport{border-right:1px solid var(--ms-border)}}
 
-@media(max-width:640px){
- .ms-workspace-bar>div:last-child{
-   display:flex!important; flex:0 0 auto; align-items:center;
-   padding:3px; border-radius:10px; gap:2px;
-   background:var(--ms-panel-alt)!important; border:1px solid var(--ms-border)!important;
- }
- .ms-workspace-bar>div:last-child button{
-   min-height:32px; padding:0 9px!important; border-radius:7px!important;
-   font-size:11px!important; white-space:nowrap;
- }
- .ms-workspace-bar>div:first-child{max-width:calc(100% - 112px)}
+/* Phone pane switch (Viewer / Panel) next to the workspace tabs. */
+.ms-pane-toggle{
+  display:none; flex:0 0 auto; align-items:center; gap:2px; padding:3px;
+  border:1px solid var(--ms-border)!important; border-radius:10px;
+  background:var(--ms-panel-alt)!important;
 }
+.ms-pane-toggle-btn{
+  min-height:32px; padding:0 10px!important; border:0; border-radius:7px!important;
+  background:transparent; color:var(--ms-text-muted);
+  font-size:11px!important; font-weight:650; white-space:nowrap; cursor:pointer;
+}
+.ms-pane-toggle-btn.is-active{ background:var(--ms-surface); color:var(--ms-accent); }
+@media (max-width:1023px){ .ms-pane-toggle{ display:flex; } }
 
 /* Short landscape phones: keep the viewer and the transport usable. */
 @media (max-height: 520px) {
@@ -492,5 +491,19 @@
   }
   .ms-editor-main > :last-child {
     max-height: calc(100dvh - 240px) !important;
+  }
+}
+
+/* Phones use swipe scrolling, so native scrollbars only add clutter.
+   This must stay last: it overrides the thin desktop scrollbar rule above. */
+@media (max-width: 640px) {
+  * {
+    scrollbar-width: none !important;
+    scrollbar-color: transparent transparent !important;
+  }
+  *::-webkit-scrollbar {
+    width: 0 !important;
+    height: 0 !important;
+    display: none !important;
   }
 }

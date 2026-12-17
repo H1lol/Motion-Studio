@@ -43,7 +43,7 @@ export const SnapshotsModal: React.FC<SnapshotsModalProps> = ({
       }}
     >
       <div
-        className="w-full max-w-md rounded-[2px] border shadow-2xl overflow-hidden flex flex-col max-h-[80vh]"
+        className="ms-dialog w-full max-w-md rounded-[2px] border shadow-2xl overflow-hidden flex flex-col max-h-[80vh]"
         style={{
           backgroundColor: 'var(--ms-panel)',
           borderColor: 'var(--ms-border-strong)',
@@ -51,7 +51,7 @@ export const SnapshotsModal: React.FC<SnapshotsModalProps> = ({
         }}
       >
         <div
-          className="flex items-center justify-between px-3 h-8 border-b"
+          className="ms-dialog-head flex items-center justify-between px-3 h-8 border-b shrink-0"
           style={{ borderColor: 'var(--ms-border)' }}
         >
           <div className="flex items-center gap-1.5">

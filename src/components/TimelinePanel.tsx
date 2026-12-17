@@ -944,7 +944,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
             </button>
             {addMenuOpen && (
               <div
-                className="absolute left-0 mt-1 w-40 rounded-[3px] border shadow-xl py-1 z-30"
+                className="ms-add-menu absolute left-0 mt-1 w-40 rounded-[3px] border shadow-xl py-1 z-30"
                 style={{
                   backgroundColor: 'var(--ms-panel-alt)',
                   borderColor: 'var(--ms-border-strong)',
@@ -969,7 +969,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                       onAddLayer(type);
                       setAddMenuOpen(false);
                     }}
-                    className="w-full px-3 py-1.5 text-left text-[11px] flex items-center gap-2 hover:bg-white/5 cursor-pointer"
+                    className="ms-add-menu-item w-full px-3 py-1.5 text-left text-[11px] flex items-center gap-2 hover:bg-white/5 cursor-pointer"
                   >
                     {LAYER_ICONS[type]}
                     <span>{label}</span>
@@ -1316,7 +1316,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                       setGraphProp(prop);
                       setSelectedKfId(null);
                     }}
-                    className="flex items-center justify-between px-2.5 py-1.5 rounded-[2px] text-[11px] cursor-pointer whitespace-nowrap"
+                    className={`ms-chip flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[2px] text-[11px] cursor-pointer whitespace-nowrap ${active ? 'is-active' : ''}`}
                     style={{
                       backgroundColor: active ? 'var(--ms-surface)' : 'transparent',
                       color: active ? 'var(--ms-accent)' : 'var(--ms-text-muted)',
@@ -1669,7 +1669,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                     <React.Fragment key={layer.id}>
                       <div className="ms-timeline-track-row flex" data-track-index={index} style={{ height: ROW_HEIGHT }}>
                         <div
-                          className="group sticky left-0 z-30 shrink-0 flex items-center gap-1 px-1.5 border-r border-b"
+                          className="ms-track-label group sticky left-0 z-30 shrink-0 flex items-center gap-1 px-1.5 border-r border-b"
                           style={{
                             width: labelWidth,
                             borderColor: 'var(--ms-border)',
@@ -1681,7 +1681,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                             type="button"
                             onClick={() => onUpdateLayer(layer.id, { visible: !layer.visible })}
                             aria-label={`${layer.visible ? 'Hide' : 'Show'} ${layer.name}`}
-                            className="p-1 rounded-[2px] hover:bg-white/10 cursor-pointer shrink-0"
+                            className="ms-icon-btn p-1 rounded-[2px] hover:bg-white/10 cursor-pointer shrink-0"
                             style={{ color: layer.visible ? 'var(--ms-text)' : 'var(--ms-text-dim)' }}
                           >
                             {layer.visible ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
@@ -1703,7 +1703,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                               {LAYER_ICONS[layer.type]}
                             </span>
                             <span
-                              className="truncate text-[11px] font-medium"
+                              className="ms-track-name truncate text-[11px] font-medium"
                               style={{ color: isSelected ? '#ffffff' : 'var(--ms-text)' }}
                             >
                               {layer.name}
@@ -1733,7 +1733,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                             type="button"
                             onClick={() => onUpdateLayer(layer.id, { expanded: !layer.expanded })}
                             aria-label={`Toggle keyframes for ${layer.name}`}
-                            className="p-1 rounded-[2px] hover:bg-white/10 cursor-pointer shrink-0"
+                            className="ms-icon-btn p-1 rounded-[2px] hover:bg-white/10 cursor-pointer shrink-0"
                             style={{ color: 'var(--ms-text-dim)' }}
                           >
                             {layer.expanded ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}

@@ -1109,7 +1109,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
           borderColor: 'var(--ms-border)',
         }}
       >
-        <div className="flex items-center gap-2 shrink-0 whitespace-nowrap">
+        <div className="ms-viewer-meta flex items-center gap-2 shrink-0 whitespace-nowrap">
           <span className="font-semibold">Composition</span>
           <span className="font-mono tabular-nums" style={{ color: 'var(--ms-text-muted)' }}>
             {project.width}×{project.height}
@@ -1121,7 +1121,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
           )}
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="ms-viewer-actions flex items-center gap-1.5 shrink-0">
           <select
             aria-label="Viewer color channel"
             value={channel}
@@ -1318,7 +1318,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
               <p className="text-[11px] text-slate-300 max-w-xs">
                 Add a layer or import media to begin compositing.
               </p>
-              <div className="flex flex-wrap items-center justify-center gap-2 mt-1">
+              <div className="ms-empty-actions flex flex-wrap items-center justify-center gap-2 mt-1">
                 <button
                   type="button"
                   onClick={() => onAddQuickLayer('text')}
@@ -1369,7 +1369,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
       {selectedLayer && (
         <div
           aria-label="Selected layer quick actions"
-          className="border-t px-3 py-1.5 flex flex-col gap-1.5 shrink-0"
+          className="ms-quick-strip border-t px-3 py-1.5 flex flex-col gap-1.5 shrink-0"
           style={{ backgroundColor: 'var(--ms-panel-alt)', borderColor: 'var(--ms-border)' }}
         >
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
@@ -1394,7 +1394,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
                     type="button"
                     onClick={() => onReorderLayer(selectedLayer.id, 'up')}
                     aria-label="Move layer forward"
-                    className="p-1 rounded-[2px] border cursor-pointer hover:bg-white/5"
+                    className="ms-icon-btn p-1 rounded-[2px] border cursor-pointer hover:bg-white/5"
                     style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel)' }}
                   >
                     <ArrowUp className="w-3 h-3" />
@@ -1403,7 +1403,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
                     type="button"
                     onClick={() => onReorderLayer(selectedLayer.id, 'down')}
                     aria-label="Move layer backward"
-                    className="p-1 rounded-[2px] border cursor-pointer hover:bg-white/5"
+                    className="ms-icon-btn p-1 rounded-[2px] border cursor-pointer hover:bg-white/5"
                     style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel)' }}
                   >
                     <ArrowDown className="w-3 h-3" />
@@ -1416,7 +1416,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
               <button
                 type="button"
                 onClick={() => setQuickPanel(quickPanel === 'move' ? 'none' : 'move')}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] border text-[11px] cursor-pointer"
+                className="ms-mini-btn inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] border text-[11px] cursor-pointer"
                 style={{
                   borderColor: quickPanel === 'move' ? 'var(--ms-accent)' : 'var(--ms-border)',
                   color: quickPanel === 'move' ? 'var(--ms-accent)' : 'var(--ms-text)',
@@ -1429,7 +1429,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
               <button
                 type="button"
                 onClick={() => setQuickPanel(quickPanel === 'style' ? 'none' : 'style')}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] border text-[11px] cursor-pointer"
+                className="ms-mini-btn inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] border text-[11px] cursor-pointer"
                 style={{
                   borderColor: quickPanel === 'style' ? 'var(--ms-accent)' : 'var(--ms-border)',
                   color: quickPanel === 'style' ? 'var(--ms-accent)' : 'var(--ms-text)',
@@ -1442,7 +1442,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
               <button
                 type="button"
                 onClick={() => setQuickPanel(quickPanel === 'border' ? 'none' : 'border')}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] border text-[11px] cursor-pointer"
+                className="ms-mini-btn inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] border text-[11px] cursor-pointer"
                 style={{
                   borderColor: quickPanel === 'border' ? 'var(--ms-accent)' : 'var(--ms-border)',
                   color: quickPanel === 'border' ? 'var(--ms-accent)' : 'var(--ms-text)',
@@ -1457,7 +1457,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
                   type="button"
                   onClick={() => onToggleKeyframe(selectedLayer.id, 'scale')}
                   aria-label="Add scale keyframe at playhead"
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] border text-[11px] cursor-pointer"
+                  className="ms-mini-btn inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] border text-[11px] cursor-pointer"
                   style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel)', color: '#f59e0b' }}
                 >
                   <Diamond className="w-3 h-3" />
@@ -1468,7 +1468,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
                 <button
                   type="button"
                   onClick={onOpenEffectsTab}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] border text-[11px] cursor-pointer"
+                  className="ms-mini-btn inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] border text-[11px] cursor-pointer"
                   style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel)' }}
                 >
                   <Sparkles className="w-3 h-3" />
@@ -1480,7 +1480,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
                   type="button"
                   onClick={() => onDuplicateLayer(selectedLayer.id)}
                   aria-label="Quick duplicate layer"
-                  className="p-1 rounded-[2px] border cursor-pointer"
+                  className="ms-icon-btn p-1 rounded-[2px] border cursor-pointer"
                   style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel)' }}
                 >
                   <Copy className="w-3 h-3" />
@@ -1491,7 +1491,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
                   type="button"
                   onClick={() => onDeleteLayer(selectedLayer.id)}
                   aria-label="Quick delete layer"
-                  className="p-1 rounded-[2px] border text-rose-400 cursor-pointer"
+                  className="ms-icon-btn p-1 rounded-[2px] border text-rose-400 cursor-pointer"
                   style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel)' }}
                 >
                   <Trash2 className="w-3 h-3" />
@@ -1505,7 +1505,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
               <button
                 type="button"
                 onClick={() => onUpdateLayerTransform(selectedLayer.id, { x: 0, y: 0 })}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] border cursor-pointer"
+                className="ms-mini-btn inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] border cursor-pointer"
                 style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel)' }}
               >
                 <Crosshair className="w-3 h-3" />
@@ -1518,7 +1518,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
                     rotation: Math.round((selectedLayer.transform.rotation + 45) * 10) / 10,
                   })
                 }
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] border cursor-pointer"
+                className="ms-mini-btn inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] border cursor-pointer"
                 style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel)' }}
               >
                 <RotateCw className="w-3 h-3" />
@@ -1535,7 +1535,7 @@ export const CompositionViewer: React.FC<CompositionViewerProps> = ({
                     opacity: 100,
                   })
                 }
-                className="px-2 py-0.5 rounded-[2px] border cursor-pointer"
+                className="ms-mini-btn px-2 py-0.5 rounded-[2px] border cursor-pointer"
                 style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel)' }}
               >
                 Reset Transform

@@ -128,14 +128,14 @@ export const ColorWorkspace: React.FC<ColorWorkspaceProps> = ({
 
   return (
     <div
-      className="border-t p-2.5 flex flex-col gap-2 max-h-64 overflow-y-auto shrink-0"
+      className="ms-dock ms-color-dock border-t p-2.5 flex flex-col gap-2 max-h-64 overflow-y-auto shrink-0"
       style={{ backgroundColor: 'var(--ms-panel)', borderColor: 'var(--ms-border)' }}
     >
       <div className="flex flex-wrap items-center justify-between gap-1.5">
         <span className="ms-label">Color</span>
         <div className="flex items-center gap-1.5">
           <div
-            className="flex items-center p-0.5 rounded-[2px] border text-[10px]"
+            className="ms-seg flex items-center p-0.5 rounded-[2px] border text-[10px]"
             style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
           >
             {(
@@ -150,7 +150,8 @@ export const ColorWorkspace: React.FC<ColorWorkspaceProps> = ({
                 key={m}
                 type="button"
                 onClick={() => setScopeMode(m)}
-                className="px-1.5 py-0.5 rounded-[2px] cursor-pointer"
+                aria-pressed={scopeMode === m}
+                className={`ms-seg-btn px-1.5 py-0.5 rounded-[2px] cursor-pointer ${scopeMode === m ? 'is-active' : ''}`}
                 style={{
                   backgroundColor: scopeMode === m ? 'var(--ms-surface)' : 'transparent',
                   color: scopeMode === m ? 'var(--ms-accent)' : 'var(--ms-text-muted)',

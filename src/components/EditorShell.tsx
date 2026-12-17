@@ -241,6 +241,11 @@ export const EditorShell: React.FC<EditorShellProps> = ({
   const switchWorkspace = (ws: WorkspaceId) => {
     if (ws !== 'Export') lastWorkspaceRef.current = ws;
     setWorkspace(ws);
+    if (ws === 'Color' || ws === 'Audio' || ws === 'Script' || ws === 'Nodes') {
+      // Color and Audio keep their controls in the bottom dock, and Script and
+      // Nodes use the full stage. On a phone the stage must stay visible.
+      setMobilePane('viewer');
+    }
     if (ws === 'Animation') {
       setShowGraphEditor(true);
     } else if (ws === 'Edit') {
@@ -1615,35 +1620,30 @@ export const EditorShell: React.FC<EditorShellProps> = ({
             </button>
           ))}
         </div>
-        {workspace !== 'Export' && workspace !== 'Script' && workspace !== 'Nodes' && (
-          <div
-            className="flex lg:hidden items-center p-0.5 rounded-[2px] border shrink-0"
-            style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel)' }}
-          >
-            <button
-              type="button"
-              onClick={() => setMobilePane('viewer')}
-              className="px-2 py-0.5 rounded-[2px] text-[11px] font-medium cursor-pointer"
-              style={{
-                backgroundColor: mobilePane === 'viewer' ? 'var(--ms-surface)' : 'transparent',
-                color: mobilePane === 'viewer' ? 'var(--ms-accent)' : 'var(--ms-text-muted)',
-              }}
-            >
-              Viewer
-            </button>
-            <button
-              type="button"
-              onClick={() => setMobilePane('inspector')}
-              className="px-2 py-0.5 rounded-[2px] text-[11px] font-medium cursor-pointer"
-              style={{
-                backgroundColor: mobilePane === 'inspector' ? 'var(--ms-surface)' : 'transparent',
-                color: mobilePane === 'inspector' ? 'var(--ms-accent)' : 'var(--ms-text-muted)',
-              }}
-            >
-              Panel
-            </button>
-          </div>
-        )}
+        {workspace !== 'Export' &&
+          workspace !== 'Script' &&
+          workspace !== 'Nodes' &&
+          workspace !== 'Color' &&
+          workspace !== 'Audio' && (
+            <div className="ms-pane-toggle">
+              <button
+                type="button"
+                onClick={() => setMobilePane('viewer')}
+                aria-pressed={mobilePane === 'viewer'}
+                className={`ms-pane-toggle-btn ${mobilePane === 'viewer' ? 'is-active' : ''}`}
+              >
+                Viewer
+              </button>
+              <button
+                type="button"
+                onClick={() => setMobilePane('inspector')}
+                aria-pressed={mobilePane === 'inspector'}
+                className={`ms-pane-toggle-btn ${mobilePane === 'inspector' ? 'is-active' : ''}`}
+              >
+                Panel
+              </button>
+            </div>
+          )}
       </div>
 
       {/* Main Editor Area */}

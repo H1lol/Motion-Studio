@@ -92,7 +92,7 @@ export const ShortcutsModal: React.FC<ShortcutsModalProps> = ({ open, onClose })
       }}
     >
       <div
-        className="w-full max-w-xl max-h-[86vh] rounded-[2px] border shadow-2xl flex flex-col overflow-hidden"
+        className="ms-dialog w-full max-w-xl max-h-[86vh] rounded-[2px] border shadow-2xl flex flex-col overflow-hidden"
         style={{
           backgroundColor: 'var(--ms-panel)',
           borderColor: 'var(--ms-border-strong)',
@@ -100,7 +100,7 @@ export const ShortcutsModal: React.FC<ShortcutsModalProps> = ({ open, onClose })
         }}
       >
         <div
-          className="flex items-center justify-between gap-2 px-3 h-8 border-b shrink-0"
+          className="ms-dialog-head flex items-center justify-between gap-2 px-3 h-8 border-b shrink-0"
           style={{ backgroundColor: 'var(--ms-panel-alt)', borderColor: 'var(--ms-border)' }}
         >
           <div className="flex items-center gap-1.5">

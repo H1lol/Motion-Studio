@@ -144,13 +144,14 @@ export const ExportWorkspace: React.FC<ExportWorkspaceProps> = ({
             </span>
           </div>
 
-          <div className="flex flex-wrap gap-1">
+          <div className="flex flex-wrap gap-1.5">
             {(['Social', 'YouTube', 'Broadcast', 'Master', 'Custom'] as const).map((p) => (
               <button
                 key={p}
                 type="button"
                 onClick={() => selectPreset(p)}
-                className="px-2 py-1 rounded-[2px] border text-[11px] font-medium cursor-pointer"
+                aria-pressed={preset === p}
+                className={`ms-chip px-2 py-1 rounded-[2px] border text-[11px] font-medium cursor-pointer ${preset === p ? 'is-active' : ''}`}
                 style={{
                   backgroundColor: preset === p ? 'var(--ms-surface)' : 'var(--ms-panel-alt)',
                   borderColor: preset === p ? 'var(--ms-accent)' : 'var(--ms-border)',

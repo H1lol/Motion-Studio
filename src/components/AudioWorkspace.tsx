@@ -92,7 +92,7 @@ export const AudioWorkspace: React.FC<AudioWorkspaceProps> = ({
 
   return (
     <div
-      className="border-t p-2.5 flex flex-col gap-2 max-h-64 overflow-y-auto shrink-0"
+      className="ms-dock ms-audio-dock border-t p-2.5 flex flex-col gap-2 max-h-64 overflow-y-auto shrink-0"
       style={{ backgroundColor: 'var(--ms-panel)', borderColor: 'var(--ms-border)' }}
     >
       <div className="flex flex-wrap items-center justify-between gap-1.5">
@@ -130,7 +130,7 @@ export const AudioWorkspace: React.FC<AudioWorkspaceProps> = ({
                 aria-label="Reset master clip indicator"
                 aria-pressed={clipped}
                 title={clipped ? 'Clipped — click reset' : 'Clip indicator'}
-                className="px-1 py-0 rounded-[2px] border text-[8px] font-mono cursor-pointer"
+                className="ms-mini-btn px-1 py-0 rounded-[2px] border text-[8px] font-mono cursor-pointer"
                 style={{
                   borderColor: clipped ? '#f43f5e' : 'var(--ms-border)',
                   backgroundColor: clipped ? 'rgba(244, 63, 94, 0.18)' : 'transparent',
@@ -209,7 +209,7 @@ export const AudioWorkspace: React.FC<AudioWorkspaceProps> = ({
                       onClick={() => onUpdateLayer(track.id, { solo: !track.solo })}
                       aria-label={`Solo ${track.name}`}
                       aria-pressed={track.solo}
-                      className="px-1 py-0.5 rounded-[2px] border text-[9px] font-bold cursor-pointer"
+                      className="ms-mini-btn px-1 py-0.5 rounded-[2px] border text-[9px] font-bold cursor-pointer"
                       style={{
                         borderColor: track.solo ? 'var(--ms-accent)' : 'var(--ms-border)',
                         color: track.solo ? 'var(--ms-accent)' : 'var(--ms-text-muted)',
@@ -222,7 +222,7 @@ export const AudioWorkspace: React.FC<AudioWorkspaceProps> = ({
                       onClick={() => onUpdateLayer(track.id, { muted: !track.muted })}
                       aria-label={`Mute ${track.name}`}
                       aria-pressed={track.muted}
-                      className="p-0.5 rounded-[2px] border cursor-pointer"
+                      className="ms-icon-btn p-0.5 rounded-[2px] border cursor-pointer"
                       style={{
                         borderColor: 'var(--ms-border)',
                         color: track.muted ? '#f43f5e' : 'var(--ms-text-muted)',

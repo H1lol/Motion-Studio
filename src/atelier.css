@@ -41,12 +41,17 @@
     var(--ms-bg) !important;
 }
 .ms-studio-v3 button { font-family: inherit; }
-.ms-studio-v3 button:focus-visible,
+.ms-studio-v3 button:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--ms-accent) 85%, white);
+  outline-offset: 2px;
+}
+/* Text fields show a soft ring instead of a hard outline. */
 .ms-studio-v3 input:focus-visible,
 .ms-studio-v3 select:focus-visible,
 .ms-studio-v3 textarea:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--ms-accent) 85%, white);
-  outline-offset: 2px;
+  outline: none;
+  border-color: color-mix(in srgb, var(--ms-accent) 72%, transparent) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ms-accent) 22%, transparent);
 }
 .ms-studio-v3 .ms-topbar {
   min-height: 58px !important;
@@ -567,4 +572,458 @@
     padding: 12px !important;
     gap: 14px !important;
   }
+}
+
+/* -------------------------------------------------------------------------
+   POLISH PASS: dialogs, phone sheets, touch targets and dense tool docks.
+   These rules come last so they refine the earlier Atelier rules.
+   ------------------------------------------------------------------------- */
+
+/* Shared helpers */
+.ms-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.ms-mini-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+.ms-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border-radius: 9px;
+  cursor: pointer;
+}
+.ms-chip.is-active {
+  background: color-mix(in srgb, var(--ms-accent) 16%, transparent) !important;
+  border-color: color-mix(in srgb, var(--ms-accent) 46%, transparent) !important;
+  color: var(--ms-accent) !important;
+}
+
+/* ---------- Dialogs: one Atelier surface for every modal ---------- */
+[role="dialog"] {
+  background-color: color-mix(in srgb, var(--ms-bg) 64%, transparent) !important;
+  -webkit-backdrop-filter: blur(8px) saturate(115%);
+  backdrop-filter: blur(8px) saturate(115%);
+}
+.ms-dialog {
+  position: relative;
+  border-radius: 18px !important;
+  border: 1px solid color-mix(in srgb, var(--ms-border-strong) 55%, transparent) !important;
+  background: linear-gradient(180deg, var(--ms-panel-alt), var(--ms-panel)) !important;
+  color: var(--ms-text) !important;
+  box-shadow:
+    0 28px 80px rgba(0, 0, 0, .5),
+    inset 0 1px rgba(255, 255, 255, .05) !important;
+  max-height: min(86dvh, 760px) !important;
+}
+.ms-dialog-head {
+  min-height: 52px !important;
+  height: auto !important;
+  padding: 0 12px 0 16px !important;
+  gap: 8px;
+  background: transparent !important;
+  border-color: color-mix(in srgb, var(--ms-border-strong) 32%, transparent) !important;
+}
+.ms-dialog-head h2 {
+  font-size: 15px !important;
+  font-weight: 700 !important;
+  letter-spacing: -.01em;
+}
+.ms-dialog-head > button[aria-label^="Close"] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--ms-border-strong) 35%, transparent);
+  background: color-mix(in srgb, var(--ms-surface) 55%, transparent);
+  color: var(--ms-text-muted);
+  cursor: pointer;
+}
+.ms-dialog-head > button[aria-label^="Close"]:hover {
+  color: var(--ms-text);
+  background: var(--ms-surface);
+}
+.ms-dialog-head > button[aria-label^="Close"] svg { width: 16px; height: 16px; }
+.ms-dialog .ms-label,
+.ms-dialog h3.ms-label {
+  font-size: 11px !important;
+  letter-spacing: .09em;
+  color: var(--ms-text-muted);
+}
+.ms-dialog [class*="text-[11px]"] { font-size: 12.5px !important; }
+.ms-dialog [class*="text-[10px]"] { font-size: 11.5px !important; }
+.ms-dialog [class*="text-[12px]"] { font-size: 13.5px !important; }
+.ms-dialog [class*="rounded-[2px]"] { border-radius: 10px !important; }
+.ms-dialog [class*="rounded-[3px]"] { border-radius: 12px !important; }
+.ms-dialog .ms-btn {
+  min-height: 40px;
+  padding-inline: 16px;
+  border-radius: 11px !important;
+  font-size: 12.5px !important;
+}
+.ms-dialog input:not([type="checkbox"]):not([type="range"]):not([type="color"]),
+.ms-dialog select {
+  min-height: 42px !important;
+  padding-inline: 11px !important;
+  border-radius: 10px !important;
+  border-color: color-mix(in srgb, var(--ms-border-strong) 42%, transparent) !important;
+  background-color: color-mix(in srgb, var(--ms-bg) 78%, var(--ms-panel)) !important;
+  color: var(--ms-text) !important;
+  font-size: 13px !important;
+}
+.ms-dialog input[type="color"] {
+  min-height: 42px;
+  border-radius: 10px !important;
+}
+.ms-dialog input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--ms-accent);
+}
+.ms-dialog kbd {
+  border-radius: 6px !important;
+  padding: 2px 6px !important;
+  font-size: 10.5px !important;
+  background: color-mix(in srgb, var(--ms-bg) 70%, var(--ms-panel)) !important;
+}
+
+/* Settings dialog */
+.ms-settings-tab {
+  border-radius: 9px !important;
+  transition: background-color .12s ease, color .12s ease;
+}
+.ms-settings-tab:hover {
+  background: color-mix(in srgb, var(--ms-surface) 55%, transparent) !important;
+}
+.ms-settings-tab.is-active {
+  font-weight: 700 !important;
+  box-shadow: inset 2px 0 0 var(--ms-accent);
+}
+.ms-accent-chip {
+  border-radius: 10px !important;
+}
+
+/* Command palette */
+.ms-dialog--palette { max-height: min(78dvh, 640px) !important; }
+.ms-dialog--palette .ms-dialog-head {
+  min-height: 56px !important;
+  padding: 6px 8px 6px 12px !important;
+}
+.ms-dialog--palette .ms-dialog-head input {
+  min-height: 42px !important;
+  padding-inline: 8px !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  font-size: 14px !important;
+}
+.ms-palette-list { padding: 4px 0 8px !important; }
+.ms-palette-cat {
+  padding: 10px 16px 4px !important;
+  font-size: 10.5px !important;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--ms-text-dim) !important;
+}
+.ms-palette-item {
+  min-height: 40px;
+  margin: 0 6px;
+  padding: 8px 12px !important;
+  border-radius: 9px !important;
+  font-size: 13px !important;
+}
+.ms-palette-item kbd { flex: 0 0 auto; }
+
+/* Add Layer / Add node menus */
+.ms-add-menu {
+  border-radius: 14px !important;
+  padding: 6px !important;
+  box-shadow: var(--ms-shadow-elevated) !important;
+  border-color: color-mix(in srgb, var(--ms-border-strong) 50%, transparent) !important;
+}
+.ms-add-menu-item {
+  min-height: 40px;
+  padding: 8px 10px !important;
+  border-radius: 9px !important;
+  font-size: 13px !important;
+}
+.ms-add-menu-item:hover {
+  background: color-mix(in srgb, var(--ms-accent) 12%, transparent) !important;
+}
+
+/* ---------- Home ---------- */
+@media (max-width: 640px) {
+  .ms-studio-home .ms-home-actions {
+    display: grid !important;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px !important;
+    width: 100%;
+  }
+  .ms-studio-home .ms-home-actions > .ms-btn {
+    width: 100%;
+    min-height: 46px;
+    height: auto;
+    padding: 10px 12px;
+    border-radius: 13px !important;
+    font-size: 13px;
+  }
+  .ms-studio-home .ms-home-actions > .ms-btn:first-child { grid-column: 1 / -1; }
+  .ms-studio-home .ms-home-actions > .ms-btn--accent {
+    box-shadow: 0 8px 24px color-mix(in srgb, var(--ms-accent) 28%, transparent);
+  }
+  .ms-studio-home .ms-template-grid [class*="text-[10px]"] { font-size: 11px !important; }
+  .ms-studio-home .ms-project-grid [class*="text-[10px]"] { font-size: 11px !important; }
+  .ms-studio-home .ms-project-grid [class*="text-[12px]"] { font-size: 13px !important; }
+  .ms-studio-home .ms-project-grid .ms-card-menu {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 10px !important;
+  }
+  .ms-studio-home .ms-card-menu svg { width: 16px; height: 16px; }
+}
+
+/* ---------- Dialogs on phones: bottom sheets ---------- */
+@media (max-width: 640px) {
+  [role="dialog"]:not([aria-label="Command Palette"]) {
+    align-items: flex-end !important;
+    padding: 0 !important;
+  }
+  .ms-dialog:not(.ms-dialog--palette) {
+    width: 100% !important;
+    max-width: 100% !important;
+    border-radius: 22px 22px 0 0 !important;
+    border-left: 0 !important;
+    border-right: 0 !important;
+    border-bottom: 0 !important;
+    max-height: min(88dvh, 860px) !important;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .ms-dialog:not(.ms-dialog--palette)::before {
+    content: "";
+    position: absolute;
+    top: 7px;
+    left: 50%;
+    width: 40px;
+    height: 4px;
+    margin-left: -20px;
+    border-radius: 99px;
+    background: color-mix(in srgb, var(--ms-text-dim) 60%, transparent);
+    pointer-events: none;
+  }
+  .ms-dialog:not(.ms-dialog--palette) .ms-dialog-head {
+    min-height: 58px !important;
+    padding-top: 14px !important;
+  }
+  [role="dialog"][aria-label="Command Palette"] {
+    padding: calc(10px + env(safe-area-inset-top)) 10px 12px !important;
+  }
+  .ms-dialog--palette { border-radius: 16px !important; }
+  .ms-dialog .ms-btn { min-height: 44px; font-size: 13px !important; }
+  .ms-dialog input:not([type="checkbox"]):not([type="range"]):not([type="color"]),
+  .ms-dialog select { min-height: 46px !important; font-size: 14px !important; }
+  .ms-palette-item { min-height: 46px; font-size: 13.5px !important; }
+  .ms-settings-tab {
+    min-height: 40px;
+    padding-inline: 12px !important;
+    font-size: 12.5px !important;
+  }
+  .ms-accent-chip { min-height: 40px; padding-inline: 12px !important; border-radius: 11px !important; }
+  .ms-add-menu { width: 200px !important; }
+  .ms-add-menu-item { min-height: 44px; font-size: 13.5px !important; }
+}
+
+/* ---------- Viewer toolbar and quick strip on phones ---------- */
+@media (max-width: 640px) {
+  .ms-studio-v3 .ms-viewer-toolbar {
+    height: 44px !important;
+    min-height: 44px !important;
+    padding: 0 6px !important;
+    overflow-x: auto;
+  }
+  .ms-studio-v3 .ms-viewer-toolbar .ms-viewer-meta { display: none !important; }
+  .ms-studio-v3 .ms-viewer-toolbar .ms-viewer-actions {
+    width: 100%;
+    justify-content: space-between;
+    gap: 3px !important;
+  }
+  .ms-studio-v3 .ms-viewer-toolbar .ms-viewer-actions select,
+  .ms-studio-v3 .ms-viewer-toolbar .ms-viewer-actions button {
+    min-height: 32px !important;
+    padding: 0 6px !important;
+    font-size: 10.5px !important;
+    gap: 3px;
+    border-radius: 9px !important;
+  }
+  .ms-studio-v3 .ms-viewer-toolbar .ms-viewer-actions select { padding-inline: 4px !important; }
+  .ms-studio-v3 .ms-viewer-toolbar .ms-viewer-actions button[aria-label="Toggle Viewer Grid"] {
+    min-width: 32px;
+    padding: 0 !important;
+  }
+  .ms-studio-v3 .ms-viewer-toolbar .ms-viewer-actions svg { width: 13px; height: 13px; }
+  .ms-studio-v3 .ms-empty-actions button {
+    min-height: 40px;
+    padding-inline: 14px !important;
+    border-radius: 10px !important;
+    font-size: 12.5px !important;
+  }
+  .ms-studio-v3 .ms-quick-strip { padding: 6px 8px !important; gap: 6px !important; }
+  .ms-studio-v3 .ms-quick-strip > div { gap: 6px !important; }
+  .ms-studio-v3 .ms-quick-strip select {
+    min-height: 34px;
+    max-width: 132px;
+    border-radius: 9px !important;
+    font-size: 12px !important;
+  }
+  .ms-studio-v3 .ms-quick-strip .ms-mini-btn {
+    min-height: 34px;
+    padding: 0 10px !important;
+    border-radius: 9px !important;
+    font-size: 12px !important;
+  }
+}
+
+/* ---------- Inspector on phones ---------- */
+@media (max-width: 640px) {
+  .ms-studio-v3 .ms-icon-btn {
+    min-width: 34px !important;
+    min-height: 34px !important;
+    padding: 0 !important;
+    border-radius: 9px !important;
+  }
+  .ms-studio-v3 .ms-icon-btn svg { width: 16px; height: 16px; }
+  .ms-studio-v3 .ms-mini-btn {
+    min-height: 34px;
+    padding: 0 10px !important;
+    border-radius: 9px !important;
+    font-size: 11.5px !important;
+  }
+  .ms-studio-v3 .ms-chip {
+    min-height: 34px;
+    padding: 0 12px !important;
+    border-radius: 9px !important;
+    font-size: 12px !important;
+  }
+  .ms-studio-v3 .ms-inspector-content .ms-transform-row {
+    height: auto !important;
+    min-height: 34px;
+    gap: 2px;
+  }
+  .ms-studio-v3 .ms-inspector-content .ms-layer-header { flex-wrap: nowrap; gap: 6px !important; }
+  .ms-studio-v3 .ms-inspector-content .ms-layer-header input { min-height: 38px; font-size: 13px !important; }
+  .ms-studio-v3 .ms-inspector-content [class*="text-[11px]"] { font-size: 12.5px !important; }
+  .ms-studio-v3 .ms-inspector-content [class*="text-[10px]"] { font-size: 11.5px !important; }
+  .ms-studio-v3 .ms-inspector-dock .ms-tab { font-size: 13px !important; }
+  .ms-studio-v3 .ms-inspector-content [class*="rounded-[2px]"],
+  .ms-studio-v3 .ms-inspector-content [class*="rounded-[3px]"] { border-radius: 10px !important; }
+}
+
+/* ---------- Color and Audio docks on phones ---------- */
+@media (max-width: 640px) {
+  .ms-studio-v3 .ms-dock {
+    padding: 10px 12px 12px !important;
+    gap: 10px !important;
+    flex: 0 0 clamp(240px, 38dvh, 360px) !important;
+    max-height: 42dvh !important;
+    min-height: 220px !important;
+    overflow-y: auto !important;
+  }
+  .ms-studio-v3 .ms-dock [class*="text-[10px]"],
+  .ms-studio-v3 .ms-dock [class*="text-[9px]"],
+  .ms-studio-v3 .ms-dock [class*="text-[8px]"] { font-size: 11px !important; }
+  .ms-studio-v3 .ms-dock [class*="rounded-[2px]"] { border-radius: 9px !important; }
+  .ms-studio-v3 .ms-dock .ms-btn { min-height: 34px; padding-inline: 10px !important; }
+  .ms-studio-v3 .ms-color-dock canvas { height: 72px !important; }
+  .ms-studio-v3 .ms-audio-dock > div:last-child { gap: 8px; }
+  .ms-studio-v3 .ms-audio-dock .w-44,
+  .ms-studio-v3 .ms-audio-dock .w-48 { width: 168px; }
+  .ms-studio-v3 .ms-seg { padding: 3px !important; border-radius: 10px !important; gap: 2px; }
+  .ms-studio-v3 .ms-seg-btn {
+    min-height: 32px !important;
+    padding: 0 10px !important;
+    border-radius: 8px !important;
+    font-size: 11.5px !important;
+    cursor: pointer;
+  }
+  .ms-studio-v3 .ms-seg-btn.is-active {
+    background: var(--ms-surface);
+    color: var(--ms-accent);
+    font-weight: 650;
+  }
+}
+
+/* ---------- Timeline, nodes and export on phones ---------- */
+@media (max-width: 640px) {
+  .ms-studio-v3 .ms-timeline-toolbar button { min-width: 36px; justify-content: center; }
+  .ms-studio-v3 .ms-nodes-bar {
+    height: auto !important;
+    min-height: 44px;
+    padding: 5px 8px !important;
+    gap: 8px;
+  }
+  .ms-studio-v3 .ms-nodes-bar .ms-btn { min-height: 34px !important; }
+  .ms-studio-v3 .ms-nodes-canvas .ms-icon-btn {
+    min-width: 30px !important;
+    min-height: 30px !important;
+    padding: 0 !important;
+  }
+  .ms-studio-v3 .ms-nodes-canvas .ms-icon-btn svg { width: 14px; height: 14px; }
+  .ms-studio-v3 .ms-nodes-canvas [class*="text-[10px]"] { font-size: 11px !important; }
+  .ms-studio-v3 .ms-editor-viewport > div > div:last-child [class*="text-[10px]"] { font-size: 11px !important; }
+}
+
+/* Timeline layer labels are tappable on phones. */
+@media (max-width: 640px) {
+  .ms-studio-v3 .ms-track-label { gap: 2px !important; padding-inline: 4px !important; }
+  .ms-studio-v3 .ms-track-label .ms-icon-btn { min-width: 30px !important; min-height: 30px !important; padding: 0 !important; }
+  .ms-studio-v3 .ms-track-label .ms-icon-btn svg { width: 15px; height: 15px; }
+  .ms-studio-v3 .ms-track-label .ms-track-name { font-size: 12.5px !important; }
+}
+
+/* Home buttons keep a comfortable size on desktop too. */
+.ms-studio-home .ms-btn {
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 11px !important;
+  font-size: 12.5px;
+}
+.ms-studio-home header .ms-btn { min-height: 38px; }
+
+/* Color swatches read as filled chips, not browser-default boxes. */
+.ms-dialog input[type="color"],
+.ms-inspector-content input[type="color"] {
+  padding: 4px !important;
+  border-radius: 10px !important;
+  background: color-mix(in srgb, var(--ms-bg) 78%, var(--ms-panel)) !important;
+  border-color: color-mix(in srgb, var(--ms-border-strong) 42%, transparent) !important;
+}
+.ms-inspector-content input[type="color"] { height: 34px !important; min-height: 34px !important; }
+.ms-dialog input[type="color"]::-webkit-color-swatch-wrapper,
+.ms-inspector-content input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+.ms-dialog input[type="color"]::-webkit-color-swatch,
+.ms-inspector-content input[type="color"]::-webkit-color-swatch { border: none; border-radius: 6px; }
+
+/* Very narrow phones: keep the whole viewer toolbar in one row. */
+@media (max-width: 380px) {
+  .ms-studio-v3 .ms-viewer-toolbar { padding-inline: 4px !important; }
+  .ms-studio-v3 .ms-viewer-toolbar .ms-viewer-actions { gap: 2px !important; }
+  .ms-studio-v3 .ms-viewer-toolbar .ms-viewer-actions select,
+  .ms-studio-v3 .ms-viewer-toolbar .ms-viewer-actions button {
+    padding: 0 5px !important;
+    font-size: 10px !important;
+  }
+  .ms-studio-v3 .ms-viewer-toolbar .ms-viewer-actions select { padding-inline: 3px !important; }
+  .ms-studio-v3 .ms-viewer-toolbar .ms-viewer-actions button svg { display: none; }
+  .ms-studio-v3 .ms-viewer-toolbar .ms-viewer-actions button[aria-label="Toggle Viewer Grid"] svg { display: block; }
 }

@@ -100,7 +100,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
         type="button"
         onClick={() => onToggleKeyframe(selectedLayer.id, prop)}
         aria-label={`Toggle keyframe for ${prop}`}
-        className="p-1 rounded-[2px] hover:bg-white/5 cursor-pointer shrink-0"
+        className="ms-icon-btn p-1 rounded-[2px] hover:bg-white/5 cursor-pointer shrink-0"
         style={{
           color: hasKfAtTime
             ? '#f59e0b'
@@ -160,7 +160,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             ) : (
               <>
                 {/* Layer Header */}
-                <div className="flex items-center justify-between gap-1.5 pb-3 border-b" style={{ borderColor: 'var(--ms-border)' }}>
+                <div className="ms-layer-header flex items-center justify-between gap-1.5 pb-3 border-b" style={{ borderColor: 'var(--ms-border)' }}>
                   <input
                     aria-label="Layer name"
                     value={selectedLayer.name}
@@ -177,7 +177,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                         type="button"
                         onClick={() => onReorderLayer(selectedLayer.id, 'up')}
                         aria-label="Move layer forward"
-                        className="p-1 rounded-[2px] border cursor-pointer hover:bg-white/5"
+                        className="ms-icon-btn p-1 rounded-[2px] border cursor-pointer hover:bg-white/5"
                         style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
                       >
                         <ArrowUp className="w-3.5 h-3.5" />
@@ -186,7 +186,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                         type="button"
                         onClick={() => onReorderLayer(selectedLayer.id, 'down')}
                         aria-label="Move layer backward"
-                        className="p-1 rounded-[2px] border cursor-pointer hover:bg-white/5"
+                        className="ms-icon-btn p-1 rounded-[2px] border cursor-pointer hover:bg-white/5"
                         style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
                       >
                         <ArrowDown className="w-3.5 h-3.5" />
@@ -197,7 +197,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                     type="button"
                     onClick={() => onDuplicateLayer(selectedLayer.id)}
                     aria-label="Duplicate layer"
-                    className="p-2 rounded-[2px] border cursor-pointer"
+                    className="ms-icon-btn p-2 rounded-[2px] border cursor-pointer"
                     style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
                   >
                     <Copy className="w-3.5 h-3.5" />
@@ -206,7 +206,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                     type="button"
                     onClick={() => onDeleteLayer(selectedLayer.id)}
                     aria-label="Delete layer"
-                    className="p-2 rounded-[2px] border text-rose-400 cursor-pointer"
+                    className="ms-icon-btn p-2 rounded-[2px] border text-rose-400 cursor-pointer"
                     style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -231,7 +231,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                           }
                         }}
                         aria-label="Center position"
-                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[2px] border text-[10px] cursor-pointer hover:bg-white/5"
+                        className="ms-mini-btn inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[2px] border text-[10px] cursor-pointer hover:bg-white/5"
                         style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
                       >
                         <Crosshair className="w-2.5 h-2.5" />
@@ -262,7 +262,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                           }
                         }}
                         aria-label="Reset transform"
-                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[2px] border text-[10px] cursor-pointer hover:bg-white/5"
+                        className="ms-mini-btn inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[2px] border text-[10px] cursor-pointer hover:bg-white/5"
                         style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
                       >
                         <RotateCcw className="w-2.5 h-2.5" />
@@ -296,13 +296,13 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 
                     return (
                       <div key={prop} className="flex flex-col">
-                        <div className="flex items-center gap-1 h-6">
+                        <div className="ms-transform-row flex items-center gap-1 h-6">
                           {renderKeyframeButton(prop)}
                           <button
                             type="button"
                             onClick={() => setOpenExprProp(openExprProp === prop ? null : prop)}
                             aria-label={`Edit expression for ${prop}`}
-                            className="p-1 rounded-[2px] hover:bg-white/5 cursor-pointer"
+                            className="ms-icon-btn p-1 rounded-[2px] hover:bg-white/5 cursor-pointer"
                             style={{ color: exprActive ? '#38bdf8' : 'var(--ms-text-dim)' }}
                           >
                             <FunctionSquare className="w-3 h-3" />
@@ -704,7 +704,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                           ],
                         })
                       }
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded-[2px] border text-[11px] cursor-pointer"
+                      className="ms-mini-btn inline-flex items-center gap-1 px-2 py-1 rounded-[2px] border text-[11px] cursor-pointer"
                       style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
                     >
                       <Plus className="w-3 h-3" />
@@ -806,7 +806,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                           type="button"
                           onClick={() => onToggleEffect(selectedLayer.id, fx.id)}
                           aria-label={`Toggle ${fx.name}`}
-                          className="p-1 rounded-[2px] cursor-pointer"
+                          className="ms-icon-btn p-1 rounded-[2px] cursor-pointer"
                         >
                           {fx.enabled ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5 opacity-40" />}
                         </button>
@@ -814,7 +814,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                           type="button"
                           onClick={() => onRemoveEffect(selectedLayer.id, fx.id)}
                           aria-label={`Remove ${fx.name}`}
-                          className="p-1 rounded-[2px] text-rose-400 cursor-pointer"
+                          className="ms-icon-btn p-1 rounded-[2px] text-rose-400 cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -873,7 +873,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                     key={cat}
                     type="button"
                     onClick={() => setFxCategory(cat)}
-                    className="px-2 py-1 rounded-[2px] text-[11px] cursor-pointer"
+                    aria-pressed={fxCategory === cat}
+                    className={`ms-chip px-2 py-1 rounded-[2px] text-[11px] cursor-pointer ${fxCategory === cat ? 'is-active' : ''}`}
                     style={{
                       backgroundColor: fxCategory === cat ? 'var(--ms-surface)' : 'transparent',
                       color: fxCategory === cat ? 'var(--ms-accent)' : 'var(--ms-text-muted)',
@@ -909,7 +910,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                           if (!selectedLayer) return;
                           onAddEffect(selectedLayer.id, instantiateEffect(fx));
                         }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[2px] border text-[11px] font-medium cursor-pointer disabled:opacity-40 shrink-0"
+                        className="ms-mini-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-[2px] border text-[11px] font-medium cursor-pointer disabled:opacity-40 shrink-0"
                         style={{
                           borderColor: available ? 'var(--ms-accent)' : 'var(--ms-border)',
                           color: available ? 'var(--ms-accent)' : 'var(--ms-text-muted)',
@@ -935,7 +936,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               <button
                 type="button"
                 onClick={() => mediaInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[2px] text-[11px] font-medium cursor-pointer"
+                className="ms-mini-btn inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[2px] text-[11px] font-medium cursor-pointer"
                 style={{ backgroundColor: 'var(--ms-accent)', color: 'var(--ms-accent-fg)' }}
               >
                 <Upload className="w-3.5 h-3.5" />
@@ -980,7 +981,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                     <button
                       type="button"
                       onClick={() => onAddMediaToTimeline(asset)}
-                      className="px-2.5 py-1 rounded-[2px] border text-[11px] font-medium cursor-pointer shrink-0"
+                      className="ms-mini-btn px-2.5 py-1 rounded-[2px] border text-[11px] font-medium cursor-pointer shrink-0"
                       style={{ borderColor: 'var(--ms-accent)', color: 'var(--ms-accent)' }}
                     >
                       Add
