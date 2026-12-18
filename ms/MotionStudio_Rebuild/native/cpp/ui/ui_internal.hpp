@@ -16,6 +16,19 @@ enum class Icon : uint8_t {
   ChevronRight,
   ArrowLeft,
   Plus,
+  Cursor,
+  Activity,
+  Layers,
+  Branch,
+  Cube,
+  Palette,
+  Code,
+  Download,
+  Play,
+  Pause,
+  Loop,
+  StepBack,
+  StepForward,
 };
 
 /** Draws a stroke icon centred inside `box`. `weight` is the stroke width. */

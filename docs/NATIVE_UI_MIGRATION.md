@@ -54,24 +54,36 @@ commands (rounded rects, gradients, lines, rings, glows, text) and records
   web screenshots. No Android SDK/NDK/JDK in this VM, so the APK was not built
   here; CI builds the new sources through `ms_core`.
 
+### Step 2 — Editor shell, viewer and transport (done, not yet in the APK)
+
+- `ui/ui_editor.cpp`: top bar (Back, logo image, project title, Export
+  button), scrollable workspace tab strip (Edit, Animation, Compositing,
+  Nodes, 3D, Color, Audio, Script) with auto-scroll to the active tab and
+  drag scrolling, viewer with composition canvas and animated title preview,
+  transport bar (timecode, previous/next frame, Play/Pause, loop), and the
+  Export panel (format, resolution, frame rate, duration). Nodes, 3D, Color,
+  Audio and Script show a placeholder card until they are ported.
+- `App`: workspace state, playhead (`current_time`), Play/Pause, step frame,
+  loop, `tick(dt)` playback advance, Export toggle that returns to the last
+  workspace, Escape closes Export first.
+- `ui/ui_icons.cpp`: added cursor, activity, layers, branch, cube, palette,
+  code, download, play, pause, loop and step icons.
+- Tests in `ms_ui_test`: top bar, tabs, strip drag, Export round-trip,
+  transport behaviour, small-phone fit, Editor software render.
+
 ### Next steps
 
-1. **Editor shell** (C++): top bar, project title, workspace tab strip with
-   horizontal scroll, Export button; Viewer / Panel pane toggle on phones.
-2. **Viewer + transport**: checker backdrop, composition canvas, playhead
-   timecode, Play / step / loop, zoom chips, quick layer strip. The frame
-   comes from the existing C++ renderer, not from a second pipeline.
-3. **Timeline + graph editor**: ruler, tracks, clips, playhead, drag / trim,
+1. **Timeline + graph editor**: ruler, tracks, clips, playhead, drag / trim,
    long-press menus, keyframe curve editor.
-4. **Inspector + New Project / Settings in the editor**.
-5. **Workspaces**: Compositing, Nodes, 3D, Color (scopes), Audio (mixer),
-   Script (embedded Python coming with the runtime step), Export.
-6. **State bridge**: connect `App` actions to the C++ engine's project session
-   (open, save, undo, render frame).
-7. **Android shell**: NativeActivity + EGL/GLES backend + input (touch,
+2. **Inspector** and the quick layer strip under the viewer.
+3. **Workspaces**: Nodes, 3D, Color (scopes), Audio (mixer), Script (embedded
+   Python coming with the runtime step).
+4. **State bridge**: connect `App` actions to the C++ engine's project session
+   (open, save, undo, render frame into the viewer canvas).
+5. **Android shell**: NativeActivity + EGL/GLES backend + input (touch,
    keyboard text via `InputConnection`), move the fonts into assets, drop the
    WebView and the Vite/npm Gradle tasks, then delete `src/` TS/JS.
-8. **Python**: embed CPython for the Script workspace (planned separately in
+6. **Python**: embed CPython for the Script workspace (planned separately in
    `docs/PYTHON_SCRIPTING_AND_TERMINAL_PLAN.md`).
 
 ## Build / preview (desktop)

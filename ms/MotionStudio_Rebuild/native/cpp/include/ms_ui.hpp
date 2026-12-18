@@ -187,6 +187,19 @@ void render_software(const DrawList& list, ImageBuffer& target);
 enum class Screen : uint8_t { Home, Editor };
 enum class Sheet : uint8_t { None, NewProject, Settings };
 
+/** Editor workspaces. Export is opened by the top-bar button, not a tab. */
+enum class Workspace : uint8_t {
+  Edit,
+  Animation,
+  Compositing,
+  Nodes,
+  Stage3D,
+  Color,
+  Audio,
+  Script,
+  Export,
+};
+
 struct PresetInfo {
   const char* name;
   int width;
@@ -228,6 +241,11 @@ enum Action : int {
   ActHomeSearch,
   ActTemplate,
   ActBackHome,
+  ActWorkspace,   // param = Workspace index (tab strip)
+  ActExport,      // top-bar Export / Close button
+  ActPlayToggle,
+  ActStepFrame,   // param = -1 or +1
+  ActLoopToggle,
 };
 
 /**
@@ -252,6 +270,15 @@ class App {
   // Editor state (the workspace views are added step by step).
   std::string project_title = "Title Reveal";
   std::string template_id;
+  Workspace workspace = Workspace::Edit;
+  Workspace last_workspace = Workspace::Edit;  // Export returns here
+  float current_time = 0.f;                    // playhead, seconds
+  bool is_playing = false;
+  bool loop = true;
+  float ws_scroll = 0.f;      // workspace tab strip scroll, dp
+  float ws_scroll_max = 0.f;  // filled by layout_editor()
+  bool ws_show_active = false; // scroll the active tab into view on next layout
+  Rect ws_bar_rect{};         // workspace strip bounds, filled by layout_editor()
 
   // Frame output.
   std::vector<Hit> hits;
@@ -272,6 +299,9 @@ class App {
   void key_backspace();
   void key_escape();
 
+  /** Advances playback (seconds). The platform calls this once per frame. */
+  void tick(float dt);
+
   /** Applies an action directly (used by tests and hardware keys). */
   void dispatch(int action, int param = 0);
 
@@ -283,6 +313,10 @@ class App {
   int pressed_param_ = -1;
   bool name_focus_ = true;
   bool name_error_ = false;
+  bool ws_drag_ = false;         // finger is on the workspace strip
+  bool ws_drag_active_ = false;  // finger moved enough to scroll
+  float ws_down_x_ = 0.f;
+  float ws_down_scroll_ = 0.f;
 
   void add_hit(Rect r, int action, int param = 0);
   int hit_at(float x, float y) const;

@@ -76,6 +76,98 @@ void draw_icon(DrawList& dl, Icon icon, Rect box, Colour c, float weight) {
       L(3.5f, 14.8f, 8.2f, 14.8f);
       L(15.8f, 14.8f, 20.5f, 14.8f);
       break;
+    case Icon::Cursor:
+      L(5, 3, 5, 18.5f);
+      L(5, 18.5f, 9.2f, 14.6f);
+      L(9.2f, 14.6f, 11.8f, 20.2f);
+      L(11.8f, 20.2f, 14.3f, 19.1f);
+      L(14.3f, 19.1f, 11.7f, 13.6f);
+      L(11.7f, 13.6f, 17.2f, 13.6f);
+      L(17.2f, 13.6f, 5, 3);
+      break;
+    case Icon::Activity:
+      L(3, 12, 7, 12);
+      L(7, 12, 10, 5);
+      L(10, 5, 14, 19);
+      L(14, 19, 17, 12);
+      L(17, 12, 21, 12);
+      break;
+    case Icon::Layers:
+      L(12, 3, 21, 8);
+      L(21, 8, 12, 13);
+      L(12, 13, 3, 8);
+      L(3, 8, 12, 3);
+      L(3, 12, 12, 17);
+      L(12, 17, 21, 12);
+      L(3, 16, 12, 21);
+      L(12, 21, 21, 16);
+      break;
+    case Icon::Branch:
+      dl.ring(X(6), Y(5), 2.6f * s, weight, c);
+      dl.ring(X(6), Y(19), 2.6f * s, weight, c);
+      dl.ring(X(18), Y(12), 2.6f * s, weight, c);
+      L(6, 7.6f, 6, 16.4f);
+      L(8.4f, 6.2f, 15.6f, 10.8f);
+      L(8.4f, 17.8f, 15.6f, 13.2f);
+      break;
+    case Icon::Cube:
+      L(12, 3, 20, 7.5f);
+      L(20, 7.5f, 20, 16.5f);
+      L(20, 16.5f, 12, 21);
+      L(12, 21, 4, 16.5f);
+      L(4, 16.5f, 4, 7.5f);
+      L(4, 7.5f, 12, 3);
+      L(12, 12, 20, 7.5f);
+      L(12, 12, 4, 7.5f);
+      L(12, 12, 12, 21);
+      break;
+    case Icon::Palette:
+      dl.ring(X(12), Y(12), 8.6f * s, weight, c);
+      dl.circle(X(8.4f), Y(10.2f), 1.5f * s, c);
+      dl.circle(X(12), Y(7.6f), 1.5f * s, c);
+      dl.circle(X(15.6f), Y(10.2f), 1.5f * s, c);
+      dl.circle(X(14.6f), Y(15.6f), 1.5f * s, c);
+      break;
+    case Icon::Code:
+      L(8, 7, 3.5f, 12);
+      L(3.5f, 12, 8, 17);
+      L(16, 7, 20.5f, 12);
+      L(20.5f, 12, 16, 17);
+      L(13.6f, 5, 10.4f, 19);
+      break;
+    case Icon::Download:
+      L(12, 3, 12, 15);
+      L(7, 10.5f, 12, 15.5f);
+      L(17, 10.5f, 12, 15.5f);
+      L(4, 19.5f, 20, 19.5f);
+      break;
+    case Icon::Play:
+      L(7.5f, 4.5f, 19, 12);
+      L(19, 12, 7.5f, 19.5f);
+      L(7.5f, 19.5f, 7.5f, 4.5f);
+      break;
+    case Icon::Pause:
+      L(8.5f, 5, 8.5f, 19);
+      L(15.5f, 5, 15.5f, 19);
+      break;
+    case Icon::Loop:
+      L(4, 8, 19, 8);
+      L(15.5f, 4.5f, 19, 8);
+      L(15.5f, 11.5f, 19, 8);
+      L(20, 16, 5, 16);
+      L(8.5f, 12.5f, 5, 16);
+      L(8.5f, 19.5f, 5, 16);
+      break;
+    case Icon::StepBack:
+      L(15, 6, 9, 12);
+      L(9, 12, 15, 18);
+      L(6, 6, 6, 18);
+      break;
+    case Icon::StepForward:
+      L(9, 6, 15, 12);
+      L(15, 12, 9, 18);
+      L(18, 6, 18, 18);
+      break;
   }
 }
 

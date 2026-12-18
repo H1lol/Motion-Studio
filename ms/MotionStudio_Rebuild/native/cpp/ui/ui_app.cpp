@@ -1,5 +1,6 @@
 #include "ui_internal.hpp"
 #include <algorithm>
+#include <cmath>
 
 namespace ms {
 namespace ui {
@@ -37,6 +38,7 @@ int App::hit_at(float x, float y) const {
 void App::layout(DrawList& list, float w, float h) {
   list.clear();
   hits.clear();
+  ws_bar_rect = {};
   if (screen == Screen::Home)
     layout_home(*this, list, w, h);
   else
@@ -46,6 +48,15 @@ void App::layout(DrawList& list, float w, float h) {
 }
 
 bool App::pointer_down(float x, float y) {
+  // Any finger on the workspace strip can scroll it or tap a tab.
+  if (screen == Screen::Editor && ws_bar_rect.contains(x, y)) {
+    ws_drag_ = true;
+    ws_drag_active_ = false;
+    ws_down_x_ = x;
+    ws_down_scroll_ = ws_scroll;
+    pressed_action_ = pressed_param_ = -1;
+    return true;
+  }
   const int i = hit_at(x, y);
   pressed_action_ = i >= 0 ? hits[i].action : -1;
   pressed_param_ = i >= 0 ? hits[i].param : -1;
@@ -55,6 +66,18 @@ bool App::pointer_down(float x, float y) {
 }
 
 bool App::pointer_up(float x, float y) {
+  if (ws_drag_) {
+    const bool tap = !ws_drag_active_;
+    ws_drag_ = ws_drag_active_ = false;
+    if (tap) {
+      const int i = hit_at(x, y);
+      if (i >= 0 && hits[i].action == ActWorkspace) {
+        dispatch(hits[i].action, hits[i].param);
+        return true;
+      }
+    }
+    return false;
+  }
   const int i = hit_at(x, y);
   const int a = pressed_action_, p = pressed_param_;
   pressed_action_ = pressed_param_ = -1;
@@ -66,6 +89,15 @@ bool App::pointer_up(float x, float y) {
 }
 
 bool App::pointer_move(float x, float y) {
+  if (ws_drag_) {
+    if (!ws_drag_active_ && std::fabs(x - ws_down_x_) > 6.f) ws_drag_active_ = true;
+    if (ws_drag_active_) {
+      ws_scroll = std::max(0.f, std::min(ws_down_scroll_ - (x - ws_down_x_), ws_scroll_max));
+      needs_frame = true;
+      return true;
+    }
+    return false;
+  }
   (void)x;
   (void)y;
   return false;
@@ -92,9 +124,30 @@ void App::key_escape() {
     sheet = Sheet::None;
     needs_frame = true;
   } else if (screen == Screen::Editor) {
-    screen = Screen::Home;
+    is_playing = false;
+    if (workspace == Workspace::Export) {
+      workspace = last_workspace;
+      ws_show_active = true;
+    } else {
+      screen = Screen::Home;
+    }
     needs_frame = true;
   }
+}
+
+void App::tick(float dt) {
+  if (screen != Screen::Editor || !is_playing || dt <= 0.f) return;
+  const float dur = static_cast<float>(std::max(1, duration));
+  current_time += dt;
+  if (current_time >= dur) {
+    if (loop)
+      current_time = std::fmod(current_time, dur);
+    else {
+      current_time = dur;
+      is_playing = false;
+    }
+  }
+  needs_frame = true;
 }
 
 void App::dispatch(int action, int param) {
@@ -127,8 +180,15 @@ void App::dispatch(int action, int param) {
       const size_t b = project_name.find_last_not_of(" \t\r\n");
       project_title = project_name.substr(a, b - a + 1);
       project_name = project_title;
+      template_id.clear();
       sheet = Sheet::None;
       screen = Screen::Editor;
+      workspace = last_workspace = Workspace::Edit;
+      current_time = 0.f;
+      is_playing = false;
+      loop = true;
+      ws_scroll = 0.f;
+      ws_show_active = false;
       break;
     }
     case ActPresetCycle: {
@@ -166,14 +226,64 @@ void App::dispatch(int action, int param) {
       if (param >= 0 && param < static_cast<int>(tpls.size())) {
         template_id = tpls[param].id;
         project_title = tpls[param].title;
+        if (template_id == "vertical-story")
+          duration = 10;
+        else if (template_id == "end-card")
+          duration = 5;
+        else
+          duration = 6;
+        fps = 30;
         sheet = Sheet::None;
         screen = Screen::Editor;
+        workspace = last_workspace = Workspace::Edit;
+        current_time = 0.f;
+        is_playing = false;
+        loop = true;
+        ws_scroll = 0.f;
+        ws_show_active = false;
       }
       break;
     }
+    case ActWorkspace:
+      if (param >= 0 && param < static_cast<int>(Workspace::Export)) {
+        workspace = static_cast<Workspace>(param);
+        last_workspace = workspace;
+        is_playing = false;
+        ws_show_active = true;
+      }
+      break;
+    case ActExport:
+      if (workspace == Workspace::Export) {
+        workspace = last_workspace;
+        ws_show_active = true;
+      } else {
+        last_workspace = workspace;
+        workspace = Workspace::Export;
+      }
+      is_playing = false;
+      break;
+    case ActPlayToggle:
+      if (is_playing)
+        is_playing = false;
+      else {
+        if (current_time >= static_cast<float>(std::max(1, duration)) - 1e-4f) current_time = 0.f;
+        is_playing = true;
+      }
+      break;
+    case ActStepFrame: {
+      is_playing = false;
+      const float f = static_cast<float>(std::max(1, fps));
+      const float dur = static_cast<float>(std::max(1, duration));
+      current_time = std::max(0.f, std::min(dur, current_time + static_cast<float>(param) / f));
+      break;
+    }
+    case ActLoopToggle:
+      loop = !loop;
+      break;
     case ActBackHome:
       screen = Screen::Home;
       sheet = Sheet::None;
+      is_playing = false;
       break;
     case ActHomeOpen:
     case ActHomeImport:

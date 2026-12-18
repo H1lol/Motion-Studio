@@ -3,6 +3,8 @@
 //   ms_ui_preview --width 390 --height 844 --out /tmp/ui.rgba
 //                 [--fonts DIR] [--light] [--screen home|editor]
 //                 [--sheet newproject|settings] [--title TEXT]
+//                 [--ws edit|animation|compositing|nodes|3d|color|audio|script|export]
+//                 [--time SECONDS] [--playing]
 //                 [--tap X,Y ...] [--type TEXT] [--backspaces N]
 //
 // Writes width*height*4 raw RGBA bytes. Convert with
@@ -50,6 +52,17 @@ int main(int argc, char** argv) {
         app.sheet = Sheet::Settings;
     } else if (a == "--title") {
       app.project_title = next();
+    } else if (a == "--ws") {
+      const std::string s = next();
+      static const char* names[] = {"edit", "animation", "compositing", "nodes",
+                                    "3d",   "color",     "audio",       "script",
+                                    "export"};
+      for (int k = 0; k < 9; ++k)
+        if (s == names[k]) app.workspace = static_cast<Workspace>(k);
+    } else if (a == "--time") {
+      app.current_time = std::stof(next());
+    } else if (a == "--playing") {
+      app.is_playing = true;
     } else if (a == "--type") {
       type_text = next();
     } else if (a == "--backspaces") {

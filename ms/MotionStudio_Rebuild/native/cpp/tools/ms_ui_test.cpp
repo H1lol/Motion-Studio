@@ -228,6 +228,156 @@ int main() {
           "New Project sheet fits a landscape phone");
   }
 
+  // -------------------------------------------------------- editor shell ---
+  {
+    App ed;
+    DrawList edl;
+    ed.dispatch(ActOpenNewProject);
+    ed.layout(edl, W, H);
+    tap_hit(ed, find_hit(ed, ActSheetCreate), edl, W, H);
+    CHECK(ed.screen == Screen::Editor, "editor opens for the shell checks");
+    ed.layout(edl, W, H);
+    CHECK(find_hit(ed, ActBackHome) != nullptr, "editor top bar has Back");
+    CHECK(find_hit(ed, ActExport) != nullptr, "editor top bar has Export");
+    CHECK(find_hit(ed, ActPlayToggle) != nullptr, "transport has Play");
+    CHECK(find_hit(ed, ActStepFrame, -1) != nullptr && find_hit(ed, ActStepFrame, 1) != nullptr,
+          "transport has previous/next frame buttons");
+    CHECK(find_hit(ed, ActLoopToggle) != nullptr, "transport has a loop toggle");
+    {
+      bool has_title = false, has_logo = false, has_tc = false;
+      for (const DrawCmd& c : edl.cmds) {
+        if (c.type == CmdType::Text && c.text == ed.project_title) has_title = true;
+        if (c.type == CmdType::Image && c.image == "logo") has_logo = true;
+        if (c.type == CmdType::Text && c.text == "00:00:00:00") has_tc = true;
+      }
+      CHECK(has_title, "editor top bar draws the project title");
+      CHECK(has_logo, "editor top bar draws the logo image");
+      CHECK(has_tc, "transport shows the start timecode");
+    }
+    CHECK(ed.workspace == Workspace::Edit, "editor opens in the Edit workspace");
+    for (int i = 0; i < 4; ++i)
+      CHECK(find_hit(ed, ActWorkspace, i) != nullptr, "visible workspace tab is hit-testable");
+    const Hit* anim = find_hit(ed, ActWorkspace, static_cast<int>(Workspace::Animation));
+    if (anim) tap_hit(ed, anim, edl, W, H);
+    CHECK(ed.workspace == Workspace::Animation, "tapping Animation switches workspace");
+    CHECK(find_hit(ed, ActPlayToggle) != nullptr, "Animation keeps the viewer and transport");
+
+    // The strip scrolls by drag so the last tabs stay reachable on a phone.
+    const float strip_y = ed.ws_bar_rect.cy();
+    ed.layout(edl, W, H);
+    ed.pointer_down(320.f, strip_y);
+    ed.pointer_move(200.f, strip_y);
+    ed.pointer_move(80.f, strip_y);
+    ed.pointer_up(80.f, strip_y);
+    ed.layout(edl, W, H);
+    CHECK(ed.ws_scroll > 0.f, "dragging the workspace strip scrolls it");
+    const Hit* script_tab = find_hit(ed, ActWorkspace, static_cast<int>(Workspace::Script));
+    CHECK(script_tab != nullptr, "Script tab is reachable after scrolling");
+    if (script_tab) {
+      CHECK(script_tab->rect.x >= 0.f && script_tab->rect.right() <= W,
+            "scrolled Script tab sits on screen");
+      tap_hit(ed, script_tab, edl, W, H);
+    }
+    CHECK(ed.workspace == Workspace::Script, "tapping Script switches workspace");
+    ed.layout(edl, W, H);
+    {
+      bool has_script_title = false;
+      for (const DrawCmd& c : edl.cmds)
+        if (c.type == CmdType::Text && c.text == "Script") has_script_title = true;
+      CHECK(has_script_title, "Script workspace draws its card title");
+      CHECK(find_hit(ed, ActPlayToggle) == nullptr, "Script workspace hides the transport");
+    }
+
+    // Export opens from the top bar and returns to the workspace it came from.
+    ed.layout(edl, W, H);
+    tap_hit(ed, find_hit(ed, ActExport), edl, W, H);
+    CHECK(ed.workspace == Workspace::Export, "Export button opens the Export panel");
+    ed.layout(edl, W, H);
+    {
+      bool has_export = false;
+      for (const DrawCmd& c : edl.cmds)
+        if (c.type == CmdType::Text && c.text == "Export composition") has_export = true;
+      CHECK(has_export, "Export panel draws its export card");
+    }
+    tap_hit(ed, find_hit(ed, ActExport), edl, W, H);
+    CHECK(ed.workspace == Workspace::Script, "Export button closes back to the last workspace");
+    ed.dispatch(ActExport);
+    ed.key_escape();
+    CHECK(ed.workspace == Workspace::Script, "Escape closes Export before leaving the editor");
+    ed.key_escape();
+    CHECK(ed.screen == Screen::Home, "Escape on a workspace goes back to Home");
+
+    // Transport behaviour on a fresh editor.
+    App tr;
+    DrawList tdl;
+    tr.dispatch(ActTemplate, 0);
+    CHECK(tr.duration == 6 && tr.fps == 30, "template sets duration and fps");
+    tr.layout(tdl, W, H);
+    tap_hit(tr, find_hit(tr, ActPlayToggle), tdl, W, H);
+    CHECK(tr.is_playing, "Play starts playback");
+    tr.tick(0.5f);
+    tr.layout(tdl, W, H);
+    {
+      bool tc = false, pause_label = false;
+      for (const DrawCmd& c : tdl.cmds) {
+        if (c.type == CmdType::Text && c.text == "00:00:00:15") tc = true;
+        if (c.type == CmdType::Text && c.text == "Pause") pause_label = true;
+      }
+      CHECK(tc, "tick advances the timecode");
+      CHECK(pause_label, "Play button shows Pause while playing");
+    }
+    tap_hit(tr, find_hit(tr, ActPlayToggle), tdl, W, H);
+    CHECK(!tr.is_playing, "Pause stops playback");
+
+    tr.dispatch(ActStepFrame, 1);
+    CHECK(std::fabs(tr.current_time - (0.5f + 1.f / 30.f)) < 1e-4f,
+          "next frame steps by 1/fps");
+    tr.dispatch(ActStepFrame, -1);
+    tr.dispatch(ActStepFrame, -1);
+    CHECK(std::fabs(tr.current_time - (0.5f - 1.f / 30.f)) < 1e-4f, "previous frame steps back");
+    tr.current_time = 0.f;
+    tr.layout(tdl, W, H);
+    tap_hit(tr, find_hit(tr, ActLoopToggle), tdl, W, H);
+    CHECK(!tr.loop, "loop toggle turns loop off");
+    tr.dispatch(ActPlayToggle);
+    tr.tick(10.f);
+    CHECK(!tr.is_playing && std::fabs(tr.current_time - 6.f) < 1e-4f,
+          "playback stops at the end when loop is off");
+    tr.dispatch(ActLoopToggle);
+    CHECK(tr.loop, "loop toggle turns loop back on");
+    tr.dispatch(ActPlayToggle);
+    CHECK(tr.current_time == 0.f && tr.is_playing, "Play at the end restarts from zero");
+    tr.tick(7.f);
+    CHECK(tr.is_playing && std::fabs(tr.current_time - 1.f) < 1e-4f,
+          "loop wraps the playhead back into the clip");
+
+    // Editor fits small phones in every workspace.
+    for (int wi = 0; wi < 2; ++wi) {
+      const float sw = wi == 0 ? 320.f : 360.f;
+      const float sh = wi == 0 ? 720.f : 800.f;
+      App small2;
+      DrawList sdl2;
+      small2.dispatch(ActTemplate, 0);
+      small2.layout(sdl2, sw, sh);
+      bool inside = true;
+      for (const Hit& hh : small2.hits)
+        if (hh.rect.x < -0.01f || hh.rect.right() > sw + 0.01f) inside = false;
+      CHECK(inside, "every Edit workspace hit region fits the width at 320 and 360 dp");
+      const Hit* pl = find_hit(small2, ActPlayToggle);
+      const Hit* ex = find_hit(small2, ActExport);
+      const Hit* bk = find_hit(small2, ActBackHome);
+      CHECK(pl && pl->rect.h >= 44.f && pl->rect.w >= 44.f,
+            "Play button stays at least 44 dp on small phones");
+      CHECK(ex && ex->rect.h >= 44.f && bk && bk->rect.h >= 44.f,
+            "Back and Export keep 44 dp touch height on small phones");
+      small2.dispatch(ActWorkspace, static_cast<int>(Workspace::Script));
+      small2.layout(sdl2, sw, sh);
+      const Hit* st = find_hit(small2, ActWorkspace, static_cast<int>(Workspace::Script));
+      CHECK(st && st->rect.x >= 0.f && st->rect.right() <= sw,
+            "active Script tab scrolls into view on small phones");
+    }
+  }
+
   // ------------------------------------------------- software rendering ---
   {
     App r;
@@ -246,6 +396,21 @@ int main() {
       const int lx = 12 + 16, ly = (58 - 32) / 2 + 16;
       const uint8_t* p = img.data() + static_cast<size_t>(ly) * img.stride() + lx * 4;
       CHECK(p[2] > 200 && p[0] > 140 && p[0] < 220, "logo pixels are painted in the top bar");
+    }
+    // Editor frame renders the shell, viewer and transport.
+    {
+      App e;
+      DrawList edl;
+      e.dispatch(ActTemplate, 0);
+      e.layout(edl, W, H);
+      ImageBuffer eimg;
+      CHECK(eimg.allocate(390, 844, PixelFormat::RGBA8), "editor preview buffer allocates");
+      eimg.clear(0.f, 0.f, 0.f, 1.f);
+      render_software(edl, eimg);
+      long lit = 0;
+      for (size_t i = 0; i < eimg.size_bytes(); i += 4)
+        if (eimg.data()[i] + eimg.data()[i + 1] + eimg.data()[i + 2] > 24) ++lit;
+      CHECK(lit > 100000, "software renderer paints the Editor frame");
     }
     r.dispatch(ActOpenNewProject);
     DrawList rdl2;
