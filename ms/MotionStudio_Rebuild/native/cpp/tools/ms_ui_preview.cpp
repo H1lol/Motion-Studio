@@ -1,0 +1,101 @@
+// Desktop preview harness for the native C++ UI (not shipped).
+//
+//   ms_ui_preview --width 390 --height 844 --out /tmp/ui.rgba
+//                 [--fonts DIR] [--light] [--screen home|editor]
+//                 [--sheet newproject|settings] [--title TEXT]
+//                 [--tap X,Y ...] [--type TEXT] [--backspaces N]
+//
+// Writes width*height*4 raw RGBA bytes. Convert with
+//   python3 native/python/tools/rgba_to_png.py /tmp/ui.rgba W H out.png
+#include "ms_ui.hpp"
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+#include <utility>
+#include <vector>
+
+using namespace ms;
+using namespace ms::ui;
+
+int main(int argc, char** argv) {
+  int width = 390, height = 844;
+  std::string out = "/tmp/ms_ui.rgba";
+  std::string fonts;
+  std::string type_text;
+  int backspaces = 0;
+  std::vector<std::pair<float, float>> taps;
+  App app;
+
+  for (int i = 1; i < argc; ++i) {
+    const std::string a = argv[i];
+    auto next = [&]() -> std::string { return i + 1 < argc ? argv[++i] : ""; };
+    if (a == "--width" || a == "-w") {
+      width = std::atoi(next().c_str());
+    } else if (a == "--height" || a == "-h") {
+      height = std::atoi(next().c_str());
+    } else if (a == "--out") {
+      out = next();
+    } else if (a == "--fonts") {
+      fonts = next();
+    } else if (a == "--light") {
+      app.light = true;
+    } else if (a == "--screen") {
+      const std::string s = next();
+      app.screen = (s == "editor") ? Screen::Editor : Screen::Home;
+    } else if (a == "--sheet") {
+      const std::string s = next();
+      if (s == "newproject" || s == "new-project" || s == "new")
+        app.sheet = Sheet::NewProject;
+      else if (s == "settings")
+        app.sheet = Sheet::Settings;
+    } else if (a == "--title") {
+      app.project_title = next();
+    } else if (a == "--type") {
+      type_text = next();
+    } else if (a == "--backspaces") {
+      backspaces = std::atoi(next().c_str());
+    } else if (a == "--tap") {
+      const std::string s = next();
+      const size_t comma = s.find(',');
+      if (comma != std::string::npos)
+        taps.emplace_back(std::stof(s.substr(0, comma)), std::stof(s.substr(comma + 1)));
+    }
+  }
+  if (!fonts.empty()) set_ui_font_dir(fonts);
+
+  DrawList list;
+  app.layout(list, static_cast<float>(width), static_cast<float>(height));
+  for (const auto& t : taps) {
+    app.layout(list, static_cast<float>(width), static_cast<float>(height));
+    app.pointer_down(t.first, t.second);
+    app.layout(list, static_cast<float>(width), static_cast<float>(height));
+    app.pointer_up(t.first, t.second);
+  }
+  if (!type_text.empty()) app.type_text(type_text);
+  for (int i = 0; i < backspaces; ++i) app.key_backspace();
+  app.layout(list, static_cast<float>(width), static_cast<float>(height));
+
+  ImageBuffer img;
+  if (!img.allocate(width, height, PixelFormat::RGBA8)) {
+    std::fprintf(stderr, "cannot allocate %dx%d\n", width, height);
+    return 1;
+  }
+  img.clear(0.f, 0.f, 0.f, 1.f);
+  render_software(list, img);
+
+  FILE* f = std::fopen(out.c_str(), "wb");
+  if (!f) {
+    std::fprintf(stderr, "cannot write %s\n", out.c_str());
+    return 1;
+  }
+  for (int y = 0; y < height; ++y)
+    std::fwrite(img.data() + static_cast<size_t>(y) * img.stride(), 1,
+                static_cast<size_t>(width) * 4, f);
+  std::fclose(f);
+
+  std::printf("screen=%d sheet=%d theme=%s commands=%zu hits=%zu title=\"%s\" name=\"%s\" -> %s (%dx%d)\n",
+              static_cast<int>(app.screen), static_cast<int>(app.sheet),
+              app.light ? "light" : "dark", list.cmds.size(), app.hits.size(),
+              app.project_title.c_str(), app.project_name.c_str(), out.c_str(), width, height);
+  return 0;
+}

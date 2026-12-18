@@ -1,0 +1,217 @@
+#include "ui_internal.hpp"
+#include <algorithm>
+
+namespace ms {
+namespace ui {
+
+// Home screen. Mirrors the Atelier web home (StarterHome.tsx): top bar, hero
+// card with the New Project / Open / Import actions, the starter composition
+// grid, and the recent projects section with its empty state.
+
+void layout_home(App& app, DrawList& dl, float w, float h) {
+  const Theme t = app.light ? theme_light() : theme_dark();
+
+  // Page backdrop: calm ink with two soft glows.
+  dl.rect({0, 0, w, h}, t.bg);
+  dl.glow(-w * 0.15f, -30.f, w * 0.95f, with_alpha(t.accent, t.dark ? 0.16f : 0.10f));
+  dl.glow(w * 1.05f, h * 0.14f, w * 0.75f, with_alpha(hex(0x38bdf8), t.dark ? 0.07f : 0.05f));
+
+  // ------------------------------------------------------------- top bar ---
+  const float bar_h = 58.f;
+  dl.rect({0, 0, w, bar_h}, with_alpha(t.panel, 0.94f));
+  dl.line(0, bar_h, w, bar_h, t.line, 1.f);
+
+  Rect logo{14.f, (bar_h - 30.f) * 0.5f, 30.f, 30.f};
+  dl.round_rect_grad(logo, 9.f, t.accent, t.accent_strong);
+  dl.text(logo, "MS", fs(10.5f), t.accent_fg, FontRole::Bold, Align::Center, TextAnchor::Middle,
+          1.f, 0.2f);
+  dl.text({logo.right() + 8.f, 0, 200.f, bar_h}, "MotionStudio", fs(13.5f), t.text,
+          FontRole::Bold, Align::Left, TextAnchor::Middle, 1.f, -0.1f);
+
+  Rect gear{w - 14.f - 34.f, (bar_h - 34.f) * 0.5f, 34.f, 34.f};
+  dl.round_rect(gear, 11.f, t.chip);
+  dl.round_rect_stroke(gear, 11.f, t.line, 1.f);
+  draw_icon(dl, Icon::Gear, gear.inset(8.f), t.text, 1.5f);
+  app.hits.push_back({gear, ActHomeSettings, 0});
+
+  // -------------------------------------------------------------- column ---
+  const float side = 12.f;
+  const float cw = std::min(w - 2.f * side, app.content_max_width);
+  const float cx = (w - cw) * 0.5f;
+
+  // ---------------------------------------------------------------- hero ---
+  const float hero_y = bar_h + 10.f;
+  const float pad = 16.f;
+  const float content_x = cx + pad;
+  const float content_w = cw - 2.f * pad;
+
+  const std::string h1 = "Frame-accurate\nmotion graphics";
+  const float h1_size = fs(26.f), h1_ls = 1.05f;
+  const float h1_h = dl.text_height(h1, h1_size, 0.f, FontRole::Bold, h1_ls);
+
+  const std::string para =
+      "Multi-layer keyframes, node compositing, color scopes, 3D stage, scripting, and "
+      "hardware-accelerated export \xE2\x80\x94 one workspace.";
+  const float p_size = fs(12.5f), p_ls = 1.5f;
+  const float p_h = dl.text_height(para, p_size, content_w, FontRole::Body, p_ls);
+
+  const float btn_h = 44.f;
+  const float label_s = fs(10.5f);
+  const float label_h = label_s * 1.15f;
+  const float gap = 8.f;
+  const float cell_w = (content_w - gap) * 0.5f;
+  const float cell_h = 68.f;
+
+  float h1_y = hero_y + 16.f;
+  float p_y = h1_y + h1_h + 8.f;
+  float np_y = p_y + p_h + 14.f;
+  float row_y = np_y + btn_h + 6.f;
+  float label_y = row_y + btn_h + 14.f;
+  float grid_y = label_y + label_h + 8.f;
+  float hero_bottom = grid_y + cell_h * 2.f + gap + 16.f;
+
+  const Rect hero{cx, hero_y, cw, hero_bottom - hero_y};
+  Colour hero_l = t.dark ? mix(t.panel_alt, t.accent, 0.10f) : mix(t.panel_alt, t.accent, 0.06f);
+  Colour hero_r = t.dark ? mix(t.bg, t.panel_alt, 0.30f) : mix(t.panel, t.bg, 0.15f);
+  dl.round_rect_grad(hero, 19.f, hero_l, hero_r);
+  // Accent tint that sits toward the right, like the web hero's corner glow.
+  dl.round_rect_grad(hero, 19.f, with_alpha(t.accent, 0.f),
+                     with_alpha(t.accent, t.dark ? 0.15f : 0.08f));
+  dl.round_rect_stroke(hero, 19.f, with_alpha(t.accent, t.dark ? 0.30f : 0.35f), 1.f);
+
+  dl.text({content_x, h1_y, content_w, h1_h}, h1, h1_size, t.text, FontRole::Bold, Align::Left,
+          TextAnchor::Top, h1_ls, -(h1_size * 0.035f));
+  dl.text({content_x, p_y, content_w, p_h}, para, p_size, t.text_muted, FontRole::Body,
+          Align::Left, TextAnchor::Top, p_ls, 0.f, content_w);
+
+  // Primary action: New Project (spans the card width).
+  const Rect new_btn{content_x, np_y, content_w, btn_h};
+  dl.round_rect_grad(new_btn, 13.f, t.accent,
+                     mix(t.accent, white(), t.dark ? 0.30f : 0.10f));
+  dl.text(new_btn, "+ New Project", fs(14.f), t.accent_fg, FontRole::Semibold, Align::Center,
+          TextAnchor::Middle, 1.f);
+  app.hits.push_back({new_btn, ActOpenNewProject, 0});
+
+  // Secondary row: Open | Import Media.
+  const float col_w = (content_w - gap) * 0.5f;
+  const Rect open_btn{content_x, row_y, col_w, btn_h};
+  const Rect import_btn{content_x + col_w + gap, row_y, col_w, btn_h};
+  auto secondary = [&](Rect r, Icon ic, const char* label) {
+    dl.round_rect(r, 13.f, t.chip);
+    dl.round_rect_stroke(r, 13.f, t.line, 1.f);
+    const float isz = 17.f;
+    const float tw = dl.text_width(label, fs(13.5f), FontRole::Medium);
+    const float start = r.x + (r.w - (isz + 7.f + tw)) * 0.5f;
+    draw_icon(dl, ic, {start, r.y + (r.h - isz) * 0.5f, isz, isz}, t.text, 1.6f);
+    dl.text({start + isz + 7.f, r.y, tw + 6.f, r.h}, label, fs(13.5f), t.text, FontRole::Medium,
+            Align::Left, TextAnchor::Middle, 1.f);
+  };
+  secondary(open_btn, Icon::Folder, "Open");
+  secondary(import_btn, Icon::Upload, "Import Media");
+  app.hits.push_back({open_btn, ActHomeOpen, 0});
+  app.hits.push_back({import_btn, ActHomeImport, 0});
+
+  // Starter compositions.
+  dl.text({content_x, label_y, content_w, label_h}, "STARTER COMPOSITIONS", label_s,
+          t.text_muted, FontRole::Semibold, Align::Left, TextAnchor::Top, 1.f, 1.1f);
+  const auto& tpls = starter_templates();
+  for (int i = 0; i < 4 && i < static_cast<int>(tpls.size()); ++i) {
+    const int col = i % 2, row = i / 2;
+    const Rect c{content_x + col * (cell_w + gap), grid_y + row * (cell_h + gap), cell_w,
+                 cell_h};
+    dl.round_rect(c, 14.f, with_alpha(t.bg, t.dark ? 0.72f : 0.60f));
+    dl.round_rect_stroke(c, 14.f, t.line_soft, 1.f);
+    const Rect badge{c.x + 8.f, c.y + (cell_h - 38.f) * 0.5f, 38.f, 38.f};
+    dl.round_rect(badge, 12.f, with_alpha(t.accent, 0.16f));
+    dl.round_rect_stroke(badge, 12.f, with_alpha(t.accent, 0.28f), 1.f);
+    dl.text(badge, tpls[i].badge, fs(9.5f), mix(t.accent, t.text, 0.42f), FontRole::Mono,
+            Align::Center, TextAnchor::Middle, 1.f, 0.1f);
+    const float tx = badge.right() + 8.f;
+    const float tw = c.right() - 8.f - tx;
+    dl.text({tx, c.y + 15.f, tw, 16.f},
+            elide(dl, tpls[i].title, fs(12.5f), FontRole::Semibold, tw), fs(12.5f), t.text,
+            FontRole::Semibold, Align::Left, TextAnchor::Top, 1.f);
+    dl.text({tx, c.y + 34.f, tw, 14.f},
+            elide(dl, tpls[i].desc, fs(10.5f), FontRole::Body, tw), fs(10.5f), t.text_muted,
+            FontRole::Body, Align::Left, TextAnchor::Top, 1.f);
+    app.hits.push_back({c, ActTemplate, i});
+  }
+
+  // ------------------------------------------------------ recent projects ---
+  float ry = hero_bottom + 12.f;
+  const float head_size = fs(17.f);
+  const std::string htext = "Recent Projects";
+  const float hw = dl.text_width(htext, head_size, FontRole::Bold);
+  const float head_h = head_size * 1.15f;
+  dl.text({cx, ry, hw + 6.f, head_h}, htext, head_size, t.text, FontRole::Bold, Align::Left,
+          TextAnchor::Top, 1.f, -0.3f);
+  const float count_w = std::max(18.f, dl.text_width("0", fs(11.f), FontRole::Mono) + 10.f);
+  const Rect count_badge{cx + hw + 8.f, ry + (head_h - 18.f) * 0.5f, count_w, 18.f};
+  dl.round_rect(count_badge, 6.f, with_alpha(t.surface, 0.6f));
+  dl.text(count_badge, "0", fs(11.f), t.text_muted, FontRole::Mono, Align::Center,
+          TextAnchor::Middle, 1.f);
+
+  const float sy = ry + head_h + 8.f;
+  const Rect search{cx, sy, cw, 40.f};
+  dl.round_rect(search, 12.f, t.field);
+  dl.round_rect_stroke(search, 12.f, t.line, 1.f);
+  draw_icon(dl, Icon::Search, {search.x + 13.f, search.y + (search.h - 16.f) * 0.5f, 16.f, 16.f},
+            t.text_dim, 1.6f);
+  dl.text({search.x + 35.f, search.y, search.w - 45.f, search.h}, "Search projects...", fs(13.f),
+          t.text_dim, FontRole::Body, Align::Left, TextAnchor::Middle, 1.f);
+  app.hits.push_back({search, ActHomeSearch, 0});
+
+  // Empty state card. It centres its content and stays inside the screen when
+  // there is room; on very short screens it simply reaches the bottom edge.
+  const float cy0 = search.bottom() + 8.f;
+  const float avail = h - cy0 - 12.f;
+  const std::string desc =
+      "Create a blank composition, pick a starter template, or import media to begin.";
+  const float d_size = fs(12.f), d_ls = 1.45f;
+  const float d_w = std::min(260.f, cw - 48.f);
+  const float d_h = dl.text_height(desc, d_size, d_w, FontRole::Body, d_ls);
+  const float title_s = fs(14.5f);
+  const float icon_box = 42.f;
+  const float inner_need = 16.f + icon_box + 10.f + title_s * 1.2f + 4.f + d_h + 12.f + btn_h +
+                           16.f;
+  const float card_h = std::max(std::min(avail, 340.f), inner_need);
+
+  const Rect card{cx, cy0, cw, card_h};
+  dl.round_rect(card, 16.f, with_alpha(t.panel, 0.55f));
+  dl.round_rect_stroke(card, 16.f, t.line_soft, 1.f);
+
+  float yy = card.y + std::max(16.f, (card_h - inner_need) * 0.5f);
+  const Rect ib{card.cx() - icon_box * 0.5f, yy, icon_box, icon_box};
+  dl.round_rect(ib, 13.f, with_alpha(t.panel_alt, 0.9f));
+  dl.round_rect_stroke(ib, 13.f, t.line_soft, 1.f);
+  draw_icon(dl, Icon::Film, ib.inset(10.f), t.text_dim, 1.8f);
+  yy += icon_box + 10.f;
+  dl.text({card.x + 12.f, yy, card.w - 24.f, title_s * 1.2f}, "No projects yet", title_s, t.text,
+          FontRole::Semibold, Align::Center, TextAnchor::Top, 1.f, -0.2f);
+  yy += title_s * 1.2f + 4.f;
+  dl.text({card.cx() - d_w * 0.5f, yy, d_w, d_h}, desc, d_size, t.text_muted, FontRole::Body,
+          Align::Center, TextAnchor::Top, d_ls, 0.f, d_w);
+  yy += d_h + 12.f;
+
+  const char* l1 = "Create Project";
+  const char* l2 = "Import Media";
+  const float w1 = dl.text_width(l1, fs(13.f), FontRole::Semibold) + 34.f;
+  const float w2 = dl.text_width(l2, fs(13.f), FontRole::Medium) + 34.f;
+  float bx = card.cx() - (w1 + 8.f + w2) * 0.5f;
+  const Rect create_btn{bx, yy, w1, btn_h};
+  dl.round_rect_grad(create_btn, 12.f, t.accent,
+                     mix(t.accent, white(), t.dark ? 0.30f : 0.10f));
+  dl.text(create_btn, l1, fs(13.f), t.accent_fg, FontRole::Semibold, Align::Center,
+          TextAnchor::Middle, 1.f);
+  app.hits.push_back({create_btn, ActHomeCreate, 0});
+  bx += w1 + 8.f;
+  const Rect imp_btn{bx, yy, w2, btn_h};
+  dl.round_rect(imp_btn, 12.f, t.chip);
+  dl.round_rect_stroke(imp_btn, 12.f, t.line, 1.f);
+  dl.text(imp_btn, l2, fs(13.f), t.text, FontRole::Medium, Align::Center, TextAnchor::Middle,
+          1.f);
+  app.hits.push_back({imp_btn, ActHomeImport, 0});
+}
+
+}  // namespace ui
+}  // namespace ms

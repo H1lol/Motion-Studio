@@ -1,0 +1,295 @@
+#include "ms_ui.hpp"
+#include <algorithm>
+#include <cmath>
+
+namespace ms {
+namespace ui {
+namespace {
+
+inline float clamp01(float v) { return v < 0.f ? 0.f : (v > 1.f ? 1.f : v); }
+
+inline void blend(uint8_t* p, float r, float g, float b, float cov) {
+  if (cov <= 0.f) return;
+  if (cov > 1.f) cov = 1.f;
+  const float da = p[3] / 255.f;
+  const float oa = cov + da * (1.f - cov);
+  if (oa <= 0.f) return;
+  auto ch = [&](int i, float s) {
+    const float d = p[i] / 255.f;
+    float o = (s * cov + d * da * (1.f - cov)) / oa;
+    o = o < 0.f ? 0.f : (o > 1.f ? 1.f : o);
+    p[i] = static_cast<uint8_t>(std::lround(o * 255.f));
+  };
+  ch(0, r);
+  ch(1, g);
+  ch(2, b);
+  p[3] = static_cast<uint8_t>(std::lround(clamp01(oa) * 255.f));
+}
+
+/** Signed distance to a rounded box centred at the origin. */
+inline float sd_round_box(float px, float py, float hw, float hh, float r) {
+  r = std::min(r, std::min(hw, hh));
+  const float qx = std::fabs(px) - (hw - r);
+  const float qy = std::fabs(py) - (hh - r);
+  const float ax = std::max(qx, 0.f), ay = std::max(qy, 0.f);
+  return std::sqrt(ax * ax + ay * ay) + std::min(std::max(qx, qy), 0.f) - r;
+}
+
+struct Target {
+  ImageBuffer& img;
+  int iw = 0, ih = 0;
+  size_t stride = 0;
+  Rect clip{};
+
+  uint8_t* px(int x, int y) {
+    return img.data() + static_cast<size_t>(y) * stride + static_cast<size_t>(x) * 4;
+  }
+  bool visible(int x, int y) const {
+    return x >= 0 && y >= 0 && x < iw && y < ih && clip.contains(x + 0.5f, y + 0.5f);
+  }
+  void bounds(Rect r, int& x0, int& y0, int& x1, int& y1) const {
+    const float l = std::max(r.x, clip.x), t = std::max(r.y, clip.y);
+    const float rr = std::min(r.right(), clip.right()), bb = std::min(r.bottom(), clip.bottom());
+    x0 = std::max(0, static_cast<int>(std::floor(l)));
+    y0 = std::max(0, static_cast<int>(std::floor(t)));
+    x1 = std::min(iw, static_cast<int>(std::ceil(rr)));
+    y1 = std::min(ih, static_cast<int>(std::ceil(bb)));
+  }
+};
+
+void paint_rect(const DrawCmd& c, Target& tg) {
+  int x0, y0, x1, y1;
+  tg.bounds(c.rect, x0, y0, x1, y1);
+  for (int y = y0; y < y1; ++y)
+    for (int x = x0; x < x1; ++x) {
+      if (!tg.visible(x, y)) continue;
+      blend(tg.px(x, y), c.colour.r, c.colour.g, c.colour.b, c.colour.a);
+    }
+}
+
+void paint_round_rect(const DrawCmd& c, Target& tg, bool gradient) {
+  int x0, y0, x1, y1;
+  tg.bounds(c.rect, x0, y0, x1, y1);
+  const float hw = c.rect.w * 0.5f, hh = c.rect.h * 0.5f;
+  const float cx = c.rect.cx(), cy = c.rect.cy();
+  const float inv_w = c.rect.w > 0.f ? 1.f / c.rect.w : 0.f;
+  for (int y = y0; y < y1; ++y) {
+    for (int x = x0; x < x1; ++x) {
+      if (!tg.visible(x, y)) continue;
+      const float sd = sd_round_box(x + 0.5f - cx, y + 0.5f - cy, hw, hh, c.radius);
+      const float cov = clamp01(0.5f - sd);
+      if (cov <= 0.f) continue;
+      if (gradient) {
+        const float t = clamp01((x + 0.5f - c.rect.x) * inv_w);
+        blend(tg.px(x, y), c.colour.r + (c.colour2.r - c.colour.r) * t,
+              c.colour.g + (c.colour2.g - c.colour.g) * t,
+              c.colour.b + (c.colour2.b - c.colour.b) * t, cov * c.colour.a);
+      } else {
+        blend(tg.px(x, y), c.colour.r, c.colour.g, c.colour.b, cov * c.colour.a);
+      }
+    }
+  }
+}
+
+void paint_round_rect_stroke(const DrawCmd& c, Target& tg) {
+  int x0, y0, x1, y1;
+  tg.bounds(c.rect.inset(-c.stroke), x0, y0, x1, y1);
+  const float hw = c.rect.w * 0.5f, hh = c.rect.h * 0.5f;
+  const float cx = c.rect.cx(), cy = c.rect.cy();
+  const float half = std::max(0.5f, c.stroke) * 0.5f;
+  for (int y = y0; y < y1; ++y) {
+    for (int x = x0; x < x1; ++x) {
+      if (!tg.visible(x, y)) continue;
+      const float sd = sd_round_box(x + 0.5f - cx, y + 0.5f - cy, hw, hh, c.radius);
+      const float d = std::fabs(sd + half) - half;
+      const float cov = clamp01(0.5f - d);
+      if (cov <= 0.f) continue;
+      blend(tg.px(x, y), c.colour.r, c.colour.g, c.colour.b, cov * c.colour.a);
+    }
+  }
+}
+
+void paint_circle(const DrawCmd& c, Target& tg) {
+  int x0, y0, x1, y1;
+  tg.bounds(c.rect, x0, y0, x1, y1);
+  const float cx = c.rect.cx(), cy = c.rect.cy();
+  for (int y = y0; y < y1; ++y) {
+    for (int x = x0; x < x1; ++x) {
+      if (!tg.visible(x, y)) continue;
+      const float dx = x + 0.5f - cx, dy = y + 0.5f - cy;
+      const float cov = clamp01(0.5f - (std::sqrt(dx * dx + dy * dy) - c.radius));
+      if (cov <= 0.f) continue;
+      blend(tg.px(x, y), c.colour.r, c.colour.g, c.colour.b, cov * c.colour.a);
+    }
+  }
+}
+
+void paint_ring(const DrawCmd& c, Target& tg) {
+  int x0, y0, x1, y1;
+  tg.bounds(c.rect.inset(-c.stroke), x0, y0, x1, y1);
+  const float cx = c.rect.cx(), cy = c.rect.cy();
+  const float half = std::max(0.5f, c.stroke) * 0.5f;
+  for (int y = y0; y < y1; ++y) {
+    for (int x = x0; x < x1; ++x) {
+      if (!tg.visible(x, y)) continue;
+      const float dx = x + 0.5f - cx, dy = y + 0.5f - cy;
+      const float d = std::fabs(std::sqrt(dx * dx + dy * dy) - c.radius) - half;
+      const float cov = clamp01(0.5f - d);
+      if (cov <= 0.f) continue;
+      blend(tg.px(x, y), c.colour.r, c.colour.g, c.colour.b, cov * c.colour.a);
+    }
+  }
+}
+
+void paint_line(const DrawCmd& c, Target& tg) {
+  const float half = std::max(0.5f, c.stroke) * 0.5f;
+  const Rect box{std::min(c.ax, c.bx) - half - 1.f, std::min(c.ay, c.by) - half - 1.f,
+                 std::fabs(c.bx - c.ax) + 2.f * half + 2.f,
+                 std::fabs(c.by - c.ay) + 2.f * half + 2.f};
+  int x0, y0, x1, y1;
+  tg.bounds(box, x0, y0, x1, y1);
+  const float vx = c.bx - c.ax, vy = c.by - c.ay;
+  const float len2 = std::max(1e-6f, vx * vx + vy * vy);
+  for (int y = y0; y < y1; ++y) {
+    for (int x = x0; x < x1; ++x) {
+      if (!tg.visible(x, y)) continue;
+      const float px = x + 0.5f - c.ax, py = y + 0.5f - c.ay;
+      const float t = clamp01((px * vx + py * vy) / len2);
+      const float dx = px - vx * t, dy = py - vy * t;
+      const float cov = clamp01(0.5f - (std::sqrt(dx * dx + dy * dy) - half));
+      if (cov <= 0.f) continue;
+      blend(tg.px(x, y), c.colour.r, c.colour.g, c.colour.b, cov * c.colour.a);
+    }
+  }
+}
+
+void paint_glow(const DrawCmd& c, Target& tg) {
+  int x0, y0, x1, y1;
+  tg.bounds(c.rect, x0, y0, x1, y1);
+  const float cx = c.rect.cx(), cy = c.rect.cy();
+  const float r = std::max(1.f, c.radius);
+  for (int y = y0; y < y1; ++y) {
+    for (int x = x0; x < x1; ++x) {
+      if (!tg.visible(x, y)) continue;
+      const float dx = x + 0.5f - cx, dy = y + 0.5f - cy;
+      const float d = std::sqrt(dx * dx + dy * dy);
+      if (d >= r) continue;
+      const float t = 1.f - d / r;
+      blend(tg.px(x, y), c.colour.r, c.colour.g, c.colour.b, c.colour.a * t * t);
+    }
+  }
+}
+
+void paint_text(const DrawCmd& c, Target& tg) {
+  const std::string path = font_path(c.font);
+  if (path.empty() || c.text.empty()) return;
+  TextStyle st;
+  st.font_path = path;
+  st.size = std::max(1.f, c.size);
+  st.r = c.colour.r;
+  st.g = c.colour.g;
+  st.b = c.colour.b;
+  st.a = c.colour.a;
+  st.align = c.align == Align::Center ? TextAlign::Center
+             : (c.align == Align::Right ? TextAlign::Right : TextAlign::Left);
+  st.anchor = c.anchor;
+  st.line_spacing = std::max(0.4f, c.line_spacing);
+  st.tracking = c.tracking;
+  st.box_width = c.box_width;
+
+  TextMetrics m;
+  if (!measure_text(st, c.text, m)) return;
+  const float block_w = c.box_width > 0.f ? c.box_width : m.width;
+  float tw_f = 1.f, ox = c.rect.x;
+  if (c.align == Align::Center) {
+    tw_f = std::max(1.f, std::ceil(c.rect.w));
+  } else {
+    tw_f = std::ceil(block_w) + 1.f;
+    if (c.align == Align::Right) ox = c.rect.right() - block_w;
+  }
+  const float th_f = std::max(1.f, std::ceil(c.rect.h > 0.f ? c.rect.h : m.height));
+  const int tw = static_cast<int>(tw_f), th = static_cast<int>(th_f);
+
+  ImageBuffer tile;
+  if (!tile.allocate(tw, th, PixelFormat::RGBA8)) return;
+  tile.clear(0.f, 0.f, 0.f, 0.f);
+  if (!render_text(tile, tw, th, st, c.text, 1.0).ok()) return;
+
+  const int oxi = static_cast<int>(std::floor(ox));
+  const int oyi = static_cast<int>(std::floor(c.rect.y));
+  const uint8_t* td = tile.data();
+  const size_t ts = tile.stride();
+  for (int y = 0; y < th; ++y) {
+    const int dy = oyi + y;
+    if (dy < 0 || dy >= tg.ih) continue;
+    const uint8_t* row = td + static_cast<size_t>(y) * ts;
+    for (int x = 0; x < tw; ++x) {
+      const int dx = oxi + x;
+      if (!tg.visible(dx, dy)) continue;
+      const uint8_t* s = row + static_cast<size_t>(x) * 4;
+      if (s[3] == 0) continue;
+      blend(tg.px(dx, dy), s[0] / 255.f, s[1] / 255.f, s[2] / 255.f, s[3] / 255.f);
+    }
+  }
+}
+
+}  // namespace
+
+void render_software(const DrawList& list, ImageBuffer& target) {
+  if (!target.valid() || target.format() != PixelFormat::RGBA8) return;
+  Target tg{target};
+  tg.iw = target.width();
+  tg.ih = target.height();
+  tg.stride = target.stride();
+  tg.clip = {0.f, 0.f, static_cast<float>(tg.iw), static_cast<float>(tg.ih)};
+  std::vector<Rect> stack;
+  stack.push_back(tg.clip);
+
+  for (const DrawCmd& c : list.cmds) {
+    switch (c.type) {
+      case CmdType::Rect:
+        paint_rect(c, tg);
+        break;
+      case CmdType::RoundRect:
+        paint_round_rect(c, tg, false);
+        break;
+      case CmdType::RoundRectGrad:
+        paint_round_rect(c, tg, true);
+        break;
+      case CmdType::RoundRectStroke:
+        paint_round_rect_stroke(c, tg);
+        break;
+      case CmdType::Circle:
+        paint_circle(c, tg);
+        break;
+      case CmdType::Ring:
+        paint_ring(c, tg);
+        break;
+      case CmdType::Line:
+        paint_line(c, tg);
+        break;
+      case CmdType::Glow:
+        paint_glow(c, tg);
+        break;
+      case CmdType::Text:
+        paint_text(c, tg);
+        break;
+      case CmdType::ClipPush: {
+        const Rect& cur = stack.back();
+        const float l = std::max(cur.x, c.rect.x), t = std::max(cur.y, c.rect.y);
+        const float r = std::min(cur.right(), c.rect.right());
+        const float b = std::min(cur.bottom(), c.rect.bottom());
+        stack.push_back({l, t, std::max(0.f, r - l), std::max(0.f, b - t)});
+        tg.clip = stack.back();
+        break;
+      }
+      case CmdType::ClipPop:
+        if (stack.size() > 1) stack.pop_back();
+        tg.clip = stack.back();
+        break;
+    }
+  }
+}
+
+}  // namespace ui
+}  // namespace ms

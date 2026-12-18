@@ -198,3 +198,14 @@ Molob beta-readiness: improve graph planning for complex compositions and add An
 ### UI polish pass follow-up 5 (v2026.1.14, code 16)
 
 - Motion and touch feedback: dialogs on phones slide up 200 ms, pop-up menus fade/scale in 120 ms (fill mode `backwards`, so no leftover transform), pressed buttons brighten slightly on touch screens (`@media (hover: none)`), and the default tap-highlight rectangle is removed. `prefers-reduced-motion` shortens these animations to almost zero.
+
+## Native C++ UI migration — start (2026-12-18, freebuff)
+
+User decision: remove TypeScript and JavaScript from the UI. The phone UI is now written in C++ (with C and Python for scripting). Plan: build the C++ UI beside the web UI, then switch the APK and delete TS/JS. See `docs/NATIVE_UI_MIGRATION.md`.
+
+- **Step 1 (done, not yet wired into the APK):** new portable UI core at `native/cpp/include/ms_ui.hpp` + `native/cpp/ui/`:
+  - `ui_theme.cpp` (deep-ink + light tokens, same values as the web `--ms-*`/`--at-*` tokens), `ui_draw.cpp` (draw list, text measure/elide, font roles from the APK's Inter / JetBrains Mono files), `ui_icons.cpp` (10 stroke icons, no image assets).
+  - `ui_home.cpp` (Home: top bar, hero, New Project / Open / Import Media, 4 starter templates, Recent Projects, search, empty state), `ui_sheet.cpp` (New Project bottom sheet + small Studio settings sheet with Dark/Light switch), `ui_editor.cpp` (editor placeholder with Back), `ui_app.cpp` (state, hit regions, tap dispatch, name typing/backspace, Escape), `ui_soft_render.cpp` (software RGBA rasteriser for previews/tests).
+  - Tools: `tools/ms_ui_preview.cpp` (offscreen frame -> raw RGBA), `native/python/tools/rgba_to_png.py` (RGBA -> PNG, stdlib only), `tools/ms_ui_test.cpp` (CTest `ms_ui_test`). CMake adds the UI sources to `ms_core`, registers `ms_ui_test`, and builds `ms_ui_preview` when `MS_BUILD_TESTS=ON`.
+  - Local check: g++ 13 build clean at `-O2 -Wall -Wextra` (only the existing stb warning); `ms_ui_test` all checks passed; previews rendered at 390x844 (dark + light), 320x720 and compared with the web Home / New Project screenshots (`shots/native-*.png`). No Android SDK/NDK/JDK in this VM, so the APK was not rebuilt here; CI compiles the new sources through `ms_core`.
+- **Not yet done:** Editor shell, Viewer/transport, Timeline/graph editor, Inspector, workspace screens (Animation, Compositing, Nodes, 3D, Color, Audio, Script, Export), engine bridge, NativeActivity + EGL/GLES backend, embedded Python, then removal of the TS UI, Vite and npm tasks. The web UI still ships unchanged until then.

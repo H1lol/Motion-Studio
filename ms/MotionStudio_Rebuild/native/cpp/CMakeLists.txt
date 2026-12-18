@@ -75,12 +75,33 @@ foreach(f ui/error_ui.cpp engine/engine.cpp)
   endif()
 endforeach()
 
+# Native C++ phone UI (replaces the TypeScript web UI screen by screen).
+# ms_ui.hpp is a portable layout + draw-list core; the Android GLES backend and
+# NativeActivity shell live in android/ and are added when the UI switch lands.
+foreach(f
+    ui/ui_theme.cpp
+    ui/ui_draw.cpp
+    ui/ui_icons.cpp
+    ui/ui_home.cpp
+    ui/ui_sheet.cpp
+    ui/ui_editor.cpp
+    ui/ui_app.cpp
+    ui/ui_soft_render.cpp)
+  if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/${f})
+    list(APPEND MS_CORE_SOURCES ${f})
+  endif()
+endforeach()
+
 add_library(ms_core STATIC ${MS_CORE_SOURCES})
 set_target_properties(ms_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 # Every function gets its own section so the final link can drop the ones the
 # app never reaches (the desktop tools and tests are not shipped).
 target_compile_options(ms_core PUBLIC -ffunction-sections -fdata-sections)
 target_include_directories(ms_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+# Fallback font folder for desktop tests and the preview tool; Android calls
+# set_ui_font_dir() with the fonts it unpacked from the APK.
+target_compile_definitions(ms_core PRIVATE
+  MS_UI_FONT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../android/app/src/main/res/font")
 # Android platform media APIs (AMediaCodec / AMediaExtractor) back the decoder
 # on device; the desktop build has no equivalent and uses ffmpeg instead.
 if(ANDROID)
@@ -283,6 +304,15 @@ add_test(NAME ms_effects_looks_test COMMAND ms_effects_looks_test)
 add_test(NAME ms_loudness_test COMMAND ms_loudness_test)
 add_test(NAME ms_render_golden_test COMMAND ms_render_golden_test)
 add_test(NAME ms_composite_render_test COMMAND ms_composite_render_test)
+
+# Native C++ phone UI: navigation, layout, hit targets and software render.
+add_executable(ms_ui_test tools/ms_ui_test.cpp)
+target_link_libraries(ms_ui_test PRIVATE ms_core)
+add_test(NAME ms_ui_test COMMAND ms_ui_test)
+
+# Visual harness (not a test): renders one native-UI frame to raw RGBA.
+add_executable(ms_ui_preview tools/ms_ui_preview.cpp)
+target_link_libraries(ms_ui_preview PRIVATE ms_core)
 set_tests_properties(
   ms_studio_test ms_pass345_deep ms_pass6_test ms_11_16_test ms_17_22_test
   ms_23_30_test ms_audio_fx_test ms_audio_playback_test ms_graph_safety_test ms_export_profile_test
