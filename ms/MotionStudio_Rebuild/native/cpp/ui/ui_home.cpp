@@ -21,10 +21,11 @@ void layout_home(App& app, DrawList& dl, float w, float h) {
   dl.rect({0, 0, w, bar_h}, with_alpha(t.panel, 0.94f));
   dl.line(0, bar_h, w, bar_h, t.line, 1.f);
 
-  Rect logo{14.f, (bar_h - 30.f) * 0.5f, 30.f, 30.f};
-  dl.round_rect_grad(logo, 9.f, t.accent, t.accent_strong);
-  dl.text(logo, "MS", fs(10.5f), t.accent_fg, FontRole::Bold, Align::Center, TextAnchor::Middle,
-          1.f, 0.2f);
+  // Brand mark: the supplied Motion Studio logo image (ring + MS tile), drawn
+  // from the baked pixels. Not a drawn text badge.
+  const float logo_sz = 32.f;
+  Rect logo{12.f, (bar_h - logo_sz) * 0.5f, logo_sz, logo_sz};
+  dl.image(logo, "logo", 8.f, 1.f);
   dl.text({logo.right() + 8.f, 0, 200.f, bar_h}, "MotionStudio", fs(13.5f), t.text,
           FontRole::Bold, Align::Left, TextAnchor::Middle, 1.f, -0.1f);
 

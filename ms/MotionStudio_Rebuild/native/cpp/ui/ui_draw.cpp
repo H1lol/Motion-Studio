@@ -124,6 +124,16 @@ void DrawList::glow(float cx, float cy, float radius, Colour c) {
   cmds.push_back(d);
 }
 
+void DrawList::image(Rect r, const std::string& name, float radius, float opacity) {
+  DrawCmd d;
+  d.type = CmdType::Image;
+  d.rect = r;
+  d.radius = radius;
+  d.image = name;
+  d.colour = white(opacity);
+  cmds.push_back(d);
+}
+
 void DrawList::push_clip(Rect r) {
   DrawCmd d;
   d.type = CmdType::ClipPush;

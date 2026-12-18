@@ -98,6 +98,7 @@ enum class CmdType : uint8_t {
   Line,
   Glow,
   Text,
+  Image,
   ClipPush,
   ClipPop,
 };
@@ -111,6 +112,7 @@ struct DrawCmd {
   Colour colour2{};
   float ax = 0.f, ay = 0.f, bx = 0.f, by = 0.f;  // line ends
   std::string text;
+  std::string image;          // built-in image name for CmdType::Image ("logo")
   float size = 12.f;          // font pixel height (after fs() scale)
   float tracking = 0.f;       // extra px between glyphs
   float line_spacing = 1.25f; // multiple of size
@@ -134,6 +136,8 @@ class DrawList {
   void ring(float cx, float cy, float r, float thickness, Colour c);
   void line(float x1, float y1, float x2, float y2, Colour c, float width = 1.f);
   void glow(float cx, float cy, float radius, Colour c);
+  /** Draws built-in image `name` (see ui_image) inside `r`, rounded and faded. */
+  void image(Rect r, const std::string& name, float radius = 0.f, float opacity = 1.f);
   void push_clip(Rect r);
   void pop_clip();
 
@@ -153,6 +157,24 @@ class DrawList {
   float text_height(const std::string& s, float size, float box_width,
                     FontRole role = FontRole::Body, float line_spacing = 1.25f) const;
 };
+
+/** Decoded RGBA8 picture available to draw commands (the brand logo). */
+struct UiImage {
+  struct Mip {
+    int w = 0, h = 0;
+    std::vector<uint8_t> rgba;
+  };
+  int width = 0, height = 0;
+  std::vector<uint8_t> rgba;  // level 0, RGBA8, row-major
+  std::vector<Mip> mips;      // halved copies for clean downscaling
+};
+
+/**
+ * Built-in image by name ("logo"). Decoded once and cached. Returns nullptr
+ * for an unknown name. The GLES backend uploads `rgba` as a texture; the
+ * software renderer samples `rgba` and its mips.
+ */
+std::shared_ptr<const UiImage> ui_image(const std::string& name);
 
 /**
  * Software rasteriser into an RGBA8 ImageBuffer. Used by the desktop preview

@@ -64,6 +64,23 @@ int main() {
   CHECK(find_hit(app, ActHomeSettings) != nullptr, "settings gear is hit-testable");
   CHECK(find_hit(app, ActHomeSearch) != nullptr, "search field is hit-testable");
 
+  // Brand mark: the supplied logo image is drawn in the top bar, not a text badge.
+  {
+    const DrawCmd* mark = nullptr;
+    for (const DrawCmd& c : dl.cmds)
+      if (c.type == CmdType::Image && c.image == "logo") mark = &c;
+    CHECK(mark != nullptr, "Home draws the logo image in the top bar");
+    if (mark) {
+      CHECK(mark->rect.w >= 24.f && mark->rect.h >= 24.f && mark->rect.y + mark->rect.h <= 58.f,
+            "logo sits inside the 58 dp top bar");
+    }
+    const std::shared_ptr<const UiImage> logo = ui_image("logo");
+    CHECK(logo && logo->width == 128 && logo->height == 128 &&
+              logo->rgba.size() == 128u * 128u * 4u && !logo->mips.empty(),
+          "built-in logo image decodes to 128x128 RGBA with mips");
+    CHECK(!ui_image("missing"), "unknown image name returns null");
+  }
+
   // --------------------------------------------------------- New Project ---
   tap_hit(app, np, dl, W, H);
   CHECK(app.sheet == Sheet::NewProject, "tapping New Project opens the sheet");
@@ -224,6 +241,12 @@ int main() {
     for (size_t i = 0; i < img.size_bytes(); i += 4)
       if (img.data()[i] + img.data()[i + 1] + img.data()[i + 2] > 24) ++nonblack;
     CHECK(nonblack > 100000, "software renderer paints the Home frame");
+    // The logo tile centre is the lavender mark, not the old solid accent square.
+    {
+      const int lx = 12 + 16, ly = (58 - 32) / 2 + 16;
+      const uint8_t* p = img.data() + static_cast<size_t>(ly) * img.stride() + lx * 4;
+      CHECK(p[2] > 200 && p[0] > 140 && p[0] < 220, "logo pixels are painted in the top bar");
+    }
     r.dispatch(ActOpenNewProject);
     DrawList rdl2;
     r.layout(rdl2, W, H);

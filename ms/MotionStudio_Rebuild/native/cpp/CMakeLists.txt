@@ -81,6 +81,8 @@ endforeach()
 foreach(f
     ui/ui_theme.cpp
     ui/ui_draw.cpp
+    ui/ui_image.cpp
+    ui/ui_logo_data.cpp
     ui/ui_icons.cpp
     ui/ui_home.cpp
     ui/ui_sheet.cpp

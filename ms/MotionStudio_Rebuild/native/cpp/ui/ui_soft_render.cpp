@@ -233,6 +233,50 @@ void paint_text(const DrawCmd& c, Target& tg) {
   }
 }
 
+void paint_image(const DrawCmd& c, Target& tg) {
+  const std::shared_ptr<const UiImage> img = ui_image(c.image);
+  if (!img || img->width <= 0 || img->height <= 0 || c.rect.w <= 0.f || c.rect.h <= 0.f) return;
+  int x0, y0, x1, y1;
+  tg.bounds(c.rect, x0, y0, x1, y1);
+  const float hw = c.rect.w * 0.5f, hh = c.rect.h * 0.5f;
+  const float cx = c.rect.cx(), cy = c.rect.cy();
+
+  // Pick the largest mip that still covers the on-screen size.
+  int mw = img->width, mh = img->height;
+  const uint8_t* sp = img->rgba.data();
+  for (const UiImage::Mip& m : img->mips) {
+    if (m.w < c.rect.w || m.h < c.rect.h) break;
+    mw = m.w;
+    mh = m.h;
+    sp = m.rgba.data();
+  }
+  const float sx = mw / c.rect.w, sy = mh / c.rect.h;
+  const float opacity = c.colour.a;
+  for (int y = y0; y < y1; ++y) {
+    for (int x = x0; x < x1; ++x) {
+      if (!tg.visible(x, y)) continue;
+      const float cov = clamp01(0.5f - sd_round_box(x + 0.5f - cx, y + 0.5f - cy, hw, hh, c.radius));
+      if (cov <= 0.f) continue;
+      const float u = std::min(std::max((x + 0.5f - c.rect.x) * sx - 0.5f, 0.f), static_cast<float>(mw - 1));
+      const float v = std::min(std::max((y + 0.5f - c.rect.y) * sy - 0.5f, 0.f), static_cast<float>(mh - 1));
+      const int ux = static_cast<int>(u), vy = static_cast<int>(v);
+      const int ux1 = std::min(ux + 1, mw - 1), vy1 = std::min(vy + 1, mh - 1);
+      const float fx = u - ux, fy = v - vy;
+      const uint8_t* p00 = sp + (static_cast<size_t>(vy) * mw + ux) * 4;
+      const uint8_t* p10 = sp + (static_cast<size_t>(vy) * mw + ux1) * 4;
+      const uint8_t* p01 = sp + (static_cast<size_t>(vy1) * mw + ux) * 4;
+      const uint8_t* p11 = sp + (static_cast<size_t>(vy1) * mw + ux1) * 4;
+      float rgba[4];
+      for (int k = 0; k < 4; ++k) {
+        const float top = p00[k] + (p10[k] - p00[k]) * fx;
+        const float bot = p01[k] + (p11[k] - p01[k]) * fx;
+        rgba[k] = (top + (bot - top) * fy) / 255.f;
+      }
+      blend(tg.px(x, y), rgba[0], rgba[1], rgba[2], rgba[3] * cov * opacity);
+    }
+  }
+}
+
 }  // namespace
 
 void render_software(const DrawList& list, ImageBuffer& target) {
@@ -273,6 +317,9 @@ void render_software(const DrawList& list, ImageBuffer& target) {
         break;
       case CmdType::Text:
         paint_text(c, tg);
+        break;
+      case CmdType::Image:
+        paint_image(c, tg);
         break;
       case CmdType::ClipPush: {
         const Rect& cur = stack.back();
