@@ -378,6 +378,282 @@ int main() {
     }
   }
 
+  // -------------------------------------------------- timeline & graph ---
+  {
+    App tl;
+    DrawList tdl;
+    tl.dispatch(ActTemplate, 0);  // Title Reveal, 6 s, 30 fps, 3 layers
+    tl.layout(tdl, W, H);
+    CHECK(tl.layers.size() == 3, "template seeds three timeline layers");
+    CHECK(tl.layers[0].name == "Title" && tl.layers[0].keys[1].size() == 3,
+          "template layers carry keyframes");
+    CHECK(tl.tl_pps > 0.f && tl.tl_ruler_rect.w > 100.f && tl.tl_track_rect.h > 80.f,
+          "Edit workspace lays out the timeline dock");
+    CHECK(tl.tl_dock_rect.y > 104.f + 100.f && tl.tl_dock_rect.bottom() <= H - 58.f + 0.01f,
+          "timeline dock sits between the viewer and the transport");
+    CHECK(find_hit(tl, ActPlayToggle) != nullptr && find_hit(tl, ActExport) != nullptr,
+          "timeline dock keeps the transport and top bar");
+    {
+      const Hit* curves = nullptr;
+      for (const Hit& hh : tl.hits)
+        if (hh.action == ActWorkspace && hh.param == static_cast<int>(Workspace::Animation) &&
+            hh.rect.y >= tl.tl_dock_rect.y)
+          curves = &hh;
+      CHECK(curves != nullptr && curves->rect.x >= 0.f && curves->rect.right() <= W,
+            "timeline header has a Curves chip inside the dock");
+    }
+    {
+      bool has_title = false, has_ruler = false, has_layer = false;
+      int tc_count = 0;
+      for (const DrawCmd& c : tdl.cmds) {
+        if (c.type == CmdType::Text && c.text == "Timeline") has_title = true;
+        if (c.type == CmdType::Text && c.text == "0s") has_ruler = true;
+        if (c.type == CmdType::Text && c.text == "Title") has_layer = true;
+        if (c.type == CmdType::Text && c.text == "00:00:00:00") ++tc_count;
+      }
+      CHECK(has_title, "timeline dock draws its header title");
+      CHECK(has_ruler, "ruler draws time labels");
+      CHECK(has_layer, "track rows draw the clip and layer names");
+      CHECK(tc_count >= 2, "ruler shows the playhead timecode bubble");
+    }
+
+    // Scrub on the ruler.
+    tl.layout(tdl, W, H);
+    const float ry = tl.tl_ruler_rect.cy();
+    tl.pointer_down(tl.tl_origin_x + 2.f * tl.tl_pps, ry);
+    CHECK(std::fabs(tl.current_time - 2.f) < 0.02f, "tapping the ruler seeks to that time");
+    tl.pointer_move(tl.tl_origin_x + 3.5f * tl.tl_pps, ry);
+    tl.pointer_up(tl.tl_origin_x + 3.5f * tl.tl_pps, ry);
+    CHECK(std::fabs(tl.current_time - 3.5f) < 0.02f, "dragging on the ruler scrubs the playhead");
+    tl.dispatch(ActPlayToggle);
+    CHECK(tl.is_playing, "playback starts before a scrub");
+    tl.pointer_down(tl.tl_origin_x + 1.f * tl.tl_pps, ry);
+    tl.pointer_up(tl.tl_origin_x + 1.f * tl.tl_pps, ry);
+    CHECK(!tl.is_playing && std::fabs(tl.current_time - 1.f) < 0.02f,
+          "scrubbing stops playback");
+
+    // Tap a clip: selects its layer.
+    tl.dispatch(ActTemplate, 0);
+    tl.layout(tdl, W, H);
+    const float row1_y = tl.tl_row_y + 1.5f * tl.tl_row_h;
+    float cx1 = tl.tl_origin_x + (tl.layers[1].start + tl.layers[1].duration * 0.5f) * tl.tl_pps;
+    tap(tl, cx1, row1_y, tdl, W, H);
+    CHECK(tl.selected_layer == 1, "tapping a clip selects its layer");
+    // Label tap selects too.
+    tl.layout(tdl, W, H);
+    tap(tl, tl.tl_label_w * 0.5f, tl.tl_row_y + 2.5f * tl.tl_row_h, tdl, W, H);
+    CHECK(tl.selected_layer == 2, "tapping a layer label selects that layer");
+
+    // Drag a clip body: moves the clip by whole frames.
+    tl.dispatch(ActTemplate, 0);
+    tl.layout(tdl, W, H);
+    const float orig_dur = tl.layers[1].duration;
+    const float orig_start = tl.layers[1].start;
+    cx1 = tl.tl_origin_x + (orig_start + orig_dur * 0.5f) * tl.tl_pps;
+    tl.pointer_down(cx1, row1_y);
+    tl.pointer_move(cx1 + 6.f, row1_y);
+    tl.pointer_move(cx1 + tl.tl_pps, row1_y);
+    tl.pointer_up(cx1 + tl.tl_pps, row1_y);
+    CHECK(std::fabs(tl.layers[1].start - (orig_start + 1.f)) < 1e-3f &&
+              std::fabs(tl.layers[1].duration - orig_dur) < 1e-3f,
+          "dragging a clip moves it one second and keeps its length");
+    // Drag far right: clamped inside the composition duration.
+    tl.layout(tdl, W, H);
+    cx1 = tl.tl_origin_x + (tl.layers[1].start + tl.layers[1].duration * 0.5f) * tl.tl_pps;
+    tl.pointer_down(cx1, row1_y);
+    tl.pointer_move(cx1 + 30.f * tl.tl_pps, row1_y);
+    tl.pointer_up(cx1 + 30.f * tl.tl_pps, row1_y);
+    CHECK(std::fabs(tl.layers[1].start - (6.f - orig_dur)) < 1e-3f,
+          "clip drag clamps at the end of the composition");
+
+    // Trim the end of a clip.
+    tl.dispatch(ActTemplate, 0);
+    tl.layout(tdl, W, H);
+    const float l1_end = tl.layers[1].start + tl.layers[1].duration;
+    const float edge_r = tl.tl_origin_x + l1_end * tl.tl_pps;
+    tl.pointer_down(edge_r - 2.f, row1_y);
+    tl.pointer_move(edge_r - 2.f - tl.tl_pps, row1_y);
+    tl.pointer_up(edge_r - 2.f - tl.tl_pps, row1_y);
+    CHECK(std::fabs(tl.layers[1].start - 0.4f) < 1e-3f &&
+              std::fabs(tl.layers[1].duration - (2.4f - 1.f)) < 0.04f,
+          "dragging the right edge trims the clip end by one second");
+    // Trim the start of a clip: the end stays put.
+    tl.layout(tdl, W, H);
+    const float trimmed_end = tl.layers[1].start + tl.layers[1].duration;
+    const float edge_l = tl.tl_origin_x + tl.layers[1].start * tl.tl_pps;
+    tl.pointer_down(edge_l + 2.f, row1_y);
+    tl.pointer_move(edge_l + 2.f + 0.5f * tl.tl_pps, row1_y);
+    tl.pointer_up(edge_l + 2.f + 0.5f * tl.tl_pps, row1_y);
+    CHECK(std::fabs(tl.layers[1].start - 0.9f) < 1e-3f &&
+              std::fabs(tl.layers[1].start + tl.layers[1].duration - trimmed_end) < 1e-3f,
+          "dragging the left edge trims the clip start and keeps the end");
+    // Trim clamps to the minimum clip length.
+    tl.dispatch(ActTemplate, 0);
+    tl.layout(tdl, W, H);
+    const float bg_r = tl.tl_origin_x + 6.f * tl.tl_pps;
+    const float row2_y = tl.tl_row_y + 2.5f * tl.tl_row_h;
+    tl.pointer_down(bg_r - 1.f, row2_y);
+    tl.pointer_move(bg_r - 10.f * tl.tl_pps, row2_y);
+    tl.pointer_up(bg_r - 10.f * tl.tl_pps, row2_y);
+    CHECK(std::fabs(tl.layers[2].duration - 0.1f) < 1e-3f,
+          "trim clamps to the minimum clip length");
+
+    // Graph editor in the Animation workspace.
+    tl.dispatch(ActTemplate, 0);
+    tl.dispatch(ActWorkspace, static_cast<int>(Workspace::Animation));
+    tl.layout(tdl, W, H);
+    CHECK(tl.tl_track_rect.w == 0.f && tl.graph_plot_rect.h > 60.f && tl.graph_pps > 0.f,
+          "Animation workspace shows the graph editor dock");
+    CHECK(tl.graph_prop == static_cast<int>(Prop::Y), "graph editor starts on the Y curve");
+    for (int i = 0; i < 5; ++i) {
+      CHECK(find_hit(tl, ActGraphProp, i) != nullptr, "graph has a property chip");
+      CHECK(find_hit(tl, ActGraphMode, i) != nullptr, "graph has an interpolation chip");
+    }
+    CHECK(find_hit(tl, ActGraphAddKey) != nullptr, "graph has an add keyframe chip");
+    CHECK(find_hit(tl, ActGraphReverse) != nullptr, "graph has a reverse chip");
+    {
+      bool back_to_timeline = false, has_editor_title = false;
+      for (const Hit& hh : tl.hits)
+        if (hh.action == ActWorkspace && hh.param == static_cast<int>(Workspace::Edit))
+          back_to_timeline = true;
+      for (const DrawCmd& c : tdl.cmds)
+        if (c.type == CmdType::Text && c.text == "Graph Editor") has_editor_title = true;
+      CHECK(back_to_timeline, "graph header has a Timeline chip");
+      CHECK(has_editor_title, "graph dock draws its header title");
+    }
+    {
+      int curve_lines = 0;
+      const ms::ui::Rect& p = tl.graph_plot_rect;
+      for (const DrawCmd& c : tdl.cmds)
+        if (c.type == CmdType::Line && c.ax >= p.x - 1.f && c.ax <= p.right() + 1.f &&
+            c.ay >= p.y - 1.f && c.ay <= p.bottom() + 1.f && c.bx >= p.x - 1.f &&
+            c.bx <= p.right() + 1.f && std::fabs(c.colour.r - theme_dark().accent.r) < 0.02f)
+          ++curve_lines;
+      CHECK(curve_lines > 12, "graph draws the keyframe curve between keys");
+    }
+    CHECK(find_hit(tl, ActGraphKey, 0) != nullptr && find_hit(tl, ActGraphKey, 2) != nullptr,
+          "graph keyframes are hit-testable");
+
+    // Tap a keyframe: selects it and moves the playhead to its time.
+    tap_hit(tl, find_hit(tl, ActGraphKey, 1), tdl, W, H);
+    CHECK(tl.selected_key == 1, "tapping a curve point selects that keyframe");
+    CHECK(std::fabs(tl.current_time - tl.layers[0].keys[1][1].time) < 1e-3f,
+          "selecting a keyframe seeks the playhead to it");
+    // Interpolation chips change the selected keyframe.
+    tap_hit(tl, find_hit(tl, ActGraphMode, static_cast<int>(Interp::Hold)), tdl, W, H);
+    CHECK(tl.layers[0].keys[1][1].interp == Interp::Hold,
+          "tapping Hold sets the selected keyframe interpolation");
+    tap_hit(tl, find_hit(tl, ActGraphMode, static_cast<int>(Interp::Linear)), tdl, W, H);
+    CHECK(tl.layers[0].keys[1][1].interp == Interp::Linear, "Linear chip sets linear interpolation");
+
+    // Add a keyframe at the playhead along the curve.
+    tl.seek(1.f);
+    tl.layout(tdl, W, H);
+    const float curve_val = tl.eval_prop(0, static_cast<int>(Prop::Y), 1.f);
+    const size_t before_n = tl.layers[0].keys[1].size();
+    tap_hit(tl, find_hit(tl, ActGraphAddKey), tdl, W, H);
+    CHECK(tl.layers[0].keys[1].size() == before_n + 1, "+ Key adds a keyframe at the playhead");
+    if (tl.selected_key >= 0 && tl.selected_key < static_cast<int>(tl.layers[0].keys[1].size())) {
+      const Keyframe& nk = tl.layers[0].keys[1][tl.selected_key];
+      CHECK(std::fabs(nk.time - 1.f) < 1e-3f && std::fabs(nk.value - curve_val) < 0.05f,
+            "new keyframe sits on the curve at the playhead");
+    }
+    {
+      bool sorted = true;
+      const auto& tr = tl.layers[0].keys[1];
+      for (size_t i = 1; i < tr.size(); ++i)
+        if (tr[i].time < tr[i - 1].time) sorted = false;
+      CHECK(sorted, "keyframes stay sorted by time");
+    }
+    // Second + Key at the same time updates instead of adding a duplicate.
+    const size_t after_add = tl.layers[0].keys[1].size();
+    tl.dispatch(ActGraphAddKey);
+    CHECK(tl.layers[0].keys[1].size() == after_add, "+ Key at an existing key updates it");
+
+    // Reverse swaps the keyframe values.
+    {
+      const std::vector<Keyframe> before = tl.layers[0].keys[1];
+      tl.dispatch(ActGraphReverse);
+      bool reversed = true;
+      for (size_t i = 0; i < before.size(); ++i)
+        if (std::fabs(tl.layers[0].keys[1][i].value - before[before.size() - 1 - i].value) > 1e-4f)
+          reversed = false;
+      CHECK(reversed, "Reverse flips the keyframe values");
+    }
+
+    // Property chips switch the curve; an empty property shows the empty state.
+    tl.layout(tdl, W, H);
+    tap_hit(tl, find_hit(tl, ActGraphProp, static_cast<int>(Prop::Rotation)), tdl, W, H);
+    CHECK(tl.graph_prop == static_cast<int>(Prop::Rotation) && tl.selected_key == -1,
+          "property chip switches the graph to Rotation");
+    tl.layout(tdl, W, H);
+    {
+      bool has_msg = false;
+      for (const DrawCmd& c : tdl.cmds)
+        if (c.type == CmdType::Text &&
+            c.text == "Add at least 2 keyframes on Rotation to see its curve.")
+          has_msg = true;
+      CHECK(has_msg, "empty curve property draws the add-keyframe hint");
+    }
+    tl.seek(1.f);
+    tl.dispatch(ActGraphAddKey);
+    tl.seek(2.f);
+    tl.dispatch(ActGraphAddKey);
+    CHECK(tl.layers[0].keys[static_cast<size_t>(Prop::Rotation)].size() == 2,
+          "+ Key creates keyframes from the empty state");
+    tl.layout(tdl, W, H);
+    CHECK(find_hit(tl, ActGraphKey, 0) != nullptr && find_hit(tl, ActGraphKey, 1) != nullptr,
+          "curve points appear once the property has two keys");
+
+    // Graph plot tap (not on a key) moves the playhead.
+    tl.layout(tdl, W, H);
+    {
+      const float tap_x = tl.graph_origin_x + 4.f * tl.graph_pps;
+      const float tap_y = tl.graph_plot_rect.y + 6.f;
+      tap(tl, tap_x, tap_y, tdl, W, H);
+      CHECK(std::fabs(tl.current_time - 4.f) < 0.05f, "tapping the curve plot seeks the playhead");
+    }
+
+    // The Curves / Timeline chips switch between the two docks.
+    tl.layout(tdl, W, H);
+    {
+      const Hit* to_tl = nullptr;
+      for (const Hit& hh : tl.hits)
+        if (hh.action == ActWorkspace && hh.param == static_cast<int>(Workspace::Edit)) to_tl = &hh;
+      if (to_tl) tap_hit(tl, to_tl, tdl, W, H);
+    }
+    CHECK(tl.workspace == Workspace::Edit && tl.tl_track_rect.w > 0.f,
+          "Timeline chip returns to the timeline dock");
+    tl.dispatch(ActWorkspace, static_cast<int>(Workspace::Compositing));
+    tl.layout(tdl, W, H);
+    CHECK(tl.tl_track_rect.w > 0.f, "Compositing workspace keeps the timeline dock");
+
+    // Small phones: timeline and graph fit the width and keep viewer space.
+    for (int wi = 0; wi < 2; ++wi) {
+      const float sw = wi == 0 ? 320.f : 360.f;
+      const float sh = wi == 0 ? 720.f : 800.f;
+      App small3;
+      DrawList sdl3;
+      small3.dispatch(ActTemplate, 0);
+      small3.layout(sdl3, sw, sh);
+      bool inside = true;
+      for (const Hit& hh : small3.hits)
+        if (hh.rect.x < -0.01f || hh.rect.right() > sw + 0.01f) inside = false;
+      CHECK(inside, "timeline hits fit the screen width at 320 and 360 dp");
+      CHECK(small3.tl_dock_rect.bottom() <= sh - 58.f + 0.01f &&
+                small3.tl_dock_rect.y - 104.f > 120.f,
+            "timeline leaves the viewer usable on small phones");
+      CHECK(small3.tl_track_rect.h > 80.f, "timeline rows fit on small phones");
+      small3.dispatch(ActWorkspace, static_cast<int>(Workspace::Animation));
+      small3.layout(sdl3, sw, sh);
+      inside = true;
+      for (const Hit& hh : small3.hits)
+        if (hh.rect.x < -0.01f || hh.rect.right() > sw + 0.01f) inside = false;
+      CHECK(inside, "graph hits fit the screen width at 320 and 360 dp");
+      CHECK(small3.graph_plot_rect.h >= 60.f, "graph curve keeps real height on small phones");
+    }
+  }
+
   // ------------------------------------------------- software rendering ---
   {
     App r;
@@ -411,6 +687,15 @@ int main() {
       for (size_t i = 0; i < eimg.size_bytes(); i += 4)
         if (eimg.data()[i] + eimg.data()[i + 1] + eimg.data()[i + 2] > 24) ++lit;
       CHECK(lit > 100000, "software renderer paints the Editor frame");
+      // Timeline and graph docks render lit pixels too.
+      e.dispatch(ActWorkspace, static_cast<int>(Workspace::Animation));
+      e.layout(edl, W, H);
+      eimg.clear(0.f, 0.f, 0.f, 1.f);
+      render_software(edl, eimg);
+      long glit = 0;
+      for (size_t i = 0; i < eimg.size_bytes(); i += 4)
+        if (eimg.data()[i] + eimg.data()[i + 1] + eimg.data()[i + 2] > 24) ++glit;
+      CHECK(glit > 100000, "software renderer paints the graph editor frame");
     }
     r.dispatch(ActOpenNewProject);
     DrawList rdl2;

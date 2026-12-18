@@ -71,19 +71,44 @@ commands (rounded rects, gradients, lines, rings, glows, text) and records
 - Tests in `ms_ui_test`: top bar, tabs, strip drag, Export round-trip,
   transport behaviour, small-phone fit, Editor software render.
 
+### Step 3 — Timeline and graph editor (done, not yet in the APK)
+
+- `ui/ui_timeline.cpp` (new): timeline dock under the viewer in Edit and
+  Compositing — header with layer count and Curves chip, time ruler with
+  major/minor ticks and a draggable playhead timecode bubble, layer label
+  column, track rows with grid, clip blocks (colour tag, name, keyframe dots,
+  trim grips on the selected clip) and the playhead line. The graph editor
+  dock in Animation has + Key / Reverse / Timeline chips, property chips with
+  key counts (X, Y, Scale, Rotation, Opacity), interpolation chips (Linear,
+  Ease In, Ease Out, Bezier, Hold), and a curve plot with the playhead,
+  keyframe points, value labels and an empty-state add button.
+- `App`: `Layer`, `Keyframe`, `Interp`, `Prop` model; `layers`,
+  `selected_layer`, `graph_prop`, `selected_key`; timeline/graph geometry
+  fields; `seek()` and `eval_prop()`; actions `ActGraphProp`, `ActGraphMode`,
+  `ActGraphKey`, `ActGraphAddKey`, `ActGraphReverse`. New projects and
+  templates seed three starter layers with keyframes.
+- Gestures in `ui_app.cpp`: ruler scrub (stops playback), tap clip or label to
+  select a layer, drag a clip to move it (frame snapped, clamped to the
+  composition), drag either clip edge to trim (end fixed on left trim, minimum
+  length 2 frames or 0.1 s), graph keyframe tap to select and seek, tap empty
+  plot to seek. Long-press menus are not built yet.
+- Tests in `ms_ui_test`: timeline layout, ruler scrub, clip select, move,
+  clamp, trim end/start/min length, graph dock, curve drawing, keyframe
+  select, interpolation chips, + Key insert/update, Reverse, property switch
+  and empty state, small-phone fit, graph software render.
+
 ### Next steps
 
-1. **Timeline + graph editor**: ruler, tracks, clips, playhead, drag / trim,
-   long-press menus, keyframe curve editor.
-2. **Inspector** and the quick layer strip under the viewer.
-3. **Workspaces**: Nodes, 3D, Color (scopes), Audio (mixer), Script (embedded
+1. **Inspector** and the quick layer strip under the viewer; clip long-press
+   menu (duplicate, split, delete, ripple delete).
+2. **Workspaces**: Nodes, 3D, Color (scopes), Audio (mixer), Script (embedded
    Python coming with the runtime step).
-4. **State bridge**: connect `App` actions to the C++ engine's project session
+3. **State bridge**: connect `App` actions to the C++ engine's project session
    (open, save, undo, render frame into the viewer canvas).
-5. **Android shell**: NativeActivity + EGL/GLES backend + input (touch,
+4. **Android shell**: NativeActivity + EGL/GLES backend + input (touch,
    keyboard text via `InputConnection`), move the fonts into assets, drop the
    WebView and the Vite/npm Gradle tasks, then delete `src/` TS/JS.
-6. **Python**: embed CPython for the Script workspace (planned separately in
+5. **Python**: embed CPython for the Script workspace (planned separately in
    `docs/PYTHON_SCRIPTING_AND_TERMINAL_PLAN.md`).
 
 ## Build / preview (desktop)

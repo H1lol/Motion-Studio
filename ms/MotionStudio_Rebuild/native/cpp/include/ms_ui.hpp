@@ -13,6 +13,7 @@
  */
 #include "ms_image.hpp"
 #include "ms_text.hpp"
+#include <array>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -200,6 +201,27 @@ enum class Workspace : uint8_t {
   Export,
 };
 
+/** Keyframe interpolation modes (same names as the web editor). */
+enum class Interp : uint8_t { Linear = 0, EaseIn, EaseOut, Bezier, Hold };
+
+/** Layer properties that can carry keyframes (curve editor tabs). */
+enum class Prop : uint8_t { X = 0, Y, Scale, Rotation, Opacity, Count };
+
+struct Keyframe {
+  float time = 0.f;  // composition time, seconds
+  float value = 0.f;
+  Interp interp = Interp::Bezier;
+};
+
+/** One clip (layer) on the timeline. */
+struct Layer {
+  std::string name;
+  float start = 0.f;     // clip start on the composition timeline, seconds
+  float duration = 2.f;  // clip length, seconds
+  uint32_t tag = 0x6f6cc4;  // clip colour (0xRRGGBB)
+  std::array<std::vector<Keyframe>, static_cast<size_t>(Prop::Count)> keys;
+};
+
 struct PresetInfo {
   const char* name;
   int width;
@@ -246,6 +268,11 @@ enum Action : int {
   ActPlayToggle,
   ActStepFrame,   // param = -1 or +1
   ActLoopToggle,
+  ActGraphProp,    // param = Prop index (curve editor property chip)
+  ActGraphMode,    // param = Interp index for the selected keyframe
+  ActGraphKey,     // param = keyframe index in the graph property track
+  ActGraphAddKey,  // add / update a keyframe at the playhead
+  ActGraphReverse, // reverse the values of the property's keyframes
 };
 
 /**
@@ -280,6 +307,25 @@ class App {
   bool ws_show_active = false; // scroll the active tab into view on next layout
   Rect ws_bar_rect{};         // workspace strip bounds, filled by layout_editor()
 
+  // Timeline / graph editor state.
+  std::vector<Layer> layers;
+  int selected_layer = 0;
+  int graph_prop = static_cast<int>(Prop::Y);  // property shown in the curve editor
+  int selected_key = -1;  // index in layers[selected_layer].keys[graph_prop]
+  // Geometry filled by layout_timeline() / layout_graph() while the dock shows.
+  Rect tl_dock_rect{};
+  Rect tl_ruler_rect{};   // scrub zone (ruler track part)
+  Rect tl_track_rect{};   // clip zone (track rows)
+  Rect tl_label_rect{};   // layer label column over the rows
+  float tl_origin_x = 0.f;  // x of time 0 in the track area
+  float tl_pps = 0.f;       // timeline pixels per second
+  float tl_row_y = 0.f;     // top of the first track row
+  float tl_row_h = 42.f;
+  float tl_label_w = 0.f;
+  Rect graph_plot_rect{};
+  float graph_origin_x = 0.f;  // x of time 0 in the curve plot
+  float graph_pps = 0.f;       // curve plot pixels per second
+
   // Frame output.
   std::vector<Hit> hits;
   bool needs_frame = true;
@@ -305,6 +351,11 @@ class App {
   /** Applies an action directly (used by tests and hardware keys). */
   void dispatch(int action, int param = 0);
 
+  /** Moves the playhead to `seconds` (clamped) and stops playback. */
+  void seek(float seconds);
+  /** Value of a keyframed property at composition time `t` (0 when unkeyed). */
+  float eval_prop(int layer_index, int prop, float t) const;
+
   bool name_focused() const { return sheet == Sheet::NewProject && name_focus_; }
   bool name_error() const { return name_error_; }
 
@@ -317,6 +368,15 @@ class App {
   bool ws_drag_active_ = false;  // finger moved enough to scroll
   float ws_down_x_ = 0.f;
   float ws_down_scroll_ = 0.f;
+  // Timeline gesture: finger down on the ruler (scrub) or on a clip (move / trim).
+  bool tl_drag_ = false;
+  int tl_drag_mode_ = 0;   // 1 scrub, 2 move clip, 3 trim start, 4 trim end
+  int tl_drag_layer_ = -1;
+  bool tl_drag_moved_ = false;
+  float tl_down_x_ = 0.f;
+  float tl_down_y_ = 0.f;
+  float tl_orig_start_ = 0.f;
+  float tl_orig_dur_ = 0.f;
 
   void add_hit(Rect r, int action, int param = 0);
   int hit_at(float x, float y) const;

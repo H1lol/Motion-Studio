@@ -5,6 +5,7 @@
 //                 [--sheet newproject|settings] [--title TEXT]
 //                 [--ws edit|animation|compositing|nodes|3d|color|audio|script|export]
 //                 [--time SECONDS] [--playing]
+//                 [--layer N] [--prop x|y|scale|rotation|opacity] [--key N]
 //                 [--tap X,Y ...] [--type TEXT] [--backspaces N]
 //
 // Writes width*height*4 raw RGBA bytes. Convert with
@@ -63,6 +64,17 @@ int main(int argc, char** argv) {
       app.current_time = std::stof(next());
     } else if (a == "--playing") {
       app.is_playing = true;
+    } else if (a == "--layer") {
+      app.selected_layer = std::atoi(next().c_str());
+    } else if (a == "--key") {
+      app.selected_key = std::atoi(next().c_str());
+    } else if (a == "--prop") {
+      const std::string s = next();
+      static const char* pn[] = {"x", "y", "scale", "rotation", "opacity"};
+      int found = -1;
+      for (int k = 0; k < 5; ++k)
+        if (s == pn[k]) found = k;
+      app.graph_prop = found >= 0 ? found : std::atoi(s.c_str());
     } else if (a == "--type") {
       type_text = next();
     } else if (a == "--backspaces") {

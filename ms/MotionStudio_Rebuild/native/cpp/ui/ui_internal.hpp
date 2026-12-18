@@ -49,9 +49,24 @@ extern const int kBrandLogoWidth;
 extern const int kBrandLogoHeight;
 extern const char* const kBrandLogoRgbaBase64;
 
+/** HH:MM:SS:FF timecode for the transport and timeline bubble. */
+std::string format_timecode(float seconds, int fps);
+
+/** Value of a keyframe track at time `t` (uses the key's interpolation). */
+float eval_track(const std::vector<Keyframe>& track, float t, float fallback);
+
+/** Fills App::layers with starter clips for the new project / template. */
+void seed_layers(App& app);
+
 void layout_home(App& app, DrawList& dl, float w, float h);
 void layout_sheet(App& app, DrawList& dl, float w, float h);
 void layout_editor(App& app, DrawList& dl, float w, float h);
+/** Timeline dock (ruler, tracks, clips, playhead) drawn in [top, top + dock_h). */
+void layout_timeline(App& app, DrawList& dl, const Theme& t, float w, float h, float top,
+                     float dock_h);
+/** Graph editor dock (property chips, interpolation chips, keyframe curve). */
+void layout_graph(App& app, DrawList& dl, const Theme& t, float w, float h, float top,
+                  float dock_h);
 
 }  // namespace ui
 }  // namespace ms

@@ -72,20 +72,6 @@ const char* placeholder_desc(Workspace ws) {
   }
 }
 
-std::string timecode(float seconds, int fps) {
-  const int safe_fps = std::max(1, fps);
-  const float clamped = std::max(0.f, seconds);
-  const int total_frames = static_cast<int>(std::floor(clamped * safe_fps + 1e-5f));
-  const int frames = total_frames % safe_fps;
-  const int total_seconds = total_frames / safe_fps;
-  const int secs = total_seconds % 60;
-  const int mins = (total_seconds / 60) % 60;
-  const int hours = (total_seconds / 3600) % 100;
-  char buf[40];
-  std::snprintf(buf, sizeof(buf), "%02d:%02d:%02d:%02d", hours, mins, secs, frames);
-  return buf;
-}
-
 float canvas_aspect(const App& app) {
   if (app.template_id == "vertical-story") return 9.f / 16.f;
   const auto& presets = new_project_presets();
@@ -95,12 +81,13 @@ float canvas_aspect(const App& app) {
   return 16.f / 9.f;
 }
 
-void layout_viewer(App& app, DrawList& dl, const Theme& t, float w, float h, float top) {
+void layout_viewer(App& app, DrawList& dl, const Theme& t, float w, float h, float top,
+                   float body_bottom) {
   const float transport_h = 58.f;
   const float trans_y = h - transport_h;
 
   // ------------------------------------------------------------- viewer ---
-  const Rect area{0, top, w, std::max(0.f, trans_y - top)};
+  const Rect area{0, top, w, std::max(0.f, body_bottom - top)};
   dl.rect(area, t.viewer_bg);
   dl.glow(w * 0.5f, area.y + area.h * 0.32f, w * 0.72f,
           with_alpha(t.accent, t.dark ? 0.10f : 0.07f));
@@ -171,7 +158,7 @@ void layout_viewer(App& app, DrawList& dl, const Theme& t, float w, float h, flo
   const float mono = fs(10.5f);
   const float tc_h = 20.f;
   const float tc_y = trans_y + (transport_h - tc_h) * 0.5f;
-  const std::string tc = timecode(app.current_time, app.fps);
+  const std::string tc = format_timecode(app.current_time, app.fps);
   const float tc_w = dl.text_width(tc, mono, FontRole::Mono);
   float lx = 14.f;
   dl.text({lx, tc_y, tc_w + 4.f, tc_h}, tc, mono, t.accent, FontRole::Mono, Align::Left,
@@ -182,7 +169,7 @@ void layout_viewer(App& app, DrawList& dl, const Theme& t, float w, float h, flo
     dl.text({lx, tc_y, slash_w + 4.f, tc_h}, "/", mono, t.text_dim, FontRole::Mono,
             Align::Left, TextAnchor::Middle, 1.f);
     lx += slash_w + 6.f;
-    const std::string total = timecode(static_cast<float>(app.duration), app.fps);
+    const std::string total = format_timecode(static_cast<float>(app.duration), app.fps);
     const float total_w = dl.text_width(total, mono, FontRole::Mono);
     dl.text({lx, tc_y, total_w + 4.f, tc_h}, total, mono, t.text_muted, FontRole::Mono,
             Align::Left, TextAnchor::Middle, 1.f);
@@ -430,9 +417,25 @@ void layout_editor(App& app, DrawList& dl, float w, float h) {
 
   // -------------------------------------------------------------- body ----
   const float body_top = bar_h + ws_h;
-  if (is_viewer_workspace(app.workspace))
-    layout_viewer(app, dl, t, w, h, body_top);
-  else if (app.workspace == Workspace::Export)
+  if (is_viewer_workspace(app.workspace)) {
+    // Edit and Compositing show the timeline dock under the viewer;
+    // Animation shows the graph editor dock instead.
+    const float transport_h = 58.f;
+    const float avail = std::max(0.f, h - body_top - transport_h);
+    float dock_h = 0.f;
+    if (avail > 40.f) {
+      dock_h = std::min(300.f, std::max(220.f, avail * 0.44f));
+      dock_h = std::min(dock_h, avail * 0.62f);
+    }
+    const float dock_top = h - transport_h - dock_h;
+    layout_viewer(app, dl, t, w, h, body_top, dock_top);
+    if (dock_h > 0.f) {
+      if (app.workspace == Workspace::Animation)
+        layout_graph(app, dl, t, w, h, dock_top, dock_h);
+      else
+        layout_timeline(app, dl, t, w, h, dock_top, dock_h);
+    }
+  } else if (app.workspace == Workspace::Export)
     layout_export(app, dl, t, w, h, body_top);
   else
     layout_placeholder(app, dl, t, w, h, body_top);

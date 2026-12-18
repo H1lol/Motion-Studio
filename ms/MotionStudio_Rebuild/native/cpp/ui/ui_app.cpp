@@ -27,7 +27,21 @@ const std::vector<TemplateInfo>& starter_templates() {
   return v;
 }
 
-App::App() { project_title = "Title Reveal"; }
+App::App() { project_title = "Title Reveal"; seed_layers(*this); }
+
+void App::seek(float seconds) {
+  const float dur = static_cast<float>(std::max(1, duration));
+  current_time = std::clamp(seconds, 0.f, dur);
+  is_playing = false;
+  needs_frame = true;
+}
+
+float App::eval_prop(int layer_index, int prop, float t) const {
+  if (layer_index < 0 || layer_index >= static_cast<int>(layers.size())) return 0.f;
+  if (prop < 0 || prop >= static_cast<int>(Prop::Count)) return 0.f;
+  return eval_track(layers[static_cast<size_t>(layer_index)].keys[static_cast<size_t>(prop)], t,
+                    0.f);
+}
 
 int App::hit_at(float x, float y) const {
   for (int i = static_cast<int>(hits.size()) - 1; i >= 0; --i)
@@ -39,6 +53,17 @@ void App::layout(DrawList& list, float w, float h) {
   list.clear();
   hits.clear();
   ws_bar_rect = {};
+  tl_dock_rect = {};
+  tl_ruler_rect = {};
+  tl_track_rect = {};
+  tl_label_rect = {};
+  tl_origin_x = 0.f;
+  tl_pps = 0.f;
+  tl_row_y = 0.f;
+  tl_label_w = 0.f;
+  graph_plot_rect = {};
+  graph_origin_x = 0.f;
+  graph_pps = 0.f;
   if (screen == Screen::Home)
     layout_home(*this, list, w, h);
   else
@@ -57,6 +82,70 @@ bool App::pointer_down(float x, float y) {
     pressed_action_ = pressed_param_ = -1;
     return true;
   }
+  if (screen == Screen::Editor) {
+    const float dur = static_cast<float>(std::max(1, duration));
+    // Timeline ruler: scrub the playhead.
+    if (tl_ruler_rect.w > 0.f && tl_ruler_rect.contains(x, y) && tl_pps > 0.f) {
+      tl_drag_ = true;
+      tl_drag_mode_ = 1;
+      tl_drag_layer_ = -1;
+      tl_drag_moved_ = false;
+      tl_down_x_ = x;
+      tl_down_y_ = y;
+      pressed_action_ = pressed_param_ = -1;
+      seek(std::clamp((x - tl_origin_x) / tl_pps, 0.f, dur));
+      return true;
+    }
+    // Timeline track rows: select a layer, drag its clip or trim an end.
+    if (tl_track_rect.w > 0.f && tl_track_rect.contains(x, y) && tl_pps > 0.f) {
+      pressed_action_ = pressed_param_ = -1;
+      const float row_h = std::max(1.f, tl_row_h);
+      const int li = static_cast<int>((y - tl_row_y) / row_h);
+      const float row_top = tl_row_y + static_cast<float>(li) * row_h;
+      if (row_top + row_h * 0.5f > tl_dock_rect.bottom()) return true;
+      if (li >= 0 && li < static_cast<int>(layers.size())) {
+        selected_layer = li;
+        selected_key = -1;
+        Layer& layer = layers[static_cast<size_t>(li)];
+        const float lx0 = tl_origin_x + layer.start * tl_pps;
+        const float lx1 = tl_origin_x + (layer.start + layer.duration) * tl_pps;
+        if (x >= lx0 - 6.f && x <= lx1 + 6.f) {
+          const float d_left = std::fabs(x - lx0);
+          const float d_right = std::fabs(x - lx1);
+          int mode = 2;
+          if (d_left <= 16.f || d_right <= 16.f) mode = d_left <= d_right ? 3 : 4;
+          tl_drag_ = true;
+          tl_drag_mode_ = mode;
+          tl_drag_layer_ = li;
+          tl_drag_moved_ = false;
+          tl_down_x_ = x;
+          tl_down_y_ = y;
+          tl_orig_start_ = layer.start;
+          tl_orig_dur_ = layer.duration;
+        }
+        needs_frame = true;
+      }
+      return true;
+    }
+    // Layer label column: tap selects the layer.
+    if (tl_label_rect.w > 0.f && tl_label_rect.contains(x, y)) {
+      pressed_action_ = pressed_param_ = -1;
+      const int li = static_cast<int>((y - tl_row_y) / std::max(1.f, tl_row_h));
+      if (li >= 0 && li < static_cast<int>(layers.size())) {
+        selected_layer = li;
+        selected_key = -1;
+        needs_frame = true;
+      }
+      return true;
+    }
+    // Graph plot: a tap that is not on a keyframe moves the playhead.
+    if (graph_plot_rect.w > 0.f && graph_plot_rect.contains(x, y) && graph_pps > 0.f &&
+        hit_at(x, y) < 0) {
+      pressed_action_ = pressed_param_ = -1;
+      seek(std::clamp((x - graph_origin_x) / graph_pps, 0.f, dur));
+      return true;
+    }
+  }
   const int i = hit_at(x, y);
   pressed_action_ = i >= 0 ? hits[i].action : -1;
   pressed_param_ = i >= 0 ? hits[i].param : -1;
@@ -66,6 +155,16 @@ bool App::pointer_down(float x, float y) {
 }
 
 bool App::pointer_up(float x, float y) {
+  if (tl_drag_) {
+    tl_drag_ = false;
+    tl_drag_mode_ = 0;
+    tl_drag_layer_ = -1;
+    tl_drag_moved_ = false;
+    (void)x;
+    (void)y;
+    needs_frame = true;
+    return true;
+  }
   if (ws_drag_) {
     const bool tap = !ws_drag_active_;
     ws_drag_ = ws_drag_active_ = false;
@@ -89,6 +188,40 @@ bool App::pointer_up(float x, float y) {
 }
 
 bool App::pointer_move(float x, float y) {
+  if (tl_drag_) {
+    const float dx = x - tl_down_x_;
+    if (!tl_drag_moved_ && std::fabs(dx) > 3.f) tl_drag_moved_ = true;
+    if (!tl_drag_moved_) return true;
+    const float fps_f = static_cast<float>(std::max(1, fps));
+    const float dur = static_cast<float>(std::max(1, duration));
+    const float min_len = std::max(0.1f, 2.f / fps_f);
+    if (tl_drag_mode_ == 1) {
+      seek(std::clamp((x - tl_origin_x) / std::max(1e-3f, tl_pps), 0.f, dur));
+    } else if (tl_drag_mode_ >= 2 && tl_drag_layer_ >= 0 &&
+               tl_drag_layer_ < static_cast<int>(layers.size()) && tl_pps > 0.f) {
+      Layer& layer = layers[static_cast<size_t>(tl_drag_layer_)];
+      const float dt = dx / tl_pps;
+      const float end = tl_orig_start_ + tl_orig_dur_;
+      auto snap = [&](float t) { return std::round(t * fps_f) / fps_f; };
+      if (tl_drag_mode_ == 2) {
+        const float max_start = std::max(0.f, dur - tl_orig_dur_);
+        layer.start = std::clamp(snap(tl_orig_start_ + dt), 0.f, max_start);
+        layer.duration = tl_orig_dur_;
+      } else if (tl_drag_mode_ == 3) {
+        const float ns = std::clamp(snap(tl_orig_start_ + dt), 0.f,
+                                    std::max(0.f, end - min_len));
+        layer.start = ns;
+        layer.duration = std::max(min_len, end - ns);
+      } else if (tl_drag_mode_ == 4) {
+        const float ne = std::clamp(snap(end + dt), tl_orig_start_ + min_len, dur);
+        layer.start = tl_orig_start_;
+        layer.duration = std::max(min_len, ne - tl_orig_start_);
+      }
+    }
+    (void)y;
+    needs_frame = true;
+    return true;
+  }
   if (ws_drag_) {
     if (!ws_drag_active_ && std::fabs(x - ws_down_x_) > 6.f) ws_drag_active_ = true;
     if (ws_drag_active_) {
@@ -189,6 +322,9 @@ void App::dispatch(int action, int param) {
       loop = true;
       ws_scroll = 0.f;
       ws_show_active = false;
+      tl_drag_ = false;
+      tl_drag_mode_ = 0;
+      seed_layers(*this);
       break;
     }
     case ActPresetCycle: {
@@ -241,6 +377,9 @@ void App::dispatch(int action, int param) {
         loop = true;
         ws_scroll = 0.f;
         ws_show_active = false;
+        tl_drag_ = false;
+        tl_drag_mode_ = 0;
+        seed_layers(*this);
       }
       break;
     }
@@ -250,6 +389,9 @@ void App::dispatch(int action, int param) {
         last_workspace = workspace;
         is_playing = false;
         ws_show_active = true;
+        selected_key = -1;
+        tl_drag_ = false;
+        tl_drag_mode_ = 0;
       }
       break;
     case ActExport:
@@ -279,6 +421,70 @@ void App::dispatch(int action, int param) {
     }
     case ActLoopToggle:
       loop = !loop;
+      break;
+    case ActGraphProp:
+      if (param >= 0 && param < static_cast<int>(Prop::Count)) {
+        graph_prop = param;
+        selected_key = -1;
+      }
+      break;
+    case ActGraphMode:
+      if (selected_layer >= 0 && selected_layer < static_cast<int>(layers.size()) &&
+          selected_key >= 0 && param >= 0 && param < 5) {
+        auto& track = layers[static_cast<size_t>(selected_layer)]
+                          .keys[static_cast<size_t>(graph_prop)];
+        if (selected_key < static_cast<int>(track.size()))
+          track[static_cast<size_t>(selected_key)].interp = static_cast<Interp>(param);
+      }
+      break;
+    case ActGraphKey:
+      if (selected_layer >= 0 && selected_layer < static_cast<int>(layers.size()) &&
+          graph_prop >= 0 && graph_prop < static_cast<int>(Prop::Count)) {
+        const auto& track = layers[static_cast<size_t>(selected_layer)]
+                                .keys[static_cast<size_t>(graph_prop)];
+        if (param >= 0 && param < static_cast<int>(track.size())) {
+          selected_key = param;
+          seek(track[static_cast<size_t>(param)].time);
+        }
+      }
+      break;
+    case ActGraphAddKey:
+      if (selected_layer >= 0 && selected_layer < static_cast<int>(layers.size()) &&
+          graph_prop >= 0 && graph_prop < static_cast<int>(Prop::Count)) {
+        Layer& layer = layers[static_cast<size_t>(selected_layer)];
+        auto& track = layer.keys[static_cast<size_t>(graph_prop)];
+        const float t = std::clamp(current_time, layer.start, layer.start + layer.duration);
+        const float v = eval_track(track, t, 0.f);
+        const float tol = 0.5f / static_cast<float>(std::max(1, fps));
+        int same = -1;
+        for (int i = 0; i < static_cast<int>(track.size()); ++i)
+          if (std::fabs(track[static_cast<size_t>(i)].time - t) <= tol) same = i;
+        if (same >= 0) {
+          track[static_cast<size_t>(same)].value = v;
+          selected_key = same;
+        } else {
+          Keyframe k;
+          k.time = t;
+          k.value = v;
+          k.interp = Interp::Bezier;
+          auto it = track.begin();
+          while (it != track.end() && it->time < t) ++it;
+          selected_key = static_cast<int>(it - track.begin());
+          track.insert(it, k);
+        }
+      }
+      break;
+    case ActGraphReverse:
+      if (selected_layer >= 0 && selected_layer < static_cast<int>(layers.size()) &&
+          graph_prop >= 0 && graph_prop < static_cast<int>(Prop::Count)) {
+        auto& track = layers[static_cast<size_t>(selected_layer)]
+                          .keys[static_cast<size_t>(graph_prop)];
+        std::vector<float> values;
+        values.reserve(track.size());
+        for (const Keyframe& k : track) values.push_back(k.value);
+        std::reverse(values.begin(), values.end());
+        for (size_t i = 0; i < track.size(); ++i) track[i].value = values[i];
+      }
       break;
     case ActBackHome:
       screen = Screen::Home;
