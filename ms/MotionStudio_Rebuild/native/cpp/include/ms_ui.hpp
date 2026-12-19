@@ -273,6 +273,15 @@ enum Action : int {
   ActGraphKey,     // param = keyframe index in the graph property track
   ActGraphAddKey,  // add / update a keyframe at the playhead
   ActGraphReverse, // reverse the values of the property's keyframes
+  ActLayerSelect,       // param = layer index (quick layer strip pill)
+  ActLayerDuplicate,    // param = layer index or -1 for the selected layer
+  ActLayerDelete,       // param = layer index or -1 for the selected layer
+  ActLayerRippleDelete, // param = layer index or -1 for the selected layer
+  ActLayerSplit,        // param = layer index or -1; split at the playhead
+  ActInspectorToggle,   // show / hide the inspector in the dock
+  ActInspectorReset,    // reset the selected layer transform at the playhead
+  ActPropKey,           // param = Prop index; toggle a keyframe at the playhead
+  ActClipMenuClose,     // tap outside the clip long-press menu
 };
 
 /**
@@ -326,6 +335,21 @@ class App {
   float graph_origin_x = 0.f;  // x of time 0 in the curve plot
   float graph_pps = 0.f;       // curve plot pixels per second
 
+  // Inspector, quick layer strip and clip long-press menu.
+  bool inspector_open = false;   // inspector replaces the dock in viewer workspaces
+  Rect qs_rect{};                // quick layer strip under the viewer
+  Rect qs_pills_rect{};          // scrollable layer pill area inside the strip
+  float qs_scroll = 0.f;         // pill strip scroll, dp
+  float qs_scroll_max = 0.f;
+  Rect insp_rect{};              // inspector dock rect while it shows
+  float insp_row_y = 0.f;        // top of the first transform row
+  float insp_row_h = 40.f;
+  Rect insp_slider_rect{};       // x range and row block of the slider tracks
+  int clip_menu_layer = -1;      // layer index while the clip menu is open
+  float clip_menu_x = 0.f;       // finger position that opened the menu
+  float clip_menu_y = 0.f;
+  Rect clip_menu_rect{};         // popup bounds while the menu is open
+
   // Frame output.
   std::vector<Hit> hits;
   bool needs_frame = true;
@@ -353,8 +377,19 @@ class App {
 
   /** Moves the playhead to `seconds` (clamped) and stops playback. */
   void seek(float seconds);
-  /** Value of a keyframed property at composition time `t` (0 when unkeyed). */
+  /** Value of a keyframed property at composition time `t` (default when unkeyed). */
   float eval_prop(int layer_index, int prop, float t) const;
+  /** True while an inspector slider is being dragged. */
+  bool insp_drag_active() const { return insp_drag_; }
+  int insp_drag_prop() const { return insp_drag_prop_; }
+
+  /** Writes a property value: updates the key at the playhead or adds one. */
+  void set_prop_value(int layer_index, int prop, float value);
+  /** Adds a keyframe at the playhead, or removes the one already there. Returns true when added. */
+  bool toggle_prop_key(int layer_index, int prop);
+  bool has_key_at_playhead(int layer_index, int prop) const;
+  /** True when the playhead is strictly inside the layer (split is allowed). */
+  bool can_split_layer(int layer_index) const;
 
   bool name_focused() const { return sheet == Sheet::NewProject && name_focus_; }
   bool name_error() const { return name_error_; }
@@ -377,6 +412,27 @@ class App {
   float tl_down_y_ = 0.f;
   float tl_orig_start_ = 0.f;
   float tl_orig_dur_ = 0.f;
+  // Long-press on a clip opens its action menu. tick() counts the hold time.
+  bool tl_press_pending_ = false;
+  int tl_press_layer_ = -1;
+  float tl_press_t_ = 0.f;
+  float tl_press_x_ = 0.f;
+  float tl_press_y_ = 0.f;
+  // Quick layer strip scroll gesture.
+  bool qs_drag_ = false;
+  bool qs_drag_active_ = false;
+  float qs_down_x_ = 0.f;
+  float qs_down_scroll_ = 0.f;
+  // Inspector slider gesture.
+  bool insp_drag_ = false;
+  int insp_drag_prop_ = -1;
+
+  void open_clip_menu(int layer_index, float x, float y);
+  void close_clip_menu();
+  void duplicate_layer(int index);
+  void delete_layer(int index, bool ripple);
+  bool split_layer(int index);
+  void apply_inspector_drag(float x);
 
   void add_hit(Rect r, int action, int param = 0);
   int hit_at(float x, float y) const;

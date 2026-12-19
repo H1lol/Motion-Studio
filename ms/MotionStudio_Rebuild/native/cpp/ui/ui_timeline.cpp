@@ -740,5 +740,73 @@ void layout_graph(App& app, DrawList& dl, const Theme& t, float w, float h, floa
   dl.pop_clip();
 }
 
+// ------------------------------------------------------- clip long press ---
+
+void layout_clip_menu(App& app, DrawList& dl, const Theme& t, float w, float h) {
+  const int li = app.clip_menu_layer;
+  if (li < 0 || li >= static_cast<int>(app.layers.size())) {
+    app.clip_menu_layer = -1;
+    app.clip_menu_rect = {};
+    return;
+  }
+  const Layer& layer = app.layers[static_cast<size_t>(li)];
+  const float mw = std::min(w - 16.f, 216.f);
+  const float hdr = 28.f, row_h = 44.f, pad = 6.f;
+  const float mh = pad + hdr + 4.f * row_h + pad;
+  const float x = std::clamp(app.clip_menu_x - 14.f, 8.f, std::max(8.f, w - mw - 8.f));
+  float y = app.clip_menu_y + 12.f;
+  if (y + mh > h - 8.f) y = app.clip_menu_y - mh - 12.f;
+  y = std::clamp(y, 8.f, std::max(8.f, h - mh - 8.f));
+  const Rect box{x, y, mw, mh};
+  app.clip_menu_rect = box;
+
+  // Tapping outside the popup closes it. The scrim hit is added before the
+  // item hits so hit_at() (last match wins) prefers the menu items.
+  app.hits.push_back({{0, 0, w, h}, ActClipMenuClose, 0});
+
+  dl.round_rect({box.x + 1.5f, box.y + 5.f, box.w, box.h}, 14.f,
+                black(t.dark ? 0.42f : 0.16f));
+  dl.round_rect(box, 14.f, t.panel_alt);
+  dl.round_rect_stroke(box, 14.f, t.border_strong, 1.f);
+
+  // Header: clip colour tag and layer name.
+  const float hy = box.y + pad;
+  dl.round_rect({box.x + 12.f, hy + 7.f, 3.f, 14.f}, 1.5f, hex(layer.tag));
+  const float title_w = box.w - 12.f - 9.f - 12.f;
+  dl.text({box.x + 21.f, hy, title_w, hdr},
+          elide(dl, layer.name, fs(10.5f), FontRole::Semibold, title_w), fs(10.5f),
+          t.text_muted, FontRole::Semibold, Align::Left, TextAnchor::Middle, 1.f);
+  dl.line(box.x + pad, hy + hdr, box.right() - pad, hy + hdr, t.line_soft, 1.f);
+
+  struct Item {
+    const char* label;
+    Icon icon;
+    int action;
+    bool enabled;
+    bool danger;
+  };
+  const bool can_split = app.can_split_layer(li);
+  const Item items[4] = {
+      {"Duplicate", Icon::Copy, ActLayerDuplicate, true, false},
+      {"Split at Playhead", Icon::Scissors, ActLayerSplit, can_split, false},
+      {"Ripple Delete", Icon::Trash, ActLayerRippleDelete, true, false},
+      {"Delete", Icon::Trash, ActLayerDelete, true, true},
+  };
+  const Colour danger_c = t.dark ? hex(0xfb7185) : hex(0xbe123c);
+  float ry = hy + hdr;
+  for (int i = 0; i < 4; ++i) {
+    const Rect r{box.x + pad, ry + 2.f, box.w - 2.f * pad, row_h - 4.f};
+    const Colour fg = !items[i].enabled ? t.text_dim : items[i].danger ? danger_c : t.text;
+    const Colour ic = !items[i].enabled ? t.text_dim : items[i].danger ? danger_c : t.text_muted;
+    const float ix = r.x + 10.f;
+    const float iy = r.cy() - 8.f;
+    draw_icon(dl, items[i].icon, {ix, iy, 16.f, 16.f}, ic, 1.6f);
+    dl.text({r.x + 34.f, r.y, r.w - 44.f, r.h}, items[i].label, fs(11.5f), fg,
+            FontRole::Medium, Align::Left, TextAnchor::Middle, 1.f);
+    if (items[i].enabled) app.hits.push_back({r, items[i].action, li});
+    ry += row_h;
+  }
+}
+
 }  // namespace ui
 }  // namespace ms

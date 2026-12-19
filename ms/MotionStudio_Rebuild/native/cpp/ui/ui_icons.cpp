@@ -168,6 +168,43 @@ void draw_icon(DrawList& dl, Icon icon, Rect box, Colour c, float weight) {
       L(15, 12, 9, 18);
       L(18, 6, 18, 18);
       break;
+    case Icon::Sliders:
+      L(4, 7, 20, 7);
+      L(4, 12, 20, 12);
+      L(4, 17, 20, 17);
+      dl.circle(X(9), Y(7), 2.3f * s, c);
+      dl.circle(X(15), Y(12), 2.3f * s, c);
+      dl.circle(X(8), Y(17), 2.3f * s, c);
+      break;
+    case Icon::Copy:
+      dl.round_rect_stroke({X(9), Y(9), 11.f * s, 11.f * s}, 2.2f * s, c, weight);
+      L(15.5f, 5.2f, 6.8f, 5.2f);
+      L(6.8f, 5.2f, 5.2f, 6.8f);
+      L(5.2f, 6.8f, 5.2f, 15.5f);
+      break;
+    case Icon::Trash:
+      L(4, 6.5f, 20, 6.5f);
+      L(9.2f, 6.5f, 10.0f, 4.2f);
+      L(10.0f, 4.2f, 14.0f, 4.2f);
+      L(14.0f, 4.2f, 14.8f, 6.5f);
+      L(6.2f, 6.5f, 7.2f, 20.0f);
+      L(7.2f, 20.0f, 16.8f, 20.0f);
+      L(16.8f, 20.0f, 17.8f, 6.5f);
+      L(10, 10.2f, 10, 16.2f);
+      L(14, 10.2f, 14, 16.2f);
+      break;
+    case Icon::Diamond:
+      L(12, 3.6f, 20.4f, 12);
+      L(20.4f, 12, 12, 20.4f);
+      L(12, 20.4f, 3.6f, 12);
+      L(3.6f, 12, 12, 3.6f);
+      break;
+    case Icon::Scissors:
+      dl.ring(X(6), Y(7), 2.6f * s, weight, c);
+      dl.ring(X(6), Y(17), 2.6f * s, weight, c);
+      L(8.2f, 8.6f, 20, 16.6f);
+      L(8.2f, 15.4f, 20, 7.4f);
+      break;
   }
 }
 

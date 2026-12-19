@@ -29,6 +29,11 @@ enum class Icon : uint8_t {
   Loop,
   StepBack,
   StepForward,
+  Sliders,
+  Copy,
+  Trash,
+  Diamond,
+  Scissors,
 };
 
 /** Draws a stroke icon centred inside `box`. `weight` is the stroke width. */
@@ -55,6 +60,11 @@ std::string format_timecode(float seconds, int fps);
 /** Value of a keyframe track at time `t` (uses the key's interpolation). */
 float eval_track(const std::vector<Keyframe>& track, float t, float fallback);
 
+/** Default value of a property when it has no keyframes (0, 0, 100, 0, 100). */
+float default_prop_value(int prop);
+/** Slider / valid range of an inspector property. */
+void prop_range(int prop, float& lo, float& hi);
+
 /** Fills App::layers with starter clips for the new project / template. */
 void seed_layers(App& app);
 
@@ -67,6 +77,13 @@ void layout_timeline(App& app, DrawList& dl, const Theme& t, float w, float h, f
 /** Graph editor dock (property chips, interpolation chips, keyframe curve). */
 void layout_graph(App& app, DrawList& dl, const Theme& t, float w, float h, float top,
                   float dock_h);
+/** Quick layer strip under the viewer: layer pills and Adjust / Duplicate / Delete. */
+void layout_quick_strip(App& app, DrawList& dl, const Theme& t, float w, float top);
+/** Inspector dock: 5 transform slider rows with keyframe toggles. */
+void layout_inspector(App& app, DrawList& dl, const Theme& t, float w, float h, float top,
+                      float dock_h);
+/** Clip long-press popup (Duplicate, Split at Playhead, Ripple Delete, Delete). */
+void layout_clip_menu(App& app, DrawList& dl, const Theme& t, float w, float h);
 
 }  // namespace ui
 }  // namespace ms

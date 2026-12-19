@@ -418,19 +418,25 @@ void layout_editor(App& app, DrawList& dl, float w, float h) {
   // -------------------------------------------------------------- body ----
   const float body_top = bar_h + ws_h;
   if (is_viewer_workspace(app.workspace)) {
-    // Edit and Compositing show the timeline dock under the viewer;
-    // Animation shows the graph editor dock instead.
+    // Quick layer strip under the viewer, then the viewer, then the dock.
+    // Edit and Compositing show the timeline dock, Animation shows the graph
+    // editor, and the inspector replaces the dock while it is open.
+    const float strip_h = 42.f;
+    layout_quick_strip(app, dl, t, w, body_top);
+    const float view_top = body_top + strip_h;
     const float transport_h = 58.f;
-    const float avail = std::max(0.f, h - body_top - transport_h);
+    const float avail = std::max(0.f, h - view_top - transport_h);
     float dock_h = 0.f;
     if (avail > 40.f) {
       dock_h = std::min(300.f, std::max(220.f, avail * 0.44f));
       dock_h = std::min(dock_h, avail * 0.62f);
     }
     const float dock_top = h - transport_h - dock_h;
-    layout_viewer(app, dl, t, w, h, body_top, dock_top);
+    layout_viewer(app, dl, t, w, h, view_top, dock_top);
     if (dock_h > 0.f) {
-      if (app.workspace == Workspace::Animation)
+      if (app.inspector_open)
+        layout_inspector(app, dl, t, w, h, dock_top, dock_h);
+      else if (app.workspace == Workspace::Animation)
         layout_graph(app, dl, t, w, h, dock_top, dock_h);
       else
         layout_timeline(app, dl, t, w, h, dock_top, dock_h);

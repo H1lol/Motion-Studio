@@ -654,6 +654,261 @@ int main() {
     }
   }
 
+  // ------------------------------------------- quick strip & inspector ---
+  {
+    App ql;
+    DrawList qdl;
+    ql.dispatch(ActTemplate, 0);  // Title Reveal, 6 s, 3 layers
+    ql.layout(qdl, W, H);
+    CHECK(ql.qs_rect.h >= 40.f && ql.qs_rect.y >= 104.f - 0.01f &&
+              ql.qs_rect.bottom() <= ql.tl_dock_rect.y,
+          "quick layer strip sits under the viewer above the timeline dock");
+    for (int i = 0; i < 3; ++i)
+      CHECK(find_hit(ql, ActLayerSelect, i) != nullptr, "quick strip has a pill for each layer");
+    CHECK(find_hit(ql, ActInspectorToggle) != nullptr, "quick strip has the Adjust button");
+    CHECK(find_hit(ql, ActLayerDuplicate) != nullptr && find_hit(ql, ActLayerDelete) != nullptr,
+          "quick strip has duplicate and delete buttons");
+    tap_hit(ql, find_hit(ql, ActLayerSelect, 1), qdl, W, H);
+    CHECK(ql.selected_layer == 1, "tapping a pill selects that layer");
+
+    // Adjust opens the inspector in the dock.
+    tap_hit(ql, find_hit(ql, ActInspectorToggle), qdl, W, H);
+    CHECK(ql.inspector_open, "Adjust opens the inspector");
+    ql.layout(qdl, W, H);
+    CHECK(ql.insp_rect.bottom() <= H - 58.f + 0.01f && ql.insp_rect.h > 200.f &&
+              ql.insp_rect.y >= ql.qs_rect.bottom() + 100.f,
+          "inspector fills the dock between the viewer and the transport");
+    CHECK(ql.tl_track_rect.w == 0.f && ql.insp_slider_rect.w > 60.f,
+          "inspector replaces the timeline dock and exposes slider tracks");
+    {
+      bool has_title = false;
+      for (const DrawCmd& c : qdl.cmds)
+        if (c.type == CmdType::Text && c.text == "Inspector") has_title = true;
+      CHECK(has_title, "inspector draws its header title");
+    }
+
+    // Slider drag writes the value of the selected layer at the playhead.
+    ql.dispatch(ActLayerSelect, 0);  // Title: Y key at 0.24 s = 60
+    ql.layout(qdl, W, H);
+    const float y_row = ql.insp_slider_rect.y + 1.5f * ql.insp_row_h;
+    const float sx0 = ql.insp_slider_rect.x;
+    const float sw = ql.insp_slider_rect.w;
+    ql.pointer_down(sx0 + sw * 0.5f, y_row);
+    ql.pointer_move(sx0 + sw, y_row);
+    ql.pointer_up(sx0 + sw, y_row);
+    CHECK(std::fabs(ql.eval_prop(0, static_cast<int>(Prop::Y), 0.24f) - 540.f) < 1.5f,
+          "dragging the Y slider writes the value at the playhead");
+    CHECK(ql.layers[0].keys[static_cast<size_t>(Prop::Y)].size() == 3,
+          "the slider updates the key already at the playhead");
+    // X has no keys on Title: the drag adds one key at the playhead.
+    ql.layout(qdl, W, H);
+    const float x_row = ql.insp_slider_rect.y + 0.5f * ql.insp_row_h;
+    ql.pointer_down(sx0 + sw, x_row);
+    ql.pointer_up(sx0 + sw, x_row);
+    CHECK(ql.layers[0].keys[static_cast<size_t>(Prop::X)].size() == 1 &&
+              std::fabs(ql.eval_prop(0, static_cast<int>(Prop::X), 0.24f) - 960.f) < 1.5f,
+          "dragging an unkeyed slider adds one keyframe at the playhead");
+    // Diamond toggles the keyframe at the playhead.
+    ql.layout(qdl, W, H);
+    tap_hit(ql, find_hit(ql, ActPropKey, static_cast<int>(Prop::X)), qdl, W, H);
+    CHECK(ql.layers[0].keys[static_cast<size_t>(Prop::X)].empty(),
+          "tapping the diamond removes the key at the playhead");
+    ql.layout(qdl, W, H);
+    tap_hit(ql, find_hit(ql, ActPropKey, static_cast<int>(Prop::X)), qdl, W, H);
+    CHECK(ql.layers[0].keys[static_cast<size_t>(Prop::X)].size() == 1 &&
+              ql.has_key_at_playhead(0, static_cast<int>(Prop::X)),
+          "tapping the diamond again adds a key at the playhead");
+    // Reset returns every transform property to its default at the playhead.
+    ql.layout(qdl, W, H);
+    tap_hit(ql, find_hit(ql, ActInspectorReset), qdl, W, H);
+    CHECK(std::fabs(ql.eval_prop(0, static_cast<int>(Prop::Y), 0.24f)) < 0.5f &&
+              std::fabs(ql.eval_prop(0, static_cast<int>(Prop::Scale), 0.24f) - 100.f) < 0.5f &&
+              std::fabs(ql.eval_prop(0, static_cast<int>(Prop::Opacity), 0.24f) - 100.f) < 0.5f,
+          "Reset returns the transform to its default values at the playhead");
+
+    // Duplicate and delete from the quick strip.
+    ql.layout(qdl, W, H);
+    tap_hit(ql, find_hit(ql, ActLayerDuplicate), qdl, W, H);
+    CHECK(ql.layers.size() == 4 && ql.selected_layer == 0 && ql.layers[0].name == "Title Copy",
+          "quick strip duplicate adds a copy above the source layer");
+    ql.layout(qdl, W, H);
+    tap_hit(ql, find_hit(ql, ActLayerDelete), qdl, W, H);
+    CHECK(ql.layers.size() == 3 && ql.layers[0].name == "Title",
+          "quick strip delete removes the selected layer");
+
+    // Close the inspector: the timeline dock returns.
+    ql.layout(qdl, W, H);
+    tap_hit(ql, find_hit(ql, ActInspectorToggle), qdl, W, H);
+    CHECK(!ql.inspector_open, "Adjust closes the inspector");
+    ql.layout(qdl, W, H);
+    CHECK(ql.tl_track_rect.w > 0.f && ql.insp_rect.w == 0.f,
+          "the timeline dock returns when the inspector closes");
+
+    // The inspector also shows in Animation and Escape closes it first.
+    ql.dispatch(ActWorkspace, static_cast<int>(Workspace::Animation));
+    ql.dispatch(ActInspectorToggle);
+    ql.layout(qdl, W, H);
+    CHECK(ql.inspector_open && ql.graph_plot_rect.h == 0.f && ql.insp_rect.w > 0.f,
+          "inspector replaces the graph dock in Animation too");
+    ql.key_escape();
+    CHECK(!ql.inspector_open && ql.screen == Screen::Editor,
+          "Escape closes the inspector before leaving the editor");
+
+    // Quick strip and inspector fit small phones.
+    for (int wi = 0; wi < 2; ++wi) {
+      const float sw2 = wi == 0 ? 320.f : 360.f;
+      const float sh2 = wi == 0 ? 720.f : 800.f;
+      App small4;
+      DrawList sdl4;
+      small4.dispatch(ActTemplate, 0);
+      small4.layout(sdl4, sw2, sh2);
+      bool inside = true;
+      for (const Hit& hh : small4.hits)
+        if (hh.rect.x < -0.01f || hh.rect.right() > sw2 + 0.01f) inside = false;
+      CHECK(inside, "quick strip hits fit the width at 320 and 360 dp");
+      CHECK(small4.qs_pills_rect.w > 90.f, "pill area stays usable on small phones");
+      small4.dispatch(ActInspectorToggle);
+      small4.layout(sdl4, sw2, sh2);
+      inside = true;
+      for (const Hit& hh : small4.hits)
+        if (hh.rect.x < -0.01f || hh.rect.right() > sw2 + 0.01f) inside = false;
+      CHECK(inside, "inspector hits fit the width at 320 and 360 dp");
+      CHECK(small4.insp_rect.bottom() <= sh2 - 58.f + 0.01f &&
+                small4.insp_slider_rect.w >= 60.f &&
+                small4.insp_row_y + 5.f * small4.insp_row_h <= small4.insp_rect.bottom() + 0.01f,
+            "inspector rows and sliders fit the dock on small phones");
+    }
+  }
+
+  // --------------------------------------------- clip long-press menu ---
+  {
+    App cm;
+    DrawList cdl;
+    cm.dispatch(ActTemplate, 0);  // Title 0.24..4.84, Accent 0.4..2.8, Background 0..6
+    cm.layout(cdl, W, H);
+    const float row1_y = cm.tl_row_y + 1.5f * cm.tl_row_h;
+    const float cx1 = cm.tl_origin_x + (cm.layers[1].start + cm.layers[1].duration * 0.5f) * cm.tl_pps;
+    cm.pointer_down(cx1, row1_y);
+    cm.tick(0.2f);
+    cm.layout(cdl, W, H);
+    CHECK(cm.clip_menu_layer == -1, "a short press does not open the clip menu");
+    cm.tick(0.35f);
+    cm.layout(cdl, W, H);
+    CHECK(cm.clip_menu_layer == 1 && cm.clip_menu_rect.w >= 180.f,
+          "holding a clip opens the clip menu after half a second");
+    CHECK(cm.clip_menu_rect.x >= 0.f && cm.clip_menu_rect.right() <= W &&
+              cm.clip_menu_rect.y >= 0.f && cm.clip_menu_rect.bottom() <= H,
+          "clip menu fits the screen");
+    CHECK(cm.selected_layer == 1, "long press selects the clip layer");
+    CHECK(find_hit(cm, ActClipMenuClose) != nullptr, "clip menu has an outside-tap scrim");
+    cm.pointer_up(cx1, row1_y);
+    cm.layout(cdl, W, H);
+    CHECK(cm.clip_menu_layer == 1, "lifting the finger keeps the clip menu open");
+    {
+      bool has_hdr = false;
+      for (const DrawCmd& c : cdl.cmds)
+        if (c.type == CmdType::Text && c.text == "Split at Playhead") has_hdr = true;
+      CHECK(has_hdr, "clip menu draws its Split at Playhead row");
+    }
+    CHECK(find_hit(cm, ActLayerSplit) == nullptr,
+          "Split is disabled when the playhead is outside the clip");
+    CHECK(find_hit(cm, ActLayerDuplicate) != nullptr &&
+              find_hit(cm, ActLayerRippleDelete) != nullptr &&
+              find_hit(cm, ActLayerDelete) != nullptr,
+          "clip menu offers Duplicate, Ripple Delete and Delete");
+
+    // Split at the playhead inside the clip.
+    cm.seek(1.5f);
+    cm.layout(cdl, W, H);
+    Hit split_hit{};
+    bool has_split = false;
+    for (const Hit& hh : cm.hits)
+      if (hh.action == ActLayerSplit && hh.param == 1) {
+        split_hit = hh;
+        has_split = true;
+      }
+    CHECK(has_split, "Split is enabled when the playhead is inside the clip");
+    const float orig_start = cm.layers[1].start, orig_dur = cm.layers[1].duration;
+    if (has_split) tap_hit(cm, &split_hit, cdl, W, H);
+    CHECK(cm.clip_menu_layer == -1, "choosing a clip menu item closes the menu");
+    CHECK(cm.layers.size() == 4, "Split at Playhead adds a second clip");
+    if (cm.layers.size() == 4) {
+      CHECK(std::fabs(cm.layers[1].start - orig_start) < 1e-3f &&
+                std::fabs(cm.layers[1].duration - (1.5f - orig_start)) < 1e-3f,
+            "split keeps the left half from the clip start to the playhead");
+      CHECK(cm.layers[2].name == "Accent Line (2)" &&
+                std::fabs(cm.layers[2].start - 1.5f) < 1e-3f &&
+                std::fabs(cm.layers[2].duration - (orig_start + orig_dur - 1.5f)) < 1e-3f,
+            "split adds the right half from the playhead to the clip end");
+      CHECK(cm.layers[2].tag == cm.layers[1].tag &&
+                !cm.layers[2].keys[static_cast<size_t>(Prop::Scale)].empty() &&
+                std::fabs(cm.eval_prop(2, static_cast<int>(Prop::Scale), 2.f) - 100.f) < 1.f,
+            "split copies the clip colour and keeps the curve value on the right half");
+    }
+
+    // Duplicate from the menu inserts a copy above the clip and selects it.
+    cm.dispatch(ActLayerDuplicate, 1);
+    CHECK(cm.layers.size() == 5 && cm.layers[1].name == "Accent Line Copy" &&
+              cm.selected_layer == 1,
+          "Duplicate inserts '<name> Copy' above the clip");
+    cm.dispatch(ActLayerDelete, 1);
+    CHECK(cm.layers.size() == 4 && cm.layers[1].name == "Accent Line",
+          "Delete removes the clip without moving the others");
+
+    // Tapping outside the menu closes it; Escape closes it too.
+    cm.layout(cdl, W, H);
+    const float r1y = cm.tl_row_y + 1.5f * cm.tl_row_h;
+    const float c1x = cm.tl_origin_x + (cm.layers[1].start + cm.layers[1].duration * 0.5f) * cm.tl_pps;
+    cm.pointer_down(c1x, r1y);
+    cm.tick(0.5f);
+    cm.pointer_up(c1x, r1y);
+    cm.layout(cdl, W, H);
+    CHECK(cm.clip_menu_layer == 1, "clip menu reopens on the left half");
+    tap(cm, 20.f, 20.f, cdl, W, H);
+    CHECK(cm.clip_menu_layer == -1 && cm.screen == Screen::Editor,
+          "tapping outside the clip menu closes it");
+    cm.layout(cdl, W, H);
+    cm.pointer_down(c1x, r1y);
+    cm.tick(0.5f);
+    cm.pointer_up(c1x, r1y);
+    cm.key_escape();
+    CHECK(cm.clip_menu_layer == -1 && cm.screen == Screen::Editor,
+          "Escape closes the clip menu first");
+
+    // Dragging a clip cancels the long-press menu.
+    {
+      App dg;
+      DrawList ddl;
+      dg.dispatch(ActTemplate, 0);
+      dg.layout(ddl, W, H);
+      const float dx0 = dg.tl_origin_x + (dg.layers[1].start + dg.layers[1].duration * 0.5f) * dg.tl_pps;
+      const float dy0 = dg.tl_row_y + 1.5f * dg.tl_row_h;
+      dg.pointer_down(dx0, dy0);
+      dg.pointer_move(dx0 + 8.f, dy0);
+      dg.tick(0.6f);
+      dg.layout(ddl, W, H);
+      CHECK(dg.clip_menu_layer == -1, "dragging a clip cancels the long-press menu");
+      dg.pointer_up(dx0 + 8.f, dy0);
+    }
+
+    // Ripple Delete closes the gap: later clips slide left by the removed length.
+    {
+      App rp;
+      DrawList rdl2;
+      rp.dispatch(ActTemplate, 0);
+      rp.layers[0].start = 3.0f;
+      rp.layout(rdl2, W, H);
+      rp.dispatch(ActLayerRippleDelete, 1);  // Accent Line: 0.4 .. 2.8
+      CHECK(rp.layers.size() == 2 && rp.layers[0].name == "Title" &&
+                rp.layers[1].name == "Background",
+            "ripple delete removes the clip");
+      CHECK(std::fabs(rp.layers[0].start - 0.6f) < 1e-3f,
+            "ripple delete slides later clips left by the removed length");
+      CHECK(std::fabs(rp.layers[1].start) < 1e-3f,
+            "ripple delete keeps clips before the removed clip in place");
+    }
+  }
+
   // ------------------------------------------------- software rendering ---
   {
     App r;
@@ -696,6 +951,16 @@ int main() {
       for (size_t i = 0; i < eimg.size_bytes(); i += 4)
         if (eimg.data()[i] + eimg.data()[i + 1] + eimg.data()[i + 2] > 24) ++glit;
       CHECK(glit > 100000, "software renderer paints the graph editor frame");
+      // Inspector frame renders the slider rows.
+      e.dispatch(ActWorkspace, static_cast<int>(Workspace::Edit));
+      e.dispatch(ActInspectorToggle);
+      e.layout(edl, W, H);
+      eimg.clear(0.f, 0.f, 0.f, 1.f);
+      render_software(edl, eimg);
+      long ilit = 0;
+      for (size_t i = 0; i < eimg.size_bytes(); i += 4)
+        if (eimg.data()[i] + eimg.data()[i + 1] + eimg.data()[i + 2] > 24) ++ilit;
+      CHECK(ilit > 100000, "software renderer paints the inspector frame");
     }
     r.dispatch(ActOpenNewProject);
     DrawList rdl2;

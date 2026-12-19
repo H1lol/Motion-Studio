@@ -6,6 +6,7 @@
 //                 [--ws edit|animation|compositing|nodes|3d|color|audio|script|export]
 //                 [--time SECONDS] [--playing]
 //                 [--layer N] [--prop x|y|scale|rotation|opacity] [--key N]
+//                 [--inspector] [--menu N] (clip long-press menu on layer N)
 //                 [--tap X,Y ...] [--type TEXT] [--backspaces N]
 //
 // Writes width*height*4 raw RGBA bytes. Convert with
@@ -26,6 +27,8 @@ int main(int argc, char** argv) {
   std::string fonts;
   std::string type_text;
   int backspaces = 0;
+  bool inspector = false;
+  int menu_layer = -1;
   std::vector<std::pair<float, float>> taps;
   App app;
 
@@ -68,6 +71,10 @@ int main(int argc, char** argv) {
       app.selected_layer = std::atoi(next().c_str());
     } else if (a == "--key") {
       app.selected_key = std::atoi(next().c_str());
+    } else if (a == "--inspector") {
+      inspector = true;
+    } else if (a == "--menu") {
+      menu_layer = std::atoi(next().c_str());
     } else if (a == "--prop") {
       const std::string s = next();
       static const char* pn[] = {"x", "y", "scale", "rotation", "opacity"};
@@ -99,6 +106,22 @@ int main(int argc, char** argv) {
   if (!type_text.empty()) app.type_text(type_text);
   for (int i = 0; i < backspaces; ++i) app.key_backspace();
   app.layout(list, static_cast<float>(width), static_cast<float>(height));
+  if (inspector) {
+    app.dispatch(ActInspectorToggle);
+    app.layout(list, static_cast<float>(width), static_cast<float>(height));
+  }
+  // Open the clip long-press menu the same way a finger does: hold the clip
+  // for half a second (tick advances the hold timer) and lift.
+  if (menu_layer >= 0 && menu_layer < static_cast<int>(app.layers.size()) &&
+      app.tl_pps > 0.f) {
+    const Layer& layer = app.layers[static_cast<size_t>(menu_layer)];
+    const float x = app.tl_origin_x + (layer.start + layer.duration * 0.5f) * app.tl_pps;
+    const float y = app.tl_row_y + (static_cast<float>(menu_layer) + 0.5f) * app.tl_row_h;
+    app.pointer_down(x, y);
+    app.tick(0.5f);
+    app.pointer_up(x, y);
+    app.layout(list, static_cast<float>(width), static_cast<float>(height));
+  }
 
   ImageBuffer img;
   if (!img.allocate(width, height, PixelFormat::RGBA8)) {
@@ -118,9 +141,10 @@ int main(int argc, char** argv) {
                 static_cast<size_t>(width) * 4, f);
   std::fclose(f);
 
-  std::printf("screen=%d sheet=%d theme=%s commands=%zu hits=%zu title=\"%s\" name=\"%s\" -> %s (%dx%d)\n",
+  std::printf("screen=%d sheet=%d theme=%s commands=%zu hits=%zu title=\"%s\" name=\"%s\" inspector=%d menu=%d -> %s (%dx%d)\n",
               static_cast<int>(app.screen), static_cast<int>(app.sheet),
               app.light ? "light" : "dark", list.cmds.size(), app.hits.size(),
-              app.project_title.c_str(), app.project_name.c_str(), out.c_str(), width, height);
+              app.project_title.c_str(), app.project_name.c_str(), app.inspector_open ? 1 : 0,
+              app.clip_menu_layer, out.c_str(), width, height);
   return 0;
 }

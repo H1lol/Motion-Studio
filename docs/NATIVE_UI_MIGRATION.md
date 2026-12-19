@@ -91,24 +91,59 @@ commands (rounded rects, gradients, lines, rings, glows, text) and records
   select a layer, drag a clip to move it (frame snapped, clamped to the
   composition), drag either clip edge to trim (end fixed on left trim, minimum
   length 2 frames or 0.1 s), graph keyframe tap to select and seek, tap empty
-  plot to seek. Long-press menus are not built yet.
+  plot to seek. Long-press menu added in Step 4.
 - Tests in `ms_ui_test`: timeline layout, ruler scrub, clip select, move,
   clamp, trim end/start/min length, graph dock, curve drawing, keyframe
   select, interpolation chips, + Key insert/update, Reverse, property switch
   and empty state, small-phone fit, graph software render.
 
+### Step 4 — Inspector, quick layer strip, clip long-press menu (done, not yet in the APK)
+
+- `ui/ui_inspector.cpp` (new): quick layer strip under the viewer (42 dp):
+  sideways-scrolling layer pills with colour dots select a layer; three
+  buttons on the right open the inspector (Adjust), duplicate or delete the
+  selected layer. Inspector dock: header with layer name, Reset and
+  Timeline/Curves chips, five transform rows (X, Y, Scale, Rotation, Opacity)
+  with a keyframe diamond (amber at the playhead, accent when keyed, dim when
+  empty), label, slider and live value. Slider ranges match the web inspector
+  (X ±960 px, Y ±540 px, Scale 10–300 %, Rotation ±180°, Opacity 0–100 %).
+- `ui/ui_timeline.cpp`: `layout_clip_menu()` — clip long-press popup with the
+  clip name and Duplicate, Split at Playhead (disabled when the playhead is
+  not inside the clip), Ripple Delete and Delete, plus an outside-tap scrim.
+- `App`: `inspector_open`, quick strip / inspector / clip menu state and
+  geometry, `set_prop_value()` (updates the key at the playhead or adds one),
+  `toggle_prop_key()`, `has_key_at_playhead()`, `can_split_layer()`;
+  actions `ActLayerSelect`, `ActLayerDuplicate`, `ActLayerDelete`,
+  `ActLayerRippleDelete`, `ActLayerSplit`, `ActInspectorToggle`,
+  `ActInspectorReset`, `ActPropKey`, `ActClipMenuClose`. `default_prop_value()`
+  makes unkeyed Scale and Opacity show 100 %.
+- Gestures in `ui_app.cpp`: pill scroll and tap, inspector slider drag, and
+  long press on a clip (0.48 s hold counted by `tick()`, cancelled by a drag)
+  opens the clip menu; Duplicate inserts `<name> Copy` above the clip, Split
+  cuts at the frame-snapped playhead into `<name>` and `<name> (2)` with a
+  boundary key so the curve stays continuous, Delete removes the clip, Ripple
+  Delete also slides clips that start at or after the removed clip's end left
+  by its length. Escape closes the clip menu, then the inspector, then leaves.
+- `ui/ui_icons.cpp`: added sliders, copy, trash, diamond and scissors icons.
+- Tests in `ms_ui_test`: quick strip placement, pills, Adjust / Duplicate /
+  Delete, inspector rows, slider drag updating and adding keys, diamond
+  toggle, Reset, Animation inspector, Escape order, small-phone fit, long-press
+  timing, menu items, split halves and keys, duplicate, delete, ripple delete
+  gap closing, outside tap, Escape, drag cancel, inspector software render.
+- Previews: `shots/native-inspector-390.png`,
+  `native-inspector-light-390.png`, `native-inspector-anim-390.png`,
+  `native-clip-menu-390.png` (gitignored).
+
 ### Next steps
 
-1. **Inspector** and the quick layer strip under the viewer; clip long-press
-   menu (duplicate, split, delete, ripple delete).
-2. **Workspaces**: Nodes, 3D, Color (scopes), Audio (mixer), Script (embedded
+1. **Workspaces**: Nodes, 3D, Color (scopes), Audio (mixer), Script (embedded
    Python coming with the runtime step).
-3. **State bridge**: connect `App` actions to the C++ engine's project session
+2. **State bridge**: connect `App` actions to the C++ engine's project session
    (open, save, undo, render frame into the viewer canvas).
-4. **Android shell**: NativeActivity + EGL/GLES backend + input (touch,
+3. **Android shell**: NativeActivity + EGL/GLES backend + input (touch,
    keyboard text via `InputConnection`), move the fonts into assets, drop the
    WebView and the Vite/npm Gradle tasks, then delete `src/` TS/JS.
-5. **Python**: embed CPython for the Script workspace (planned separately in
+4. **Python**: embed CPython for the Script workspace (planned separately in
    `docs/PYTHON_SCRIPTING_AND_TERMINAL_PLAN.md`).
 
 ## Build / preview (desktop)
