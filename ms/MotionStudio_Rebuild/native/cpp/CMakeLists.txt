@@ -89,6 +89,12 @@ foreach(f
     ui/ui_editor.cpp
     ui/ui_timeline.cpp
     ui/ui_inspector.cpp
+    ui/ui_workspaces.cpp
+    ui/ui_nodes.cpp
+    ui/ui_stage3d.cpp
+    ui/ui_color.cpp
+    ui/ui_audio.cpp
+    ui/ui_script.cpp
     ui/ui_app.cpp
     ui/ui_soft_render.cpp)
   if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/${f})

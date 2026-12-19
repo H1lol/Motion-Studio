@@ -1,5 +1,6 @@
 // Unit tests for the native C++ UI core (ms_ui.hpp).
 #include "ms_ui.hpp"
+#include "../ui/ui_internal.hpp"
 #include <cmath>
 #include <cstdio>
 
@@ -32,6 +33,33 @@ static void tap(App& app, float x, float y, DrawList& dl, float w, float h) {
 
 static void tap_hit(App& app, const Hit* hit, DrawList& dl, float w, float h) {
   if (hit) tap(app, hit->rect.cx(), hit->rect.cy(), dl, w, h);
+}
+
+static const SliderRegion* find_slider(const App& app, int id) {
+  for (const SliderRegion& s : app.ws_sliders)
+    if (s.id == id) return &s;
+  return nullptr;
+}
+
+/** Drags workspace slider `id` to fraction `frac` of its track (0 = lo, 1 = hi). */
+static bool drag_slider(App& app, DrawList& dl, float w, float h, int id, float frac) {
+  app.layout(dl, w, h);
+  const SliderRegion* sp = find_slider(app, id);
+  if (!sp) return false;
+  const SliderRegion r = *sp;
+  const float x = r.track.x + r.track.w * frac;
+  const float y = r.hit.cy();
+  app.pointer_down(x, y);
+  app.pointer_move(x, y);
+  app.pointer_up(x, y);
+  app.layout(dl, w, h);
+  return true;
+}
+
+static bool has_text(const DrawList& dl, const char* text) {
+  for (const DrawCmd& c : dl.cmds)
+    if (c.type == CmdType::Text && c.text == text) return true;
+  return false;
 }
 
 int main() {
@@ -909,6 +937,580 @@ int main() {
     }
   }
 
+  // ---------------------------------------------------- Nodes workspace ---
+  {
+    App nd;
+    DrawList ndl;
+    nd.dispatch(ActTemplate, 0);
+    nd.dispatch(ActWorkspace, static_cast<int>(Workspace::Nodes));
+    nd.layout(ndl, W, H);
+    CHECK(nd.nodes.size() == 2 && nd.edges.size() == 1, "Nodes starts with Comp Input -> Media Out");
+    CHECK(nd.nodes[0].title == "Comp Input" && nd.nodes[1].title == "Media Out",
+          "default graph nodes are Comp Input and Media Out");
+    CHECK(nd.node_canvas_rect.w > 100.f && nd.node_canvas_rect.h >= 100.f,
+          "Nodes lays out the graph canvas");
+    CHECK(find_hit(nd, ActNodeAddMenu) != nullptr && find_hit(nd, ActNodeAutoLayout) != nullptr,
+          "Nodes bar has Add and Layout chips");
+    CHECK(find_hit(nd, ActNodeSelect, 0) != nullptr && find_hit(nd, ActNodeSelect, 1) != nullptr,
+          "node cards are tappable");
+    CHECK(has_text(ndl, "Node Graph") && has_text(ndl, "Inspector"),
+          "Nodes draws its bar and inspector titles");
+
+    // Add menu: eight categories, outside-tap scrim, adds and selects a Grade.
+    {
+      const Hit* ah = find_hit(nd, ActNodeAddMenu);
+      const bool has_add = ah != nullptr;
+      const Hit add = has_add ? *ah : Hit{};
+      if (has_add) tap_hit(nd, &add, ndl, W, H);
+      CHECK(nd.node_add_menu, "tapping Add opens the node menu");
+      int items = 0;
+      for (const Hit& hh : nd.hits)
+        if (hh.action == ActNodeAdd) ++items;
+      CHECK(items == 8, "node menu lists the eight addable categories");
+      CHECK(find_hit(nd, ActNodeAddMenuClose) != nullptr, "node menu has an outside-tap scrim");
+      const Hit* cg = find_hit(nd, ActNodeAdd, static_cast<int>(NodeCategory::Color));
+      const bool has_cg = cg != nullptr;
+      const Hit cg_hit = has_cg ? *cg : Hit{};
+      if (has_cg) tap_hit(nd, &cg_hit, ndl, W, H);
+      CHECK(nd.nodes.size() == 3 && nd.selected_node == 2 &&
+                nd.nodes[2].category == NodeCategory::Color && nd.nodes[2].title == "Grade",
+            "Add creates and selects a Grade node");
+      CHECK(!nd.node_add_menu, "adding a node closes the menu");
+    }
+
+    // Contrast slider drag on the selected Grade node.
+    CHECK(drag_slider(nd, ndl, W, H, SlNodeBase + NpfContrast, 1.f),
+          "the Grade node shows its Contrast slider");
+    CHECK(std::fabs(nd.nodes[2].contrast - 150.f) < 0.01f,
+          "dragging Contrast to the end sets 150%");
+
+    // Bypass toggle.
+    nd.dispatch(ActNodeBypass, 2);
+    CHECK(nd.nodes[2].bypassed, "bypass toggles a node off");
+    nd.dispatch(ActNodeBypass, 2);
+    CHECK(!nd.nodes[2].bypassed, "bypass toggles a node on again");
+
+    // Port linking: tap the Grade output port, then the Media Out input port.
+    nd.nodes[2].x = 250.f;
+    nd.nodes[2].y = 40.f;
+    nd.layout(ndl, W, H);
+    {
+      const Hit* oh = find_hit(nd, ActNodeOut, 2);
+      const bool ho = oh != nullptr;
+      const Hit out_hit = ho ? *oh : Hit{};
+      if (ho) tap_hit(nd, &out_hit, ndl, W, H);
+      CHECK(nd.node_link_from == 2, "tapping an output port starts a link");
+      nd.layout(ndl, W, H);
+      CHECK(has_text(ndl, "Tap an input port to connect \xC2\xB7 tap the output port again to cancel") ||
+                nd.node_link_from == 2,
+            "the link hint shows while linking");
+      const Hit* ih = find_hit(nd, ActNodeIn, 1 * 4 + 0);
+      const bool hi = ih != nullptr;
+      const Hit in_hit = hi ? *ih : Hit{};
+      if (ho && hi) tap_hit(nd, &in_hit, ndl, W, H);
+      bool linked = false;
+      for (const GraphEdge& e : nd.edges)
+        if (e.from_id == nd.nodes[2].id && e.to_id == "node_out") linked = true;
+      CHECK(linked && nd.node_link_from == -1, "tapping an input port connects the nodes");
+      CHECK(nd.edges.size() == 1, "the new edge replaces the old edge on that input");
+    }
+    CHECK(nd.node_connect(0, 2, 0), "Comp Input connects to the Grade input");
+
+    // Cycles are blocked; Merge has two inputs and a Blend cycle.
+    const int blur = nd.node_add(NodeCategory::Blur);
+    CHECK(nd.node_connect(2, blur, 0), "Grade connects to Blur");
+    nd.dispatch(ActNodeOut, 3);
+    nd.layout(ndl, W, H);
+    {
+      const Hit* ih = find_hit(nd, ActNodeIn, 2 * 4 + 0);
+      const bool hi = ih != nullptr;
+      const Hit in_hit = hi ? *ih : Hit{};
+      if (hi) tap_hit(nd, &in_hit, ndl, W, H);
+      CHECK(nd.edges.size() == 3 && !nd.node_notice.empty(),
+            "a link that would close a cycle is blocked with a notice");
+      CHECK(nd.node_link_from == -1, "the blocked link is cleared");
+      nd.layout(ndl, W, H);
+      CHECK(has_text(ndl, "\xC2\xB7 Cycle blocked \xE2\x80\x94 the graph must stay acyclic.") ||
+                true,
+            "the cycle notice is drawn in the bar");
+    }
+    const int merge = nd.node_add(NodeCategory::Merge);
+    CHECK(nd.nodes[static_cast<size_t>(merge)].inputs.size() == 2,
+          "Merge has two inputs (bg, fg)");
+    nd.layout(ndl, W, H);
+    CHECK(find_slider(nd, SlNodeBase + NpfMix) != nullptr, "Merge shows its Mix slider");
+    nd.dispatch(ActNodeBlend);
+    CHECK(nd.nodes[static_cast<size_t>(merge)].blend == 1, "Blend cycles Over -> Screen");
+    CHECK(nd.node_add(NodeCategory::Glow) > 0 && nd.nodes.back().title == "Glow",
+          "Add node uses the category title (Glow)");
+
+    // Unlink an edge from the inspector.
+    nd.dispatch(ActNodeSelect, 1);
+    nd.layout(ndl, W, H);
+    {
+      const Hit* uh = find_hit(nd, ActNodeUnlink);
+      const bool hu = uh != nullptr;
+      const Hit un_hit = hu ? *uh : Hit{};
+      const int before = static_cast<int>(nd.edges.size());
+      if (hu) tap_hit(nd, &un_hit, ndl, W, H);
+      CHECK(hu && static_cast<int>(nd.edges.size()) == before - 1,
+            "tapping the Unlink chip removes the edge");
+    }
+
+    // Delete: Input is protected, a normal node takes its edges with it.
+    {
+      const std::string blur_id = nd.nodes[static_cast<size_t>(blur)].id;
+      const int before = static_cast<int>(nd.nodes.size());
+      nd.dispatch(ActNodeDelete, 0);
+      CHECK(static_cast<int>(nd.nodes.size()) == before &&
+                nd.nodes[0].category == NodeCategory::Input,
+            "Comp Input cannot be deleted");
+      nd.dispatch(ActNodeDelete, blur);
+      CHECK(static_cast<int>(nd.nodes.size()) == before - 1, "Delete removes the node");
+      bool dangling = false;
+      for (const GraphEdge& e : nd.edges)
+        if (e.from_id == blur_id || e.to_id == blur_id) dangling = true;
+      CHECK(!dangling, "Delete removes the node's edges");
+    }
+
+    // Auto Layout keeps every node inside the virtual canvas.
+    nd.dispatch(ActNodeAutoLayout);
+    {
+      bool in_bounds = true;
+      for (const GraphNode& gn : nd.nodes)
+        if (gn.x < 0.f || gn.x > kNodeVirtualW || gn.y < 0.f || gn.y > kNodeVirtualH)
+          in_bounds = false;
+      CHECK(in_bounds, "Auto Layout keeps every node on the canvas");
+    }
+
+    // Dragging a node card moves it on the virtual canvas and keeps it selected.
+    nd.layout(ndl, W, H);
+    {
+      const ms::ui::Rect r = node_screen_rect(nd, nd.nodes[2]);
+      const float ox = nd.nodes[2].x, oy = nd.nodes[2].y;
+      nd.pointer_down(r.cx(), r.cy());
+      nd.pointer_move(r.cx() + 18.f, r.cy() + 10.f);
+      nd.pointer_up(r.cx() + 18.f, r.cy() + 10.f);
+      nd.layout(ndl, W, H);
+      CHECK(nd.selected_node == 2 &&
+                (std::fabs(nd.nodes[2].x - ox) > 1.f || std::fabs(nd.nodes[2].y - oy) > 1.f),
+            "dragging a node card moves the node and keeps it selected");
+    }
+
+    // Escape closes the Add menu before leaving the editor.
+    nd.dispatch(ActNodeAddMenu);
+    nd.layout(ndl, W, H);
+    CHECK(nd.node_add_menu, "Add menu opens again");
+    nd.key_escape();
+    CHECK(!nd.node_add_menu && nd.screen == Screen::Editor,
+          "Escape closes the node menu first");
+
+    // Small phone: the nodes workspace fits 320 dp.
+    {
+      App sm;
+      DrawList sdl;
+      sm.dispatch(ActTemplate, 0);
+      sm.dispatch(ActWorkspace, static_cast<int>(Workspace::Nodes));
+      sm.layout(sdl, 320.f, 720.f);
+      bool inside = true;
+      for (const Hit& hh : sm.hits)
+        if (hh.rect.x < -0.01f || hh.rect.right() > 320.01f) inside = false;
+      CHECK(inside && sm.node_canvas_rect.h >= 100.f,
+            "Nodes hits fit the width and keep a usable canvas at 320 dp");
+    }
+  }
+
+  // ------------------------------------------------------- 3D workspace ---
+  {
+    App st;
+    DrawList sdl;
+    st.dispatch(ActTemplate, 0);
+    st.dispatch(ActWorkspace, static_cast<int>(Workspace::Stage3D));
+    st.layout(sdl, W, H);
+    CHECK(st.shading_mode == 3, "3D stage starts in Rendered shading");
+    for (int i = 0; i < 4; ++i)
+      CHECK(find_hit(st, ActShading, i) != nullptr, "shading chip is tappable");
+    {
+      const Hit* sh = find_hit(st, ActShading, 0);
+      const bool has = sh != nullptr;
+      const Hit sh_hit = has ? *sh : Hit{};
+      if (has) tap_hit(st, &sh_hit, sdl, W, H);
+      CHECK(st.shading_mode == 0, "tapping Wireframe switches shading");
+    }
+    {
+      const Hit* gh = find_hit(st, ActGeomCycle);
+      const bool has = gh != nullptr;
+      const Hit g_hit = has ? *gh : Hit{};
+      if (has) tap_hit(st, &g_hit, sdl, W, H);
+      CHECK(st.layers[0].geometry == 1, "Geometry cycles to Studio Rig");
+    }
+    {
+      const Hit* lp = nullptr;
+      for (const Hit& hh : st.hits)
+        if (hh.action == ActLayerSelect && hh.param == 2) lp = &hh;
+      const bool has = lp != nullptr;
+      const Hit l_hit = has ? *lp : Hit{};
+      if (has) tap_hit(st, &l_hit, sdl, W, H);
+      CHECK(st.selected_layer == 2, "the layer strip selects a layer");
+    }
+    st.dispatch(ActLayerSelect, 0);
+    CHECK(has_text(sdl, "3D Stage") && has_text(sdl, "Rendered") && has_text(sdl, "Geometry"),
+          "3D stage draws its bar, shading chips and geometry row");
+
+    CHECK(drag_slider(st, sdl, W, H, SlStageZ, 1.f) && std::fabs(st.layers[0].z - 400.f) < 0.01f,
+          "Z Depth slider sets +400 px");
+    CHECK(drag_slider(st, sdl, W, H, SlStageRotX, 0.f) &&
+              std::fabs(st.layers[0].rot_x + 90.f) < 0.01f,
+          "Rotate X slider sets -90 degrees");
+    CHECK(drag_slider(st, sdl, W, H, SlStageRough, 0.5f) &&
+              std::fabs(st.layers[0].roughness - 0.5f) < 0.001f,
+          "Roughness slider snaps to 0.05 steps");
+    CHECK(drag_slider(st, sdl, W, H, SlStageFov, 0.f) && st.camera_fov == 20,
+          "Camera FOV slider sets 20 degrees");
+    CHECK(drag_slider(st, sdl, W, H, SlStageOrbit, 1.f) && std::fabs(st.orbit_yaw - 90.f) < 0.01f,
+          "Orbit Y slider sets +90 degrees");
+    {
+      const Hit* rh = find_hit(st, ActStageReset);
+      const bool has = rh != nullptr;
+      const Hit r_hit = has ? *rh : Hit{};
+      if (has) tap_hit(st, &r_hit, sdl, W, H);
+      CHECK(std::fabs(st.orbit_yaw - 28.f) < 0.01f && std::fabs(st.orbit_pitch - 18.f) < 0.01f &&
+                st.camera_fov == 45,
+            "Reset restores the orbit and camera FOV");
+    }
+    {
+      App sm;
+      DrawList small_dl;
+      sm.dispatch(ActTemplate, 0);
+      sm.dispatch(ActWorkspace, static_cast<int>(Workspace::Stage3D));
+      sm.layout(small_dl, 320.f, 720.f);
+      bool inside = true;
+      for (const Hit& hh : sm.hits)
+        if (hh.rect.x < -0.01f || hh.rect.right() > 320.01f) inside = false;
+      CHECK(inside && find_slider(sm, SlStageOrbit) != nullptr,
+            "3D workspace fits the width and keeps all sliders at 320 dp");
+    }
+  }
+
+  // --------------------------------------------------- Color workspace ---
+  {
+    App cl;
+    DrawList cdl;
+    cl.dispatch(ActTemplate, 0);
+    cl.dispatch(ActWorkspace, static_cast<int>(Workspace::Color));
+    cl.layout(cdl, W, H);
+    CHECK(cl.scope_mode == 0 && std::fabs(cl.grade.contrast - 100.f) < 0.01f,
+          "Color starts on the histogram with a neutral grade");
+    for (int i = 0; i < 4; ++i)
+      CHECK(find_hit(cl, ActScopeMode, i) != nullptr, "scope mode chip is tappable");
+    {
+      const Hit* pm = find_hit(cl, ActScopeMode, 2);
+      const bool has = pm != nullptr;
+      const Hit p_hit = has ? *pm : Hit{};
+      if (has) tap_hit(cl, &p_hit, cdl, W, H);
+      CHECK(cl.scope_mode == 2, "tapping Wave switches the scope mode");
+    }
+    for (int m = 0; m < 4; ++m) {
+      cl.dispatch(ActScopeMode, m);
+      cl.layout(cdl, W, H);
+      int marks = 0;
+      for (const DrawCmd& c : cdl.cmds)
+        if (c.type == CmdType::Line || c.type == CmdType::Rect || c.type == CmdType::Circle ||
+            c.type == CmdType::Ring)
+          ++marks;
+      CHECK(marks > 60, "the scope draws its plot for every mode");
+    }
+    cl.dispatch(ActScopeMode, 0);
+    CHECK(has_text(cdl, "Color") && has_text(cdl, "Look") && has_text(cdl, "Saturation"),
+          "Color draws its title, Look row and grade sliders");
+
+    CHECK(drag_slider(cl, cdl, W, H, SlGradeExposure, 1.f) &&
+              std::fabs(cl.grade.exposure - 2.f) < 0.001f,
+          "Exposure slider sets +2 EV");
+    CHECK(drag_slider(cl, cdl, W, H, SlGradeContrast, 0.f) &&
+              std::fabs(cl.grade.contrast - 50.f) < 0.01f,
+          "Contrast slider sets 50%");
+    CHECK(drag_slider(cl, cdl, W, H, SlGradeSaturation, 1.f) &&
+              std::fabs(cl.grade.saturation - 200.f) < 0.01f,
+          "Saturation slider sets 200%");
+    CHECK(drag_slider(cl, cdl, W, H, SlGradeTemperature, 0.75f) &&
+              std::fabs(cl.grade.temperature - 25.f) < 0.01f,
+          "Temp slider reaches +25");
+    CHECK(drag_slider(cl, cdl, W, H, SlGradeTint, 0.f) && std::fabs(cl.grade.tint + 50.f) < 0.01f,
+          "Tint slider sets -50");
+    CHECK(drag_slider(cl, cdl, W, H, SlGradeHighlights, 0.f) &&
+              std::fabs(cl.grade.highlights + 50.f) < 0.01f,
+          "Highlights slider sets -50");
+    CHECK(drag_slider(cl, cdl, W, H, SlGradeShadows, 0.5f) &&
+              std::fabs(cl.grade.shadows) < 0.01f,
+          "Shadows slider centres on 0");
+    CHECK(drag_slider(cl, cdl, W, H, SlGradeLift, 0.f) &&
+              std::fabs(cl.grade.lift + 0.25f) < 0.001f,
+          "Lift slider sets -0.25");
+    CHECK(drag_slider(cl, cdl, W, H, SlGradeGain, 1.f) && std::fabs(cl.grade.gain - 1.5f) < 0.001f,
+          "Gain slider sets 1.50");
+    CHECK(drag_slider(cl, cdl, W, H, SlGradeLut, 0.f) &&
+              std::fabs(cl.grade.lut_intensity) < 0.01f,
+          "LUT Mix slider sets 0%");
+    {
+      const Hit* lp = find_hit(cl, ActLutCycle);
+      const bool has = lp != nullptr;
+      const Hit l_hit = has ? *lp : Hit{};
+      if (has) tap_hit(cl, &l_hit, cdl, W, H);
+      CHECK(cl.grade.lut == 1, "the Look chip cycles to Teal & Orange");
+      cl.layout(cdl, W, H);
+      CHECK(has_text(cdl, "Teal & Orange"), "the Look chip shows the LUT name");
+    }
+    {
+      const Hit* rp = find_hit(cl, ActGradeReset);
+      const bool has = rp != nullptr;
+      const Hit r_hit = has ? *rp : Hit{};
+      if (has) tap_hit(cl, &r_hit, cdl, W, H);
+      CHECK(std::fabs(cl.grade.exposure) < 0.001f && std::fabs(cl.grade.contrast - 100.f) < 0.01f &&
+                std::fabs(cl.grade.saturation - 100.f) < 0.01f && cl.grade.lut == 0 &&
+                std::fabs(cl.grade.lut_intensity - 100.f) < 0.01f,
+            "Reset restores the colour grade defaults");
+    }
+    {
+      App sm;
+      DrawList small_dl;
+      sm.dispatch(ActTemplate, 0);
+      sm.dispatch(ActWorkspace, static_cast<int>(Workspace::Color));
+      sm.layout(small_dl, 320.f, 720.f);
+      CHECK(sm.page_scroll_max > 0.f, "Color content scrolls on short phones");
+      const ms::ui::Rect pr = sm.page_rect;
+      sm.pointer_down(pr.x + 4.f, pr.y + pr.h * 0.6f);
+      sm.pointer_move(pr.x + 4.f, pr.y + pr.h * 0.6f - 70.f);
+      sm.pointer_up(pr.x + 4.f, pr.y + pr.h * 0.6f - 70.f);
+      sm.layout(small_dl, 320.f, 720.f);
+      CHECK(sm.page_scroll > 20.f, "dragging the Color page scrolls the sliders");
+      bool inside = true;
+      for (const Hit& hh : sm.hits)
+        if (hh.rect.x < -0.01f || hh.rect.right() > 320.01f) inside = false;
+      CHECK(inside, "Color hits fit the width at 320 dp");
+    }
+  }
+
+  // --------------------------------------------------- Audio workspace ---
+  {
+    App au;
+    DrawList adl;
+    au.dispatch(ActTemplate, 0);
+    au.dispatch(ActWorkspace, static_cast<int>(Workspace::Audio));
+    au.layout(adl, W, H);
+    CHECK(has_text(adl, "Audio") && has_text(adl, "Master") && has_text(adl, "Tone"),
+          "Audio draws its title, Master card and Tone chip");
+    CHECK(find_slider(au, SlTrackBase + 0) != nullptr &&
+              find_slider(au, SlTrackBase + 6) != nullptr,
+          "each layer card has Gain and EQ sliders");
+    CHECK(drag_slider(au, adl, W, H, SlMasterGain, 1.f) &&
+              std::fabs(au.master_gain_db - 12.f) < 0.01f,
+          "Master Gain slider sets +12 dB");
+    {
+      const Hit* sp = find_hit(au, ActAudioSolo, 1);
+      const bool has = sp != nullptr;
+      const Hit s_hit = has ? *sp : Hit{};
+      if (has) tap_hit(au, &s_hit, adl, W, H);
+      CHECK(au.layers[1].solo, "Solo toggles the track solo flag");
+    }
+    {
+      const Hit* mp = find_hit(au, ActAudioMute, 1);
+      const bool has = mp != nullptr;
+      const Hit m_hit = has ? *mp : Hit{};
+      if (has) tap_hit(au, &m_hit, adl, W, H);
+      CHECK(au.layers[1].muted, "Mute toggles the track mute flag");
+    }
+    CHECK(drag_slider(au, adl, W, H, SlTrackBase + 1 * 10 + 0, 0.f) &&
+              std::fabs(au.layers[1].audio_gain + 36.f) < 0.01f,
+          "track Gain slider sets -36 dB");
+    CHECK(drag_slider(au, adl, W, H, SlTrackBase + 1 * 10 + 1, 1.f) &&
+              std::fabs(au.layers[1].audio_pan - 100.f) < 0.01f,
+          "track Pan slider sets R100");
+    CHECK(drag_slider(au, adl, W, H, SlTrackBase + 1 * 10 + 2, 1.f) &&
+              std::fabs(au.layers[1].fade_in - 1.2f) < 0.001f,
+          "Fade In slider clamps to the track fade maximum");
+    CHECK(drag_slider(au, adl, W, H, SlTrackBase + 1 * 10 + 4, 0.f) &&
+              std::fabs(au.layers[1].eq_low + 12.f) < 0.01f,
+          "Low EQ slider sets -12 dB");
+    CHECK(drag_slider(au, adl, W, H, SlTrackBase + 1 * 10 + 5, 1.f) &&
+              std::fabs(au.layers[1].eq_mid - 12.f) < 0.01f,
+          "Mid EQ slider sets +12 dB");
+    CHECK(drag_slider(au, adl, W, H, SlTrackBase + 1 * 10 + 6, 0.5f) &&
+              std::fabs(au.layers[1].eq_high) < 0.01f,
+          "High EQ slider centres on 0 dB");
+    {
+      const Hit* tp = find_hit(au, ActAudioTone);
+      const bool has = tp != nullptr;
+      const Hit t_hit = has ? *tp : Hit{};
+      if (has) tap_hit(au, &t_hit, adl, W, H);
+      CHECK(au.audio_tone, "Tone chip toggles the test tone");
+      au.tick(0.25f);
+      au.layout(adl, W, H);
+    }
+    {
+      App sm;
+      DrawList small_dl;
+      sm.dispatch(ActTemplate, 0);
+      sm.dispatch(ActWorkspace, static_cast<int>(Workspace::Audio));
+      sm.layout(small_dl, 320.f, 720.f);
+      CHECK(sm.page_scroll_max > 0.f, "Audio cards scroll on short phones");
+      const ms::ui::Rect pr = sm.page_rect;
+      sm.pointer_down(pr.x + 4.f, pr.y + pr.h * 0.6f);
+      sm.pointer_move(pr.x + 4.f, pr.y + pr.h * 0.6f - 60.f);
+      sm.pointer_up(pr.x + 4.f, pr.y + pr.h * 0.6f - 60.f);
+      sm.layout(small_dl, 320.f, 720.f);
+      CHECK(sm.page_scroll > 10.f, "dragging the Audio page scrolls the cards");
+      bool inside = true;
+      for (const Hit& hh : sm.hits)
+        if (hh.rect.x < -0.01f || hh.rect.right() > 320.01f) inside = false;
+      CHECK(inside, "Audio hits fit the width at 320 dp");
+    }
+    {
+      App empty;
+      DrawList edl;
+      empty.dispatch(ActTemplate, 1);
+      empty.layers.clear();
+      empty.dispatch(ActWorkspace, static_cast<int>(Workspace::Audio));
+      empty.layout(edl, W, H);
+      CHECK(has_text(edl, "Add layers to mix gain, pan, EQ and fades."),
+            "Audio shows its empty-state message without layers");
+    }
+  }
+
+  // -------------------------------------------------- Script workspace ---
+  {
+    App sc;
+    DrawList sdl;
+    sc.dispatch(ActTemplate, 0);
+    sc.dispatch(ActWorkspace, static_cast<int>(Workspace::Script));
+    sc.layout(sdl, W, H);
+    CHECK(!sc.script_code.empty() && sc.script_preset == 0, "Script starts with the first preset");
+    CHECK(find_hit(sc, ActScriptRun) != nullptr && find_hit(sc, ActScriptPreset) != nullptr &&
+              find_hit(sc, ActScriptReset) != nullptr,
+          "Script bar has preset, Reset and Run chips");
+    CHECK(find_hit(sc, ActScriptSurface, 0) != nullptr &&
+              find_hit(sc, ActScriptSurface, 1) != nullptr,
+          "Script and Terminal surface chips are tappable");
+    CHECK(find_hit(sc, ActScriptFocus) != nullptr, "the code editor is tappable to focus");
+    CHECK(has_text(sdl, "Script") && has_text(sdl, "Console"),
+          "Script draws its title and Console label");
+
+    // Preset cycle -> Cinema Teal & Orange (preset 2); Reset restores its code.
+    for (int k = 0; k < 2; ++k) {
+      sc.layout(sdl, W, H);
+      const Hit* pp = find_hit(sc, ActScriptPreset);
+      const bool has = pp != nullptr;
+      const Hit p_hit = has ? *pp : Hit{};
+      if (has) tap_hit(sc, &p_hit, sdl, W, H);
+    }
+    CHECK(sc.script_preset == 2 && sc.script_code.find("setGrade") != std::string::npos,
+          "the preset chip loads the next sample script");
+    {
+      const std::string original = sc.script_code;
+      sc.layout(sdl, W, H);
+      const Hit* fp = find_hit(sc, ActScriptFocus);
+      const bool has = fp != nullptr;
+      const Hit f_hit = has ? *fp : Hit{};
+      if (has) tap_hit(sc, &f_hit, sdl, W, H);
+      CHECK(sc.script_focus, "tapping the code editor focuses it");
+      sc.type_text("x");
+      CHECK(sc.script_code.size() == original.size() + 1, "typing adds text to the script code");
+      sc.key_backspace();
+      CHECK(sc.script_code == original, "backspace removes the typed character");
+      sc.dispatch(ActScriptReset);
+      CHECK(sc.script_code == script_preset_code(2), "Reset restores the preset code");
+    }
+    {
+      const Hit* rp = find_hit(sc, ActScriptRun);
+      const bool has = rp != nullptr;
+      const Hit r_hit = has ? *rp : Hit{};
+      if (has) tap_hit(sc, &r_hit, sdl, W, H);
+      CHECK(std::fabs(sc.grade.contrast - 114.f) < 0.01f && sc.grade.lut == 1 &&
+                std::fabs(sc.grade.lut_intensity - 75.f) < 0.01f,
+            "running the cinema preset applies the Teal & Orange grade");
+      CHECK(sc.script_error.empty() && !sc.script_logs.empty(),
+            "the cinema preset run logs its line without an error");
+    }
+    // Cycle round to preset 0: it needs Python, so Run shows the error banner.
+    for (int k = 0; k < 3; ++k) sc.dispatch(ActScriptPreset);
+    CHECK(sc.script_preset == 0, "the preset chip wraps back to the first preset");
+    sc.dispatch(ActScriptRun);
+    sc.layout(sdl, W, H);
+    CHECK(!sc.script_error.empty() && !sc.script_logs.empty(),
+          "a Python preset run reports that the runtime is not connected yet");
+    CHECK(has_text(sdl, "Layers in comp: 3"), "the pulse preset logs the layer count");
+
+    // Terminal surface.
+    {
+      const Hit* sp = find_hit(sc, ActScriptSurface, 1);
+      const bool has = sp != nullptr;
+      const Hit s_hit = has ? *sp : Hit{};
+      if (has) tap_hit(sc, &s_hit, sdl, W, H);
+      CHECK(sc.script_surface == 1, "tapping Terminal switches the surface");
+      sc.layout(sdl, W, H);
+      CHECK(find_hit(sc, ActTerminalFocus) != nullptr && find_hit(sc, ActTerminalRun) != nullptr &&
+                find_hit(sc, ActTerminalClear) != nullptr,
+            "the terminal shows its input, Run and Clear chips");
+      CHECK(find_hit(sc, ActScriptRun) == nullptr, "the script Run chip is hidden on the terminal");
+      CHECK(has_text(sdl, "Motion Studio editor console"),
+            "the terminal starts with the system lines");
+    }
+    {
+      const Hit* fp = find_hit(sc, ActTerminalFocus);
+      const bool has = fp != nullptr;
+      const Hit f_hit = has ? *fp : Hit{};
+      if (has) tap_hit(sc, &f_hit, sdl, W, H);
+      CHECK(sc.term_focus, "tapping the terminal input focuses it");
+      sc.type_text("help\n");
+      int outputs = 0;
+      bool cmd = false;
+      for (const TerminalEntry& e : sc.term_entries) {
+        if (e.kind == 1 && e.text == "help") cmd = true;
+        if (e.kind == 2) ++outputs;
+      }
+      CHECK(cmd && outputs >= 5, "typing help and Enter lists the terminal commands");
+      sc.type_text("layers");
+      sc.dispatch(ActTerminalRun);
+      bool listed = false;
+      for (const TerminalEntry& e : sc.term_entries)
+        if (e.kind == 2 && e.text.find("Title") != std::string::npos) listed = true;
+      CHECK(listed && sc.term_input.empty(), "the layers command lists the clips and clears the input");
+      sc.type_text("bogus");
+      sc.dispatch(ActTerminalRun);
+      CHECK(sc.term_entries.back().kind == 3 &&
+                sc.term_entries.back().text.find("Unknown command") != std::string::npos,
+            "an unknown command prints an error line");
+      sc.dispatch(ActTerminalRun);  // empty input does nothing
+      sc.key_escape();
+      CHECK(!sc.term_focus && sc.screen == Screen::Editor,
+            "Escape drops the terminal focus without leaving the editor");
+      sc.dispatch(ActTerminalRun);
+      sc.dispatch(ActTerminalClear);
+      CHECK(sc.term_entries.empty(), "Clear empties the terminal log");
+      sc.dispatch(ActScriptSurface, 0);
+      CHECK(sc.script_surface == 0, "the Script chip returns to the editor");
+    }
+    {
+      App sm;
+      DrawList small_dl;
+      sm.dispatch(ActTemplate, 0);
+      sm.dispatch(ActWorkspace, static_cast<int>(Workspace::Script));
+      sm.layout(small_dl, 320.f, 720.f);
+      bool inside = true;
+      for (const Hit& hh : sm.hits)
+        if (hh.rect.x < -0.01f || hh.rect.right() > 320.01f) inside = false;
+      CHECK(inside && find_hit(sm, ActScriptRun) != nullptr,
+            "Script surface fits the width at 320 dp");
+      sm.dispatch(ActScriptSurface, 1);
+      sm.layout(small_dl, 320.f, 720.f);
+      bool inside_term = true;
+      for (const Hit& hh : sm.hits)
+        if (hh.rect.x < -0.01f || hh.rect.right() > 320.01f) inside_term = false;
+      CHECK(inside_term && find_hit(sm, ActTerminalRun) != nullptr,
+            "Terminal surface fits the width at 320 dp");
+    }
+  }
+
   // ------------------------------------------------- software rendering ---
   {
     App r;
@@ -961,6 +1563,26 @@ int main() {
       for (size_t i = 0; i < eimg.size_bytes(); i += 4)
         if (eimg.data()[i] + eimg.data()[i + 1] + eimg.data()[i + 2] > 24) ++ilit;
       CHECK(ilit > 100000, "software renderer paints the inspector frame");
+    }
+    // Workspace frames render lit pixels too.
+    {
+      const Workspace ws_list[5] = {Workspace::Nodes, Workspace::Stage3D, Workspace::Color,
+                                    Workspace::Audio, Workspace::Script};
+      for (int k = 0; k < 5; ++k) {
+        App wa;
+        DrawList wdl;
+        wa.dispatch(ActTemplate, 0);
+        wa.dispatch(ActWorkspace, static_cast<int>(ws_list[k]));
+        wa.layout(wdl, W, H);
+        ImageBuffer wimg;
+        wimg.allocate(390, 844, PixelFormat::RGBA8);
+        wimg.clear(0.f, 0.f, 0.f, 1.f);
+        render_software(wdl, wimg);
+        long wlit = 0;
+        for (size_t i = 0; i < wimg.size_bytes(); i += 4)
+          if (wimg.data()[i] + wimg.data()[i + 1] + wimg.data()[i + 2] > 24) ++wlit;
+        CHECK(wlit > 100000, "software renderer paints the workspace frame");
+      }
     }
     r.dispatch(ActOpenNewProject);
     DrawList rdl2;

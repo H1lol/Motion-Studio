@@ -134,16 +134,93 @@ commands (rounded rects, gradients, lines, rings, glows, text) and records
   `native-inspector-light-390.png`, `native-inspector-anim-390.png`,
   `native-clip-menu-390.png` (gitignored).
 
+### Step 5 — Workspaces: Nodes, 3D, Color, Audio, Script (done, not yet in the APK)
+
+- `ui/ui_workspaces.cpp` (new): shared workspace state and widgets —
+  `seed_workspaces()` (default graph, grade, mixer, script, layer 3D/audio
+  fields), slider rows (`slider_row`, `mini_slider`, `chip_button`,
+  `draw_meter`), `set_ws_slider()` / `ws_dragging_slider()`, the Look LUT and
+  sample script tables, `run_script()` and `run_terminal_command()`.
+- `ui/ui_nodes.cpp` (new): Nodes workspace — bar with node/edge counts and
+  Layout / Add chips, graph canvas with dot grid, node cards (category colour
+  dot, title, input / output ports, OFF badge when bypassed), bezier edges,
+  drag to move a card, tap an output port then an input port to connect
+  (cycles are blocked with a notice; tapping an input with no link removes its
+  edge), Add menu with the eight categories (Color, Blur, Keying, Stylize,
+  Glow, Transform, Merge, Utility) and an outside-tap scrim. Inspector panel:
+  category `id`, parameter sliders per category (Grade, Blur, ChromaKey, Glow,
+  Stylize, Transform, Merge mix + Blend cycle), Unlink chips for the node's
+  edges, and the graph summary (`→ Out · C 110% · B 8px`).
+- `ui/ui_stage3d.cpp` (new): 3D workspace — title + Reset row, shading chips
+  (Wireframe, Solid, Material, Rendered), viewport with a perspective grid
+  that follows Orbit Y, projected layer shapes for the five geometry kinds
+  (plane card with name, studio rig, torus knot, heightfield, particle cloud)
+  using the layer transform and X/Y/Scale keys, selection brackets, layer
+  chip strip, geometry cycle chip and sliders (Z Depth, Rotate X/Y,
+  Roughness, Metalness, Camera FOV, Orbit Y).
+- `ui/ui_color.cpp` (new): Color workspace — Reset chip, scope mode chips
+  (Hist, Parade, Wave, Vector), scope card drawing synthetic bins from the
+  grade and playhead (four curves, parade bars, waveform blocks, vectorscope
+  ring with dots), Look LUT cycle chip, and ten sliders (Exposure, Contrast,
+  Saturation, Temp, Tint, Highlights, Shadows, Lift, Gain, LUT Mix). Content
+  scrolls vertically on short screens.
+- `ui/ui_audio.cpp` (new): Audio workspace — Tone chip, PEAK readout, Master
+  card (waveform bars, level meter, Gain slider) and one card per layer:
+  Solo / Mute, meter, Gain, Pan, Fade In / Out, three-band EQ (L, M, H). The
+  card list scrolls vertically when it does not fit.
+- `ui/ui_script.cpp` (new): Script workspace — Script | Terminal surface
+  chips; Script surface: preset cycle chip, Reset and Run, code editor with
+  line numbers and a focus caret, Console with the error banner and log
+  lines; Terminal surface: log with kind prefixes, input row with Run and a
+  Clear chip. Typing goes through `type_text()` / `key_backspace()` (Enter in
+  the terminal runs the command).
+- Actions added: `ActNodeSelect`, `ActNodeAddMenu`, `ActNodeAddMenuClose`,
+  `ActNodeAdd`, `ActNodeBypass`, `ActNodeDelete`, `ActNodeAutoLayout`,
+  `ActNodeOut`, `ActNodeIn`, `ActNodeUnlink`, `ActNodeBlend`, `ActShading`,
+  `ActStageReset`, `ActGeomCycle`, `ActScopeMode`, `ActGradeReset`,
+  `ActLutCycle`, `ActAudioTone`, `ActAudioSolo`, `ActAudioMute`,
+  `ActScriptSurface`, `ActScriptPreset`, `ActScriptReset`, `ActScriptRun`,
+  `ActScriptFocus`, `ActTerminalFocus`, `ActTerminalRun`, `ActTerminalClear`.
+- `App`: `nodes`, `edges`, `selected_node`, `node_add_menu`, `node_link_from`,
+  `node_notice`, `node_canvas_rect`; `shading_mode`, `orbit_yaw`,
+  `orbit_pitch`, `camera_fov`; `grade`, `scope_mode`; `master_gain_db`,
+  `audio_tone`; `script_surface`, `script_preset`, `script_code`,
+  `script_focus`, `script_logs`, `script_error`, `term_entries`, `term_input`,
+  `term_focus`; `page_scroll`, `page_scroll_max`, `page_rect`, `ws_sliders`
+  (`SliderRegion` rows registered by the layouts and dragged in
+  `ui_app.cpp`). `Layer` gains 3D fields (`z`, `rot_x`, `rot_y`, `geometry`,
+  `roughness`, `metalness`) and mixer fields (`audio_gain`, `audio_pan`,
+  `fade_in`, `fade_out`, `eq_low/mid/high`, `muted`, `solo`).
+- `ui/ui_app.cpp`: slider drag priority, node card drag, page scroll drag,
+  script / terminal text routing, Escape closes the node Add menu, cancels a
+  pending link, then drops code / terminal focus before leaving the editor.
+- `ui/ui_icons.cpp`: added refresh, terminal, eye, eye-off and unlink icons.
+- Script presets: five sample scripts from the web editor. Run applies the
+  Cinema Teal & Orange preset natively to the grade (contrast 114, saturation
+  112, Teal & Orange LUT at 75%); the other presets log the layer count and
+  report that the Python runtime is not connected yet (CPython step).
+  Terminal commands: `help`, `clear`, `layers`, `project`, `grade`.
+- Tests in `ms_ui_test`: Nodes (default graph, menu, add, slider drag, bypass,
+  port linking, cycle block, Merge inputs and Blend, unlink, delete rules,
+  auto layout, card drag, Escape, 320 dp fit), 3D (shading, geometry cycle,
+  layer strip, all sliders, Reset, 320 dp fit), Color (scope modes and plots,
+  all ten sliders, Look cycle, Reset, page scroll, 320 dp fit), Audio (master
+  gain, Solo / Mute, track sliders, Tone, page scroll, empty state, 320 dp
+  fit), Script (preset cycle, Reset, focus + typing + backspace, Run for the
+  cinema and Python presets, terminal commands and errors, Clear, surfaces,
+  Escape order, 320 dp fit), and software renders of all five workspaces.
+- Previews: `shots/native-nodes-390.png`, `native-3d-390.png`,
+  `native-color-390.png`, `native-color-vector-390.png`, `native-audio-390.png`,
+  `native-script-390.png`, `native-terminal-390.png` (gitignored).
+
 ### Next steps
 
-1. **Workspaces**: Nodes, 3D, Color (scopes), Audio (mixer), Script (embedded
-   Python coming with the runtime step).
-2. **State bridge**: connect `App` actions to the C++ engine's project session
+1. **State bridge**: connect `App` actions to the C++ engine's project session
    (open, save, undo, render frame into the viewer canvas).
-3. **Android shell**: NativeActivity + EGL/GLES backend + input (touch,
+2. **Android shell**: NativeActivity + EGL/GLES backend + input (touch,
    keyboard text via `InputConnection`), move the fonts into assets, drop the
    WebView and the Vite/npm Gradle tasks, then delete `src/` TS/JS.
-4. **Python**: embed CPython for the Script workspace (planned separately in
+3. **Python**: embed CPython for the Script workspace (planned separately in
    `docs/PYTHON_SCRIPTING_AND_TERMINAL_PLAN.md`).
 
 ## Build / preview (desktop)

@@ -27,7 +27,11 @@ const std::vector<TemplateInfo>& starter_templates() {
   return v;
 }
 
-App::App() { project_title = "Title Reveal"; seed_layers(*this); }
+App::App() {
+  project_title = "Title Reveal";
+  seed_layers(*this);
+  seed_workspaces();
+}
 
 void App::seek(float seconds) {
   const float dur = static_cast<float>(std::max(1, duration));
@@ -221,6 +225,17 @@ void App::apply_inspector_drag(float x) {
   set_prop_value(selected_layer, insp_drag_prop_, v);
 }
 
+void App::apply_ws_drag(float x) {
+  if (ws_drag_slider_ < 0 || ws_drag_slider_ >= static_cast<int>(ws_sliders.size())) return;
+  const SliderRegion& r = ws_sliders[static_cast<size_t>(ws_drag_slider_)];
+  if (r.track.w <= 0.f) return;
+  const float frac = std::clamp((x - r.track.x) / r.track.w, 0.f, 1.f);
+  float v = r.lo + frac * (r.hi - r.lo);
+  if (r.step > 0.f) v = std::round(v / r.step) * r.step;
+  v = std::clamp(v, std::min(r.lo, r.hi), std::max(r.lo, r.hi));
+  set_ws_slider(r.id, v);
+}
+
 int App::hit_at(float x, float y) const {
   for (int i = static_cast<int>(hits.size()) - 1; i >= 0; --i)
     if (hits[i].rect.contains(x, y)) return i;
@@ -248,6 +263,9 @@ void App::layout(DrawList& list, float w, float h) {
   insp_row_y = 0.f;
   insp_slider_rect = {};
   clip_menu_rect = {};
+  node_canvas_rect = {};
+  page_rect = {};
+  ws_sliders.clear();
   if (screen == Screen::Home)
     layout_home(*this, list, w, h);
   else
@@ -263,6 +281,51 @@ void App::layout(DrawList& list, float w, float h) {
 
 bool App::pointer_down(float x, float y) {
   const bool menu_open = clip_menu_layer >= 0;
+  // Workspace widgets take priority over the generic hit path.
+  if (!menu_open && screen == Screen::Editor && sheet == Sheet::None) {
+    // Slider rows registered by the Nodes / 3D / Color / Audio layouts.
+    for (int i = static_cast<int>(ws_sliders.size()) - 1; i >= 0; --i) {
+      if (ws_sliders[static_cast<size_t>(i)].hit.contains(x, y)) {
+        ws_drag_slide_ = true;
+        ws_drag_slider_ = i;
+        pressed_action_ = pressed_param_ = -1;
+        apply_ws_drag(x);
+        return true;
+      }
+    }
+    // Script workspace: a tap outside the focused field drops keyboard focus.
+    if (workspace == Workspace::Script) {
+      script_focus = false;
+      term_focus = false;
+    }
+    // Node cards can be dragged on the graph canvas.
+    if (workspace == Workspace::Nodes && node_canvas_rect.contains(x, y)) {
+      for (int i = static_cast<int>(nodes.size()) - 1; i >= 0; --i) {
+        if (node_screen_rect(*this, nodes[static_cast<size_t>(i)]).contains(x, y)) {
+          node_drag_ = i;
+          node_drag_active_ = false;
+          node_down_x_ = x;
+          node_down_y_ = y;
+          node_orig_x_ = nodes[static_cast<size_t>(i)].x;
+          node_orig_y_ = nodes[static_cast<size_t>(i)].y;
+          selected_node = i;
+          needs_frame = true;
+          break;
+        }
+      }
+    }
+    // Scrollable workspace pages drag up and down.
+    if (page_scroll_max > 0.f && page_rect.contains(x, y)) {
+      const int i = hit_at(x, y);
+      pressed_action_ = i >= 0 ? hits[i].action : -1;
+      pressed_param_ = i >= 0 ? hits[i].param : -1;
+      ps_drag_ = true;
+      ps_drag_active_ = false;
+      ps_down_y_ = y;
+      ps_down_scroll_ = page_scroll;
+      return true;
+    }
+  }
   // Quick layer strip: pills scroll sideways or select a layer on tap. The
   // three action buttons on the right use the normal hit path.
   if (!menu_open && screen == Screen::Editor && qs_rect.contains(x, y) &&
@@ -376,6 +439,31 @@ bool App::pointer_down(float x, float y) {
 }
 
 bool App::pointer_up(float x, float y) {
+  if (ws_drag_slide_) {
+    ws_drag_slide_ = false;
+    ws_drag_slider_ = -1;
+    needs_frame = true;
+    return true;
+  }
+  if (node_drag_ >= 0) {
+    const bool moved = node_drag_active_;
+    node_drag_ = -1;
+    node_drag_active_ = false;
+    if (moved) {
+      pressed_action_ = pressed_param_ = -1;
+      needs_frame = true;
+      return true;
+    }
+  }
+  if (ps_drag_) {
+    const bool active = ps_drag_active_;
+    ps_drag_ = false;
+    ps_drag_active_ = false;
+    if (active) {
+      pressed_action_ = pressed_param_ = -1;
+      return true;
+    }
+  }
   if (insp_drag_) {
     insp_drag_ = false;
     insp_drag_prop_ = -1;
@@ -428,6 +516,39 @@ bool App::pointer_up(float x, float y) {
 }
 
 bool App::pointer_move(float x, float y) {
+  if (ws_drag_slide_) {
+    apply_ws_drag(x);
+    return true;
+  }
+  if (node_drag_ >= 0) {
+    const float dx = x - node_down_x_, dy = y - node_down_y_;
+    if (!node_drag_active_ && (std::fabs(dx) > 3.f || std::fabs(dy) > 3.f)) {
+      node_drag_active_ = true;
+      pressed_action_ = pressed_param_ = -1;
+    }
+    if (node_drag_active_ && node_drag_ >= 0 && node_drag_ < static_cast<int>(nodes.size()) &&
+        node_canvas_rect.w > 0.f) {
+      const float sx = std::max(0.01f, (node_canvas_rect.w - 24.f - kNodeCardW) / kNodeVirtualW);
+      const float sy = std::max(0.01f, (node_canvas_rect.h - 28.f - kNodeCardH) / kNodeVirtualH);
+      GraphNode& node = nodes[static_cast<size_t>(node_drag_)];
+      node.x = std::clamp(node_orig_x_ + dx / sx, 0.f, kNodeVirtualW);
+      node.y = std::clamp(node_orig_y_ + dy / sy, 0.f, kNodeVirtualH);
+      needs_frame = true;
+    }
+    return true;
+  }
+  if (ps_drag_) {
+    if (!ps_drag_active_ && std::fabs(y - ps_down_y_) > 6.f) {
+      ps_drag_active_ = true;
+      pressed_action_ = pressed_param_ = -1;
+    }
+    if (ps_drag_active_) {
+      page_scroll = std::clamp(ps_down_scroll_ - (y - ps_down_y_), 0.f, page_scroll_max);
+      needs_frame = true;
+      return true;
+    }
+    return false;
+  }
   if (insp_drag_) {
     apply_inspector_drag(x);
     return true;
@@ -493,18 +614,51 @@ bool App::pointer_move(float x, float y) {
 }
 
 void App::type_text(const std::string& utf8) {
-  if (sheet != Sheet::NewProject) return;
-  for (unsigned char ch : utf8)
-    if (ch >= 0x20 && ch != 0x7F && project_name.size() < 64) project_name.push_back(static_cast<char>(ch));
-  name_error_ = false;
-  needs_frame = true;
+  if (sheet == Sheet::NewProject) {
+    for (unsigned char ch : utf8)
+      if (ch >= 0x20 && ch != 0x7F && project_name.size() < 64)
+        project_name.push_back(static_cast<char>(ch));
+    name_error_ = false;
+    needs_frame = true;
+    return;
+  }
+  if (screen != Screen::Editor || sheet != Sheet::None || workspace != Workspace::Script)
+    return;
+  if (script_surface == 0 && script_focus) {
+    for (unsigned char ch : utf8)
+      if ((ch >= 0x20 || ch == '\n') && ch != 0x7F && script_code.size() < 6000)
+        script_code.push_back(static_cast<char>(ch));
+    script_error.clear();
+    needs_frame = true;
+  } else if (script_surface == 1 && term_focus) {
+    for (unsigned char ch : utf8) {
+      if (ch == '\n' || ch == '\r') {
+        run_terminal_command(term_input);
+        term_input.clear();
+      } else if (ch >= 0x20 && ch != 0x7F && term_input.size() < 200) {
+        term_input.push_back(static_cast<char>(ch));
+      }
+    }
+    needs_frame = true;
+  }
 }
 
 void App::key_backspace() {
-  if (sheet != Sheet::NewProject || project_name.empty()) return;
-  size_t i = project_name.size() - 1;
-  while (i > 0 && (static_cast<unsigned char>(project_name[i]) & 0xC0) == 0x80) --i;
-  project_name.erase(i);
+  auto drop_last = [](std::string& s) {
+    if (s.empty()) return;
+    size_t i = s.size() - 1;
+    while (i > 0 && (static_cast<unsigned char>(s[i]) & 0xC0) == 0x80) --i;
+    s.erase(i);
+  };
+  if (sheet == Sheet::NewProject) {
+    drop_last(project_name);
+  } else if (screen == Screen::Editor && sheet == Sheet::None &&
+             workspace == Workspace::Script) {
+    if (script_surface == 0 && script_focus)
+      drop_last(script_code);
+    else if (script_surface == 1 && term_focus)
+      drop_last(term_input);
+  }
   needs_frame = true;
 }
 
@@ -514,6 +668,18 @@ void App::key_escape() {
     needs_frame = true;
   } else if (screen == Screen::Editor && clip_menu_layer >= 0) {
     close_clip_menu();
+  } else if (screen == Screen::Editor && workspace == Workspace::Nodes && node_add_menu) {
+    node_add_menu = false;
+    needs_frame = true;
+  } else if (screen == Screen::Editor && workspace == Workspace::Nodes && node_link_from >= 0) {
+    node_link_from = -1;
+    node_notice.clear();
+    needs_frame = true;
+  } else if (screen == Screen::Editor && workspace == Workspace::Script &&
+             (script_focus || term_focus)) {
+    script_focus = false;
+    term_focus = false;
+    needs_frame = true;
   } else if (screen == Screen::Editor && inspector_open &&
              (workspace == Workspace::Edit || workspace == Workspace::Animation ||
               workspace == Workspace::Compositing)) {
@@ -606,6 +772,7 @@ void App::dispatch(int action, int param) {
       clip_menu_layer = -1;
       clip_menu_rect = {};
       seed_layers(*this);
+      seed_workspaces();
       break;
     }
     case ActPresetCycle: {
@@ -686,6 +853,17 @@ void App::dispatch(int action, int param) {
         inspector_open = false;
         clip_menu_layer = -1;
         clip_menu_rect = {};
+        node_add_menu = false;
+        node_link_from = -1;
+        node_notice.clear();
+        node_drag_ = -1;
+        node_drag_active_ = false;
+        ps_drag_ = ps_drag_active_ = false;
+        ws_drag_slide_ = false;
+        ws_drag_slider_ = -1;
+        page_scroll = 0.f;
+        script_focus = false;
+        term_focus = false;
       }
       break;
     case ActExport:
@@ -811,6 +989,118 @@ void App::dispatch(int action, int param) {
       break;
     case ActClipMenuClose:
       close_clip_menu();
+      break;
+    case ActNodeSelect:
+      if (param >= 0 && param < static_cast<int>(nodes.size())) {
+        selected_node = param;
+        node_notice.clear();
+      }
+      break;
+    case ActNodeAddMenu:
+      node_add_menu = !node_add_menu;
+      break;
+    case ActNodeAddMenuClose:
+      node_add_menu = false;
+      break;
+    case ActNodeAdd:
+      if (param >= 0 && param < static_cast<int>(NodeCategory::Count)) {
+        node_add(static_cast<NodeCategory>(param));
+        node_add_menu = false;
+      }
+      break;
+    case ActNodeBypass:
+      node_toggle_bypass(param >= 0 ? param : selected_node);
+      break;
+    case ActNodeDelete:
+      node_delete(param >= 0 ? param : selected_node);
+      break;
+    case ActNodeAutoLayout:
+      node_auto_layout();
+      break;
+    case ActNodeOut:
+      node_notice.clear();
+      node_link_from = (node_link_from == param) ? -1 : param;
+      break;
+    case ActNodeIn:
+      if (node_link_from >= 0)
+        node_connect(node_link_from, param / 4, param % 4);
+      else
+        node_disconnect_input(param / 4, param % 4);
+      break;
+    case ActNodeUnlink:
+      node_remove_edge(param);
+      break;
+    case ActNodeBlend:
+      if (selected_node >= 0 && selected_node < static_cast<int>(nodes.size())) {
+        GraphNode& n = nodes[static_cast<size_t>(selected_node)];
+        n.blend = (n.blend + 1) % 4;
+      }
+      break;
+    case ActShading:
+      shading_mode = std::clamp(param, 0, 3);
+      break;
+    case ActStageReset:
+      orbit_yaw = 28.f;
+      orbit_pitch = 18.f;
+      camera_fov = 45;
+      break;
+    case ActGeomCycle:
+      if (selected_layer >= 0 && selected_layer < static_cast<int>(layers.size())) {
+        Layer& l = layers[static_cast<size_t>(selected_layer)];
+        l.geometry = (l.geometry + 1) % 5;
+      }
+      break;
+    case ActScopeMode:
+      scope_mode = std::clamp(param, 0, 3);
+      break;
+    case ActGradeReset:
+      grade = ColorGrade();
+      break;
+    case ActLutCycle:
+      grade.lut = (grade.lut + 1) % look_lut_count();
+      break;
+    case ActAudioTone:
+      audio_tone = !audio_tone;
+      break;
+    case ActAudioSolo:
+      if (param >= 0 && param < static_cast<int>(layers.size()))
+        layers[static_cast<size_t>(param)].solo = !layers[static_cast<size_t>(param)].solo;
+      break;
+    case ActAudioMute:
+      if (param >= 0 && param < static_cast<int>(layers.size()))
+        layers[static_cast<size_t>(param)].muted = !layers[static_cast<size_t>(param)].muted;
+      break;
+    case ActScriptSurface:
+      script_surface = std::clamp(param, 0, 1);
+      script_focus = false;
+      term_focus = false;
+      break;
+    case ActScriptPreset:
+      script_preset = (script_preset + 1) % script_preset_count();
+      script_code = script_preset_code(script_preset);
+      script_error.clear();
+      break;
+    case ActScriptReset:
+      script_code = script_preset_code(script_preset);
+      script_error.clear();
+      break;
+    case ActScriptRun:
+      run_script();
+      break;
+    case ActScriptFocus:
+      script_focus = true;
+      term_focus = false;
+      break;
+    case ActTerminalFocus:
+      term_focus = true;
+      script_focus = false;
+      break;
+    case ActTerminalRun:
+      run_terminal_command(term_input);
+      term_input.clear();
+      break;
+    case ActTerminalClear:
+      term_entries.clear();
       break;
     case ActBackHome:
       screen = Screen::Home;

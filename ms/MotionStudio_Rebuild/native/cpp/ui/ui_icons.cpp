@@ -205,6 +205,55 @@ void draw_icon(DrawList& dl, Icon icon, Rect box, Colour c, float weight) {
       L(8.2f, 8.6f, 20, 16.6f);
       L(8.2f, 15.4f, 20, 7.4f);
       break;
+    case Icon::Refresh: {
+      // Open circle with an arrow head at the top right.
+      float px = 0.f, py = 0.f;
+      for (int k = 0; k <= 24; ++k) {
+        const float a = 0.75f + static_cast<float>(k) / 24.f * 4.9f;
+        const float qx = 12.f + std::cos(a) * 7.f;
+        const float qy = 12.f + std::sin(a) * 7.f;
+        if (k > 0) L(px, py, qx, qy);
+        px = qx;
+        py = qy;
+      }
+      L(19.4f, 4.6f, 18.9f, 9.4f);
+      L(18.9f, 9.4f, 14.2f, 8.6f);
+      break;
+    }
+    case Icon::Terminal:
+      dl.round_rect_stroke({X(3), Y(4.5f), 18.f * s, 15.f * s}, 2.4f * s, c, weight);
+      L(7, 9.5f, 10.5f, 12);
+      L(10.5f, 12, 7, 14.5f);
+      L(12.8f, 15, 17, 15);
+      break;
+    case Icon::Eye:
+    case Icon::EyeOff: {
+      // Lens outline from two sine arcs plus the pupil.
+      float tx = 0.f, ty = 0.f, bx = 0.f, by = 0.f;
+      for (int k = 0; k <= 10; ++k) {
+        const float u = static_cast<float>(k) / 10.f;
+        const float qx = 2.5f + 19.f * u;
+        const float qy = 12.f - 6.2f * std::sin(3.14159265f * u);
+        const float rx = 2.5f + 19.f * u;
+        const float ry = 12.f + 6.2f * std::sin(3.14159265f * u);
+        if (k > 0) {
+          L(tx, ty, qx, qy);
+          L(bx, by, rx, ry);
+        }
+        tx = qx;
+        ty = qy;
+        bx = rx;
+        by = ry;
+      }
+      dl.ring(X(12), Y(12), 2.6f * s, weight, c);
+      if (icon == Icon::EyeOff) L(4.5f, 4.5f, 19.5f, 19.5f);
+      break;
+    }
+    case Icon::Unlink:
+      dl.round_rect_stroke({X(3.5f), Y(8.6f), 9.f * s, 5.6f * s}, 2.7f * s, c, weight);
+      dl.round_rect_stroke({X(11.5f), Y(9.8f), 9.f * s, 5.6f * s}, 2.7f * s, c, weight);
+      L(4, 20, 20, 4);
+      break;
   }
 }
 

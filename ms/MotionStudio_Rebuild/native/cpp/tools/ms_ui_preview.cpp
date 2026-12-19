@@ -7,11 +7,14 @@
 //                 [--time SECONDS] [--playing]
 //                 [--layer N] [--prop x|y|scale|rotation|opacity] [--key N]
 //                 [--inspector] [--menu N] (clip long-press menu on layer N)
+//                 [--scope 0..3] [--preset N] [--surface 0|1]
 //                 [--tap X,Y ...] [--type TEXT] [--backspaces N]
 //
 // Writes width*height*4 raw RGBA bytes. Convert with
 //   python3 native/python/tools/rgba_to_png.py /tmp/ui.rgba W H out.png
 #include "ms_ui.hpp"
+#include "../ui/ui_internal.hpp"
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
@@ -27,6 +30,8 @@ int main(int argc, char** argv) {
   std::string fonts;
   std::string type_text;
   int backspaces = 0;
+  int surface_cli = -1;
+  int preset_cli = -1;
   bool inspector = false;
   int menu_layer = -1;
   std::vector<std::pair<float, float>> taps;
@@ -75,6 +80,12 @@ int main(int argc, char** argv) {
       inspector = true;
     } else if (a == "--menu") {
       menu_layer = std::atoi(next().c_str());
+    } else if (a == "--scope") {
+      app.scope_mode = std::atoi(next().c_str());
+    } else if (a == "--preset") {
+      preset_cli = std::atoi(next().c_str());
+    } else if (a == "--surface") {
+      surface_cli = std::atoi(next().c_str());
     } else if (a == "--prop") {
       const std::string s = next();
       static const char* pn[] = {"x", "y", "scale", "rotation", "opacity"};
@@ -94,6 +105,11 @@ int main(int argc, char** argv) {
     }
   }
   if (!fonts.empty()) set_ui_font_dir(fonts);
+  if (surface_cli >= 0) app.script_surface = surface_cli;
+  if (preset_cli >= 0) {
+    app.script_preset = preset_cli;
+    app.script_code = script_preset_code(app.script_preset);
+  }
 
   DrawList list;
   app.layout(list, static_cast<float>(width), static_cast<float>(height));
@@ -141,10 +157,12 @@ int main(int argc, char** argv) {
                 static_cast<size_t>(width) * 4, f);
   std::fclose(f);
 
-  std::printf("screen=%d sheet=%d theme=%s commands=%zu hits=%zu title=\"%s\" name=\"%s\" inspector=%d menu=%d -> %s (%dx%d)\n",
+  std::printf("screen=%d sheet=%d theme=%s commands=%zu hits=%zu title=\"%s\" name=\"%s\" inspector=%d menu=%d ws=%d scope=%d preset=%d surface=%d scroll=%.0f/%.0f -> %s (%dx%d)\n",
               static_cast<int>(app.screen), static_cast<int>(app.sheet),
               app.light ? "light" : "dark", list.cmds.size(), app.hits.size(),
               app.project_title.c_str(), app.project_name.c_str(), app.inspector_open ? 1 : 0,
-              app.clip_menu_layer, out.c_str(), width, height);
+              app.clip_menu_layer, static_cast<int>(app.workspace), app.scope_mode,
+              app.script_preset, app.script_surface, static_cast<double>(app.page_scroll),
+              static_cast<double>(app.page_scroll_max), out.c_str(), width, height);
   return 0;
 }

@@ -34,6 +34,11 @@ enum class Icon : uint8_t {
   Trash,
   Diamond,
   Scissors,
+  Refresh,
+  Terminal,
+  Eye,
+  EyeOff,
+  Unlink,
 };
 
 /** Draws a stroke icon centred inside `box`. `weight` is the stroke width. */
@@ -84,6 +89,90 @@ void layout_inspector(App& app, DrawList& dl, const Theme& t, float w, float h, 
                       float dock_h);
 /** Clip long-press popup (Duplicate, Split at Playhead, Ripple Delete, Delete). */
 void layout_clip_menu(App& app, DrawList& dl, const Theme& t, float w, float h);
+
+// ------------------------------------------- workspace layouts (Step 5) ----
+// Layouts live in ui_nodes.cpp, ui_stage3d.cpp, ui_color.cpp, ui_audio.cpp
+// and ui_script.cpp; shared slider widgets and state live in ui_workspaces.cpp.
+void layout_nodes(App& app, DrawList& dl, const Theme& t, float w, float h, float top);
+void layout_stage3d(App& app, DrawList& dl, const Theme& t, float w, float h, float top);
+void layout_color(App& app, DrawList& dl, const Theme& t, float w, float h, float top);
+void layout_audio(App& app, DrawList& dl, const Theme& t, float w, float h, float top);
+void layout_script(App& app, DrawList& dl, const Theme& t, float w, float h, float top);
+
+/** "%.0f" / "%.1f" / "%.2f" value text followed by `unit`. */
+std::string fmt_value(float v, int decimals, const char* unit);
+/** Full-width slider row: label, track, value. Registers a SliderRegion. */
+void slider_row(App& app, DrawList& dl, const Theme& t, Rect row, int id, const char* label,
+                float lo, float hi, float step, float value, const std::string& value_text);
+/** Compact slider cell for the audio mixer: small label, value and track. */
+void mini_slider(App& app, DrawList& dl, const Theme& t, Rect cell, int id, const char* label,
+                 const std::string& value_text, float lo, float hi, float step, float value);
+/** Level meter bar (green, amber, red; grey when muted). */
+void draw_meter(DrawList& dl, const Theme& t, Rect bar, float level, bool muted);
+/** Toolbar chip: rounded fill, optional left icon, centred label. `icon` = -1 for none. */
+void chip_button(DrawList& dl, Rect r, const char* label, float size, const Theme& t, bool primary,
+                 bool active, int icon);
+/** Pointer to a node parameter field (see NodeParamField). */
+float* node_param_ptr(GraphNode& node, int field);
+const float* node_param_ptr(const GraphNode& node, int field);
+
+/** Node card size on the phone canvas and its screen rect (virtual -> screen). */
+constexpr float kNodeCardW = 112.f;
+constexpr float kNodeCardH = 62.f;
+constexpr float kNodeVirtualW = 520.f;
+constexpr float kNodeVirtualH = 260.f;
+Rect node_screen_rect(const App& app, const GraphNode& node);
+
+/** Script preset table (title + code of the sample scripts). */
+int script_preset_count();
+const char* script_preset_title(int index);
+const char* script_preset_code(int index);
+
+/** Look LUT table (names shown on the Look chip). */
+int look_lut_count();
+const char* look_lut_name(int index);
+
+/** Slider ids shared by the workspace layouts and set_ws_slider(). */
+enum SliderId {
+  SlNodeBase = 100,  // + node param field (NodeParamField)
+  SlStageZ = 200,
+  SlStageRotX,
+  SlStageRotY,
+  SlStageRough,
+  SlStageMetal,
+  SlStageFov,
+  SlStageOrbit,
+  SlGradeExposure = 220,
+  SlGradeContrast,
+  SlGradeSaturation,
+  SlGradeTemperature,
+  SlGradeTint,
+  SlGradeHighlights,
+  SlGradeShadows,
+  SlGradeLift,
+  SlGradeGain,
+  SlGradeLut,
+  SlMasterGain = 240,
+  SlTrackBase = 300,  // + layer * 10 + field (0 gain, 1 pan, 2/3 fades, 4..6 EQ L/M/H)
+};
+
+/** Node parameter fields (index into GraphNode shared fields). */
+enum NodeParamField {
+  NpfContrast = 0,
+  NpfSaturation,
+  NpfExposure,
+  NpfRadius,
+  NpfTolerance,
+  NpfSoftness,
+  NpfSpill,
+  NpfAmount,
+  NpfThreshold,
+  NpfLevels,
+  NpfRotation,
+  NpfScale,
+  NpfMix,
+  NpfCount,
+};
 
 }  // namespace ui
 }  // namespace ms

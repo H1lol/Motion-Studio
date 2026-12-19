@@ -9,9 +9,10 @@ namespace ui {
 // Editor shell. Mirrors the phone layout of the Atelier web editor
 // (EditorShell.tsx): top bar with Back, logo, project title and the Export
 // button; a scrollable workspace tab strip; then the workspace body. Edit,
-// Animation and Compositing show the viewer and transport; the other
-// workspaces show a placeholder card until they are ported. Export opens from
-// the top-bar button and returns to the workspace the user came from.
+// Animation and Compositing show the viewer, quick strip, dock and transport.
+// Nodes, 3D, Color, Audio and Script have their own layouts (ui_nodes.cpp,
+// ui_stage3d.cpp, ui_color.cpp, ui_audio.cpp, ui_script.cpp). Export opens
+// from the top-bar button and returns to the workspace the user came from.
 
 namespace {
 
@@ -36,40 +37,6 @@ constexpr int kTabCount = static_cast<int>(sizeof(kTabs) / sizeof(kTabs[0]));
 bool is_viewer_workspace(Workspace ws) {
   return ws == Workspace::Edit || ws == Workspace::Animation ||
          ws == Workspace::Compositing;
-}
-
-const char* placeholder_title(Workspace ws) {
-  switch (ws) {
-    case Workspace::Nodes:
-      return "Nodes";
-    case Workspace::Stage3D:
-      return "3D Stage";
-    case Workspace::Color:
-      return "Color";
-    case Workspace::Audio:
-      return "Audio";
-    case Workspace::Script:
-      return "Script";
-    default:
-      return "Workspace";
-  }
-}
-
-const char* placeholder_desc(Workspace ws) {
-  switch (ws) {
-    case Workspace::Nodes:
-      return "Node compositing graph with layers, effects and merge nodes.";
-    case Workspace::Stage3D:
-      return "3D stage, camera, lights and objects.";
-    case Workspace::Color:
-      return "Scopes and colour finishing for the composition.";
-    case Workspace::Audio:
-      return "Mixer, loudness and audio effects.";
-    case Workspace::Script:
-      return "Python scripting and the studio terminal.";
-    default:
-      return "";
-  }
 }
 
 float canvas_aspect(const App& app) {
@@ -280,42 +247,6 @@ void layout_export(App& app, DrawList& dl, const Theme& t, float w, float h, flo
           FontRole::Body, Align::Left, TextAnchor::Middle, note_ls, 0.f, note_w);
 }
 
-void layout_placeholder(App& app, DrawList& dl, const Theme& t, float w, float h, float top) {
-  (void)app;
-  dl.rect({0, top, w, h - top}, t.bg);
-  dl.glow(w * 0.5f, top + 50.f, w * 0.8f, with_alpha(t.accent, t.dark ? 0.12f : 0.08f));
-
-  const float cw = std::min(w - 24.f, 360.f);
-  const float cx = (w - cw) * 0.5f;
-  const float pad = 18.f;
-  const std::string desc = placeholder_desc(app.workspace);
-  const float d_s = fs(12.f), d_ls = 1.45f;
-  const float d_w = cw - 2.f * pad;
-  const float d_h = dl.text_height(desc, d_s, d_w, FontRole::Body, d_ls);
-  const float icon_box = 46.f;
-  const float title_s = fs(16.f);
-  const float card_h = 22.f + icon_box + 12.f + title_s * 1.25f + 6.f + d_h + 22.f;
-  const float card_y = top + std::max(14.f, (h - top - card_h) * 0.36f);
-  const Rect card{cx, card_y, cw, card_h};
-  dl.round_rect(card, 16.f, with_alpha(t.panel, 0.72f));
-  dl.round_rect_stroke(card, 16.f, t.line_soft, 1.f);
-
-  float y = card.y + 22.f;
-  const Rect ib{card.cx() - icon_box * 0.5f, y, icon_box, icon_box};
-  dl.round_rect(ib, 14.f, with_alpha(t.accent, 0.14f));
-  dl.round_rect_stroke(ib, 14.f, with_alpha(t.accent, 0.30f), 1.f);
-  Icon icon = Icon::Layers;
-  for (int i = 0; i < kTabCount; ++i)
-    if (kTabs[i].ws == app.workspace) icon = kTabs[i].icon;
-  draw_icon(dl, icon, ib.inset(11.f), mix(t.accent, t.text, 0.35f), 1.7f);
-  y += icon_box + 12.f;
-  dl.text({card.x + pad, y, d_w, title_s * 1.25f}, placeholder_title(app.workspace), title_s,
-          t.text, FontRole::Bold, Align::Center, TextAnchor::Middle, 1.f, -0.2f);
-  y += title_s * 1.25f + 6.f;
-  dl.text({card.x + pad, y, d_w, d_h}, desc, d_s, t.text_muted, FontRole::Body,
-          Align::Center, TextAnchor::Top, d_ls, 0.f, d_w);
-}
-
 }  // namespace
 
 void layout_editor(App& app, DrawList& dl, float w, float h) {
@@ -441,10 +372,19 @@ void layout_editor(App& app, DrawList& dl, float w, float h) {
       else
         layout_timeline(app, dl, t, w, h, dock_top, dock_h);
     }
-  } else if (app.workspace == Workspace::Export)
+  } else if (app.workspace == Workspace::Export) {
     layout_export(app, dl, t, w, h, body_top);
-  else
-    layout_placeholder(app, dl, t, w, h, body_top);
+  } else if (app.workspace == Workspace::Nodes) {
+    layout_nodes(app, dl, t, w, h, body_top);
+  } else if (app.workspace == Workspace::Stage3D) {
+    layout_stage3d(app, dl, t, w, h, body_top);
+  } else if (app.workspace == Workspace::Color) {
+    layout_color(app, dl, t, w, h, body_top);
+  } else if (app.workspace == Workspace::Audio) {
+    layout_audio(app, dl, t, w, h, body_top);
+  } else if (app.workspace == Workspace::Script) {
+    layout_script(app, dl, t, w, h, body_top);
+  }
 }
 
 }  // namespace ui

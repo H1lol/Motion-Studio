@@ -220,6 +220,84 @@ struct Layer {
   float duration = 2.f;  // clip length, seconds
   uint32_t tag = 0x6f6cc4;  // clip colour (0xRRGGBB)
   std::array<std::vector<Keyframe>, static_cast<size_t>(Prop::Count)> keys;
+  // 3D stage properties (3D workspace).
+  float z = 0.f;         // depth, px
+  float rot_x = 0.f;     // degrees
+  float rot_y = 0.f;     // degrees
+  int geometry = 0;      // 0 plane card, 1 studio rig, 2 torus knot, 3 terrain, 4 particles
+  float roughness = 0.42f;
+  float metalness = 0.25f;
+  // Audio mixer properties (Audio workspace).
+  float audio_gain = 0.f;  // dB
+  float audio_pan = 0.f;   // -100 .. 100
+  float fade_in = 0.f;     // seconds
+  float fade_out = 0.f;    // seconds
+  float eq_low = 0.f, eq_mid = 0.f, eq_high = 0.f;  // dB
+  bool muted = false;
+  bool solo = false;
+};
+
+/** Node categories of the node graph (same names as the web editor). */
+enum class NodeCategory : uint8_t {
+  Input = 0,
+  Color,
+  Blur,
+  Keying,
+  Stylize,
+  Glow,
+  Transform,
+  Merge,
+  Utility,
+  Output,
+  Count,
+};
+
+/** One node of the compositing graph. Parameters are shared fields; the
+ *  category decides which ones the inspector shows. */
+struct GraphNode {
+  std::string id;
+  std::string title;
+  NodeCategory category = NodeCategory::Utility;
+  float x = 90.f, y = 100.f;  // position on the virtual 520 x 260 graph canvas
+  bool bypassed = false;
+  std::vector<std::string> inputs;
+  std::vector<std::string> outputs;
+  float contrast = 110.f, saturation = 105.f, exposure = 0.f;  // Grade
+  float radius = 8.f;                                         // Blur / Glow
+  float tolerance = 0.18f, softness = 0.08f, spill = 0.55f;    // ChromaKey
+  float amount = 0.5f, threshold = 0.6f;                       // Glow / Stylize
+  float levels = 8.f;                                          // Stylize
+  float rotation = 0.f, scale = 100.f;                         // Transform
+  float mix = 1.f;                                             // Merge
+  int blend = 0;  // Merge: 0 Over, 1 Screen, 2 Multiply, 3 Add
+};
+
+struct GraphEdge {
+  std::string from_id;
+  std::string to_id;
+  int to_port = 0;
+};
+
+/** Colour grade settings (Color workspace). */
+struct ColorGrade {
+  float exposure = 0.f;    // EV, -2 .. 2
+  float contrast = 100.f;  // %, 50 .. 150
+  float saturation = 100.f;  // %, 0 .. 200
+  float temperature = 0.f;   // -50 .. 50
+  float tint = 0.f;          // -50 .. 50
+  float highlights = 0.f;    // -50 .. 50
+  float shadows = 0.f;       // -50 .. 50
+  float lift = 0.f;          // -0.25 .. 0.25
+  float gamma = 1.f;
+  float gain = 1.f;          // 0.5 .. 1.5
+  int lut = 0;               // index in look_luts()
+  float lut_intensity = 100.f;  // %, 0 .. 100
+};
+
+/** One line in the Script workspace terminal. */
+struct TerminalEntry {
+  int kind = 0;  // 0 system, 1 command, 2 output, 3 error
+  std::string text;
 };
 
 struct PresetInfo {
@@ -246,6 +324,34 @@ struct Hit {
 
 enum Action : int {
   ActNone = 0,
+  ActNodeSelect,       // param = node index
+  ActNodeAddMenu,      // open / close the Add node menu
+  ActNodeAddMenuClose, // tap outside the Add node menu
+  ActNodeAdd,          // param = NodeCategory index
+  ActNodeBypass,       // param = node index or -1 for the selected node
+  ActNodeDelete,       // param = node index or -1 for the selected node
+  ActNodeAutoLayout,   // arrange the nodes in columns by depth
+  ActNodeOut,          // param = node index; start / stop a link from its output
+  ActNodeIn,           // param = node index * 4 + input port; connect or disconnect
+  ActNodeUnlink,       // param = edge index
+  ActNodeBlend,        // cycle the Merge blend operation
+  ActShading,          // param = 0 wireframe, 1 solid, 2 material, 3 rendered
+  ActStageReset,       // reset orbit yaw, pitch and camera FOV
+  ActGeomCycle,        // cycle the selected layer's 3D geometry
+  ActScopeMode,        // param = 0 histogram, 1 parade, 2 waveform, 3 vectorscope
+  ActGradeReset,       // reset the colour grade to its defaults
+  ActLutCycle,         // cycle the look LUT preset
+  ActAudioTone,        // toggle the test tone
+  ActAudioSolo,        // param = layer index
+  ActAudioMute,        // param = layer index
+  ActScriptSurface,    // param = 0 script editor, 1 terminal
+  ActScriptPreset,     // cycle the sample script preset
+  ActScriptReset,      // restore the preset code
+  ActScriptRun,        // run the script
+  ActScriptFocus,      // focus the code editor for typing
+  ActTerminalFocus,    // focus the terminal input for typing
+  ActTerminalRun,      // run the typed terminal command
+  ActTerminalClear,    // clear the terminal log
   ActOpenNewProject,
   ActCloseSheet,
   ActSheetCancel,
@@ -282,6 +388,14 @@ enum Action : int {
   ActInspectorReset,    // reset the selected layer transform at the playhead
   ActPropKey,           // param = Prop index; toggle a keyframe at the playhead
   ActClipMenuClose,     // tap outside the clip long-press menu
+};
+
+/** A slider row registered by a workspace layout for drag input. */
+struct SliderRegion {
+  int id = 0;
+  Rect hit{};    // full row that accepts a touch
+  Rect track{};  // slider track: x maps to [lo, hi]
+  float lo = 0.f, hi = 100.f, step = 1.f;
 };
 
 /**
@@ -350,6 +464,45 @@ class App {
   float clip_menu_y = 0.f;
   Rect clip_menu_rect{};         // popup bounds while the menu is open
 
+  // Nodes workspace.
+  std::vector<GraphNode> nodes;
+  std::vector<GraphEdge> edges;
+  int selected_node = 0;
+  bool node_add_menu = false;   // Add node popup is open
+  int node_link_from = -1;      // node index while linking from its output
+  std::string node_notice;      // shown in the bar ("Cycle blocked ...")
+  Rect node_canvas_rect{};      // graph canvas bounds while Nodes shows
+
+  // 3D workspace.
+  int shading_mode = 3;         // 0 wireframe, 1 solid, 2 material, 3 rendered
+  float orbit_yaw = 28.f;       // degrees, -90 .. 90
+  float orbit_pitch = 18.f;     // degrees
+  int camera_fov = 45;          // degrees, 20 .. 90
+
+  // Color workspace.
+  ColorGrade grade;
+  int scope_mode = 0;           // 0 histogram, 1 parade, 2 waveform, 3 vectorscope
+
+  // Audio workspace.
+  float master_gain_db = 0.f;   // -36 .. 12
+  bool audio_tone = false;      // test tone plays (meter and waveform move)
+
+  // Script workspace.
+  int script_surface = 0;       // 0 script editor, 1 terminal
+  int script_preset = 0;        // index in script_presets()
+  std::string script_code;      // editable code of the active preset
+  bool script_focus = false;    // code editor takes typed text
+  std::vector<std::string> script_logs;
+  std::string script_error;
+  std::vector<TerminalEntry> term_entries;
+  std::string term_input;
+  bool term_focus = false;      // terminal input takes typed text
+
+  // Shared workspace scrolling and slider regions (filled by layout).
+  float page_scroll = 0.f, page_scroll_max = 0.f;
+  Rect page_rect{};             // scrollable content area of the workspace
+  std::vector<SliderRegion> ws_sliders;
+
   // Frame output.
   std::vector<Hit> hits;
   bool needs_frame = true;
@@ -391,6 +544,27 @@ class App {
   /** True when the playhead is strictly inside the layer (split is allowed). */
   bool can_split_layer(int layer_index) const;
 
+  // ---- Workspaces (Nodes, 3D, Color, Audio, Script) ----
+  /** Resets the workspace state to defaults for a new project / template. */
+  void seed_workspaces();
+  /** Adds a node of `category` and selects it. Returns the new node index. */
+  int node_add(NodeCategory category);
+  void node_delete(int index);
+  void node_toggle_bypass(int index);
+  void node_auto_layout();
+  /** Adds an edge from -> to at input `to_port`. Rejects cycles. */
+  bool node_connect(int from, int to, int to_port);
+  void node_remove_edge(int edge_index);
+  void node_disconnect_input(int to, int to_port);
+  /** Writes the value of one workspace slider (see SliderId in ui_internal.hpp). */
+  void set_ws_slider(int id, float value);
+  /** True while a workspace slider is being dragged; returns its id or -1. */
+  int ws_dragging_slider() const;
+  /** Runs the active script preset. */
+  void run_script();
+  /** Runs one line in the Script workspace terminal. */
+  void run_terminal_command(const std::string& command);
+
   bool name_focused() const { return sheet == Sheet::NewProject && name_focus_; }
   bool name_error() const { return name_error_; }
 
@@ -426,6 +600,21 @@ class App {
   // Inspector slider gesture.
   bool insp_drag_ = false;
   int insp_drag_prop_ = -1;
+  // Workspace slider drag (index in ws_sliders) and page scroll.
+  bool ws_drag_slide_ = false;
+  int ws_drag_slider_ = -1;
+  bool ps_drag_ = false;
+  bool ps_drag_active_ = false;
+  float ps_down_y_ = 0.f;
+  float ps_down_scroll_ = 0.f;
+  // Node card drag on the graph canvas.
+  int node_drag_ = -1;
+  bool node_drag_active_ = false;
+  float node_down_x_ = 0.f;
+  float node_down_y_ = 0.f;
+  float node_orig_x_ = 0.f;
+  float node_orig_y_ = 0.f;
+  int node_seq_ = 0;  // id counter for added nodes
 
   void open_clip_menu(int layer_index, float x, float y);
   void close_clip_menu();
@@ -433,6 +622,7 @@ class App {
   void delete_layer(int index, bool ripple);
   bool split_layer(int index);
   void apply_inspector_drag(float x);
+  void apply_ws_drag(float x);
 
   void add_hit(Rect r, int action, int param = 0);
   int hit_at(float x, float y) const;
