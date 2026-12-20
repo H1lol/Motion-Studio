@@ -228,9 +228,14 @@ struct Layer {
   float z = 0.f;         // depth, px
   float rot_x = 0.f;     // degrees
   float rot_y = 0.f;     // degrees
-  int geometry = 0;      // 0 plane card, 1 studio rig, 2 torus knot, 3 terrain, 4 particles
+  int geometry = 0;      // 0 plane card, 1 studio rig, 2 torus knot, 3 terrain, 4 particles, 5 imported mesh
   float roughness = 0.42f;
   float metalness = 0.25f;
+  // Imported Blender mesh (3D workspace): source file, counts and bounds.
+  std::string mesh_path;
+  int mesh_vertices = 0, mesh_faces = 0;
+  float mesh_min[3] = {0.f, 0.f, 0.f};
+  float mesh_max[3] = {0.f, 0.f, 0.f};
   // Audio mixer properties (Audio workspace).
   float audio_gain = 0.f;  // dB
   float audio_pan = 0.f;   // -100 .. 100
@@ -516,6 +521,7 @@ class App {
   std::vector<SliderRegion> ws_sliders;
 
   // State bridge (ui/ui_bridge.cpp): engine project, open/save, undo, viewer.
+  int doc_width = 0, doc_height = 0;  // imported project size (0 = preset size)
   std::string project_path;     // .msproj path of the open / last saved project
   std::string open_path;        // .msproj path the file picker gave the host
   std::string bridge_notice;    // last open / save / undo message shown in the viewer
@@ -547,8 +553,15 @@ class App {
   void dispatch(int action, int param = 0);
 
   // ---- State bridge: App <-> C++ engine ----
-  /** Opens a .msproj file and shows it in the Editor. False on a bad file. */
+  /** Opens a project file and shows it in the Editor. A .msproj file opens as
+   *  before; a .kdenlive / .mlt file imports the Kdenlive timeline as a new
+   *  project; a Blender mesh (.obj, .stl, .glb, .gltf) imports into the 3D
+   *  workspace of the open project. False on a bad file. */
   bool open_project(const std::string& path);
+  /** Imports a file into the open project: a Blender mesh becomes a 3D layer,
+   *  a Kdenlive / MLT project replaces the timeline, a .msproj opens as a
+   *  project. False when the file cannot be read. */
+  bool import_file(const std::string& path);
   /** Saves the open project to `path` (document units). */
   bool save_project(const std::string& path);
   /** Saves to the last opened / saved path. */
@@ -658,6 +671,8 @@ class App {
   friend struct BridgeAccess;  // ui_bridge.cpp helpers (node id counter)
   friend void bridge_new_app_project(App&);
   friend bool bridge_open(App&, const std::string&);
+  friend bool bridge_import_kdenlive(App&, const std::string&);
+  friend bool bridge_import_mesh(App&, const std::string&);
   friend bool bridge_save(App&, const std::string&);
   friend void bridge_push_undo(App&);
   friend void bridge_sync_grade(App&);

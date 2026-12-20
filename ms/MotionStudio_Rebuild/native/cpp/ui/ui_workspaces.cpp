@@ -278,6 +278,13 @@ void App::seed_workspaces() {
     l.eq_high = 0.f;
     l.muted = false;
     l.solo = false;
+    l.mesh_path.clear();
+    l.mesh_vertices = 0;
+    l.mesh_faces = 0;
+    for (int k = 0; k < 3; ++k) {
+      l.mesh_min[k] = 0.f;
+      l.mesh_max[k] = 0.f;
+    }
   }
 
   // Workspace gestures and scroll state.

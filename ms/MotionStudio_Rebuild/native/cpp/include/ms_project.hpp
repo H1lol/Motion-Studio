@@ -33,8 +33,13 @@ struct MediaInfo {
 struct ClipUiState {
   float z = 0.f;
   float rot_x = 0.f, rot_y = 0.f;  // degrees
-  int geometry = 0;                // 0 plane card .. 4 particles
+  int geometry = 0;                // 0 plane card .. 4 particles, 5 imported mesh
   float roughness = 0.42f, metalness = 0.25f;
+  // Imported Blender mesh (3D workspace): source file, counts and bounds.
+  std::string mesh_path;
+  int mesh_vertices = 0, mesh_faces = 0;
+  float mesh_min[3] = {0.f, 0.f, 0.f};
+  float mesh_max[3] = {0.f, 0.f, 0.f};
   float audio_gain = 0.f;  // dB
   float audio_pan = 0.f;   // -100 .. 100
   float fade_in = 0.f, fade_out = 0.f;

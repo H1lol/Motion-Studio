@@ -19,8 +19,8 @@ namespace ui {
 namespace {
 
 const char* kShadeNames[4] = {"Wireframe", "Solid", "Material", "Rendered"};
-const char* kGeomNames[5] = {"Plane Card", "Studio Rig", "Torus Knot", "Heightfield",
-                             "Particles"};
+const char* kGeomNames[6] = {"Plane Card", "Studio Rig", "Torus Knot", "Heightfield",
+                             "Particles", "Imported Mesh"};
 
 void fit_chips(const DrawList& dl, const char* const* labels, int n, float size, float avail,
                float* widths, float& pad, float& gap) {
@@ -194,6 +194,34 @@ void layout_stage3d(App& app, DrawList& dl, const Theme& t, float w, float h, fl
         }
         break;
       }
+      case 5: {  // imported mesh: wireframe box from the mesh bounds
+        const float ex = std::fabs(l.mesh_max[0] - l.mesh_min[0]);
+        const float ey = std::fabs(l.mesh_max[1] - l.mesh_min[1]);
+        const float ez = std::fabs(l.mesh_max[2] - l.mesh_min[2]);
+        const float big = std::max(0.001f, std::max(ex, std::max(ey, ez)));
+        const float bw = std::clamp(ex / big, 0.25f, 1.f) * 66.f * s.sc;
+        const float bh = std::clamp(ey / big, 0.25f, 1.f) * 66.f * s.sc;
+        const float depth = std::clamp(ez / big, 0.15f, 1.f);
+        const float dx = (10.f + 8.f * depth) * s.sc;
+        const float dy = -(6.f + 6.f * depth) * s.sc;
+        const Rect front{s.ox - bw * 0.5f, s.oy - bh * 0.5f - dy * 0.5f, bw, bh};
+        const Rect back{front.x + dx, front.y + dy, bw, bh};
+        const Colour edge = with_alpha(tag, 0.55f);
+        dl.round_rect(back, 2.f, with_alpha(tag, 0.10f));
+        dl.round_rect_stroke(back, 2.f, edge, 1.f);
+        dl.line(front.x, front.y, back.x, back.y, edge, 1.f);
+        dl.line(front.right(), front.y, back.right(), back.y, edge, 1.f);
+        dl.line(front.x, front.bottom(), back.x, back.bottom(), edge, 1.f);
+        dl.line(front.right(), front.bottom(), back.right(), back.bottom(), edge, 1.f);
+        dl.round_rect(front, 2.f, with_alpha(tag, 0.16f));
+        dl.round_rect_stroke(front, 2.f, sel ? t.accent : with_alpha(tag, 0.95f), sw + 0.4f);
+        const std::string info = std::to_string(l.mesh_vertices) + " verts";
+        dl.text({s.ox - 60.f * s.sc, front.bottom() + 3.f, 120.f * s.sc, 16.f},
+                elide(dl, info, fs(8.5f), FontRole::Mono, 120.f * s.sc), fs(8.5f),
+                with_alpha(hex(0xf0f3fb), 0.82f), FontRole::Mono, Align::Center,
+                TextAnchor::Middle, 1.f);
+        break;
+      }
       default: {  // plane card with the layer name
         const Rect card{s.ox - 46.f * s.sc, s.oy - 24.f * s.sc, 92.f * s.sc, 48.f * s.sc};
         dl.round_rect(card, 8.f, mix(hex(0x111725), tag, 0.55f));
@@ -289,7 +317,7 @@ void layout_stage3d(App& app, DrawList& dl, const Theme& t, float w, float h, fl
     const Rect cr{row.x + 78.f, row.y + 3.f, row.w - 78.f, 30.f};
     dl.round_rect(cr, 9.f, t.chip);
     dl.round_rect_stroke(cr, 9.f, t.line, 1.f);
-    const int gi = std::clamp(layer.geometry, 0, 4);
+    const int gi = std::clamp(layer.geometry, 0, 5);
     dl.text(cr, elide(dl, kGeomNames[gi], fs(10.f), FontRole::Semibold, cr.w - 10.f), fs(10.f),
             t.text, FontRole::Semibold, Align::Center, TextAnchor::Middle, 1.f);
     app.hits.push_back({row, ActGeomCycle, 0});

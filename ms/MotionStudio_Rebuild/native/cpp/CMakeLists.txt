@@ -51,6 +51,7 @@ set(MS_CORE_SOURCES
   graph/node_graph.cpp
   scene/scene.cpp
   dcc/dcc_bridge.cpp
+  interop/interop.cpp
   engine/project_session.cpp
   engine/edit_ops.cpp
   engine/studio_hub.cpp

@@ -39,6 +39,10 @@ void set_ui_engine_dirs(const std::string& text_fonts_dir, const std::string& lo
 void bridge_new_app_project(App& app);
 /** Opens a .msproj file into the engine and mirrors it into the App. */
 bool bridge_open(App& app, const std::string& path);
+/** Imports a Kdenlive / MLT project (.kdenlive, .mlt) as a new project. */
+bool bridge_import_kdenlive(App& app, const std::string& path);
+/** Imports a Blender mesh (.obj, .stl, .glb, .gltf) as a 3D layer. */
+bool bridge_import_mesh(App& app, const std::string& path);
 /** Saves the App as a .msproj file (document units) through the engine. */
 bool bridge_save(App& app, const std::string& path);
 /** Snapshots the current engine state on the undo stack before a UI edit. */

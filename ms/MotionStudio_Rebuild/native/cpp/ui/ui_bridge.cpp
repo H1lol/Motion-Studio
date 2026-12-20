@@ -1,5 +1,6 @@
 #include "ui_bridge.hpp"
 #include "ms_clip_motion.hpp"
+#include "ms_interop.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -52,6 +53,12 @@ std::string base_name(const std::string& path) {
   return slash == std::string::npos ? path : path.substr(slash + 1);
 }
 
+std::string file_stem(const std::string& path) {
+  std::string b = base_name(path);
+  const size_t dot = b.find_last_of('.');
+  return dot == std::string::npos || dot == 0 ? b : b.substr(0, dot);
+}
+
 std::string lut_path(int index) {
   if (index <= 0 || index >= kLutFilesCount) return {};
   const std::string dir = looks_dir();
@@ -91,8 +98,13 @@ Interp from_engine_interp(CurveInterp i) {
   return Interp::Linear;
 }
 
-/** Document size of the App project (preset or template). */
+/** Document size of the App project (import size, preset or template). */
 void project_size(const App& app, int* w, int* h) {
+  if (app.doc_width > 0 && app.doc_height > 0) {
+    *w = app.doc_width;
+    *h = app.doc_height;
+    return;
+  }
   if (app.template_id == "vertical-story") {
     *w = 1080;
     *h = 1920;
@@ -320,6 +332,13 @@ void sync_clips(App& app) {
     u.geometry = l.geometry;
     u.roughness = l.roughness;
     u.metalness = l.metalness;
+    u.mesh_path = l.mesh_path;
+    u.mesh_vertices = l.mesh_vertices;
+    u.mesh_faces = l.mesh_faces;
+    for (int k = 0; k < 3; ++k) {
+      u.mesh_min[k] = l.mesh_min[k];
+      u.mesh_max[k] = l.mesh_max[k];
+    }
     u.audio_gain = l.audio_gain;
     u.audio_pan = l.audio_pan;
     u.fade_in = l.fade_in;
@@ -400,9 +419,16 @@ void pull_layers(App& app, float inv) {
       l.z = u.z;
       l.rot_x = u.rot_x;
       l.rot_y = u.rot_y;
-      l.geometry = std::clamp(u.geometry, 0, 4);
+      l.geometry = std::clamp(u.geometry, 0, 5);
       l.roughness = u.roughness;
       l.metalness = u.metalness;
+      l.mesh_path = u.mesh_path;
+      l.mesh_vertices = u.mesh_vertices;
+      l.mesh_faces = u.mesh_faces;
+      for (int k = 0; k < 3; ++k) {
+        l.mesh_min[k] = u.mesh_min[k];
+        l.mesh_max[k] = u.mesh_max[k];
+      }
       l.audio_gain = u.audio_gain;
       l.audio_pan = u.audio_pan;
       l.fade_in = u.fade_in;
@@ -528,6 +554,8 @@ bool bridge_open(App& app, const std::string& path) {
 
   // Reset the workspace state first, then mirror the document into the App.
   app.template_id.clear();
+  app.doc_width = b.project_w;
+  app.doc_height = b.project_h;
   app.preset = preset_for_size(b.project_w, b.project_h);
   app.fps = std::max(1, static_cast<int>(std::lround(m.fps)));
   app.duration = std::max(1, static_cast<int>(std::lround(m.duration)));
@@ -551,6 +579,109 @@ bool bridge_open(App& app, const std::string& path) {
   app.project_path = path;
   app.project_dirty = false;
   app.bridge_notice = "Opened " + base_name(path);
+  app.needs_frame = true;
+  return true;
+}
+
+bool bridge_import_kdenlive(App& app, const std::string& path) {
+  ensure_text_fonts();
+  const KdenProject kp = kdenlive_read(path);
+  if (!kp.ok) {
+    app.bridge_notice = "Could not open " + base_name(path) + ": " + kp.detail;
+    app.needs_frame = true;
+    return false;
+  }
+  // A new project sized and paced like the Kdenlive project.
+  app.template_id.clear();
+  app.doc_width = std::clamp(kp.width, 16, 16384);
+  app.doc_height = std::clamp(kp.height, 16, 16384);
+  app.preset = preset_for_size(app.doc_width, app.doc_height);
+  app.fps = std::clamp(static_cast<int>(std::lround(kp.fps)), 1, 240);
+  app.duration = std::max(1, static_cast<int>(std::ceil(kp.duration - 1e-6)));
+  app.project_title = kp.title.empty() ? std::string("Kdenlive Import") : kp.title;
+  app.project_name = app.project_title;
+  // Layers: top video track first; each clip becomes a layer with its name and
+  // timing. Audio-only tracks stay out of the visual layers.
+  static const uint32_t kTags[] = {0x6f6cc4, 0x2dd4bf, 0xf59e0b, 0xf43f5e,
+                                   0x60a5fa, 0xa78bfa};
+  app.layers.clear();
+  int tag_index = 0;
+  for (int ti = static_cast<int>(kp.tracks.size()) - 1; ti >= 0; --ti) {
+    const KdenTrack& kt = kp.tracks[static_cast<size_t>(ti)];
+    const uint32_t tag = kTags[static_cast<size_t>(tag_index++) % 6];
+    for (const KdenClip& kc : kt.clips) {
+      Layer l;
+      l.name = kc.name.empty() ? std::string("Clip") : kc.name;
+      l.start = static_cast<float>(std::max(0.0, kc.start));
+      l.duration = static_cast<float>(std::max(0.05, kc.duration));
+      l.tag = tag;
+      app.layers.push_back(std::move(l));
+    }
+  }
+  app.selected_layer = 0;
+  app.selected_key = -1;
+  app.inspector_open = false;
+  app.clip_menu_layer = -1;
+  app.clip_menu_rect = {};
+  app.ws_scroll = 0.f;
+  app.qs_scroll = 0.f;
+  app.page_scroll = 0.f;
+  app.workspace = app.last_workspace = Workspace::Edit;
+  app.ws_show_active = true;
+  app.screen = Screen::Editor;
+  app.sheet = Sheet::None;
+  app.seed_workspaces();
+  bridge_new_app_project(app);
+  app.bridge_notice = "Imported " + base_name(path) + " \xC2\xB7 " +
+                      std::to_string(kp.clip_count) + " clips";
+  if (kp.audio_tracks > 0)
+    app.bridge_notice += " (" + std::to_string(kp.audio_tracks) +
+                        (kp.audio_tracks == 1 ? " audio track skipped)" : " audio tracks skipped)");
+  app.needs_frame = true;
+  return true;
+}
+
+bool bridge_import_mesh(App& app, const std::string& path) {
+  const MeshData md = mesh_read(path);
+  if (!md.parsed) {
+    app.bridge_notice = "Could not import " + base_name(path) + ": " + md.detail;
+    app.needs_frame = true;
+    return false;
+  }
+  StateBridge& b = *app.bridge();
+  if (!b.ready) return false;
+  // Snapshot first, so undo removes the new layer through the engine stack.
+  bridge_push_undo(app);
+  Layer l;
+  l.name = file_stem(path);
+  l.start = 0.f;
+  l.duration = static_cast<float>(std::max(1, app.duration));
+  l.tag = 0x38bdf8;
+  l.geometry = 5;
+  l.mesh_path = path;
+  l.mesh_vertices = md.vertices;
+  l.mesh_faces = md.faces;
+  for (int k = 0; k < 3; ++k) {
+    l.mesh_min[k] = md.has_bounds ? md.min[k] : 0.f;
+    l.mesh_max[k] = md.has_bounds ? md.max[k] : 0.f;
+  }
+  app.layers.insert(app.layers.begin(), std::move(l));
+  app.selected_layer = 0;
+  app.selected_key = -1;
+  app.inspector_open = false;
+  app.clip_menu_layer = -1;
+  app.clip_menu_rect = {};
+  app.page_scroll = 0.f;
+  app.workspace = app.last_workspace = Workspace::Stage3D;
+  app.ws_show_active = true;
+  app.screen = Screen::Editor;
+  app.sheet = Sheet::None;
+  app.open_path.clear();
+  bridge_sync(app);
+  app.project_dirty = true;
+  std::string info = std::to_string(md.vertices) + " verts";
+  if (md.faces > 0) info += ", " + std::to_string(md.faces) + " faces";
+  app.bridge_notice = "Imported " + base_name(path) + " \xC2\xB7 " + info;
   app.needs_frame = true;
   return true;
 }

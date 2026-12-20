@@ -2,6 +2,7 @@
 #include "ms_ui.hpp"
 #include "../ui/ui_internal.hpp"
 #include "../ui/ui_bridge.hpp"
+#include "ms_interop.hpp"
 #include <cmath>
 #include <cstdio>
 #include <fstream>
@@ -1517,6 +1518,47 @@ int main() {
     }
   }
 
+  // ------------------------------------------- preview in every pane ---
+  // Nodes, 3D, Color, Audio and Script show the compact preview strip with
+  // the engine frame; tapping it opens the Edit workspace (full viewer).
+  {
+    const Workspace ws_list[5] = {Workspace::Nodes, Workspace::Stage3D, Workspace::Color,
+                                  Workspace::Audio, Workspace::Script};
+    for (int k = 0; k < 5; ++k) {
+      App mv;
+      DrawList mvl;
+      mv.dispatch(ActTemplate, 0);
+      mv.dispatch(ActWorkspace, static_cast<int>(ws_list[k]));
+      mv.layout(mvl, W, H);
+      const std::shared_ptr<const UiImage> img = ui_image("viewer");
+      CHECK(img && img->width > 0 && img->height > 0,
+            "every workspace renders the preview frame");
+      CHECK(has_text(mvl, "LIVE PREVIEW"), "every workspace draws the preview strip");
+      const Hit* pv = nullptr;
+      for (const Hit& hh : mv.hits)
+        if (hh.action == ActWorkspace && hh.param == static_cast<int>(Workspace::Edit) &&
+            hh.rect.h >= 100.f)
+          pv = &hh;
+      const bool has = pv != nullptr;
+      const Hit pv_hit = has ? *pv : Hit{};
+      if (has) tap_hit(mv, &pv_hit, mvl, W, H);
+      CHECK(has && mv.workspace == Workspace::Edit, "tapping the preview opens Edit");
+    }
+    // Small phone: the strip stays inside the width and the pane still fits.
+    {
+      App sm;
+      DrawList sdl;
+      sm.dispatch(ActTemplate, 0);
+      sm.dispatch(ActWorkspace, static_cast<int>(Workspace::Nodes));
+      sm.layout(sdl, 320.f, 720.f);
+      bool inside = true;
+      for (const Hit& hh : sm.hits)
+        if (hh.rect.x < -0.01f || hh.rect.right() > 320.01f) inside = false;
+      CHECK(inside && sm.node_canvas_rect.h >= 100.f,
+            "the preview strip fits 320 dp and keeps the graph canvas usable");
+    }
+  }
+
   // ------------------------------------------------- software rendering ---
   {
     App r;
@@ -2002,6 +2044,293 @@ int main() {
     std::remove(path.c_str());
     std::remove((path + ".bak").c_str());
     std::remove((path + ".tmp").c_str());
+  }
+
+  // ------------------------------------ Kdenlive and Blender import ---
+  {
+    auto write_file = [](const std::string& p, const std::string& data) {
+      std::ofstream f(p, std::ios::binary);
+      f.write(data.data(), static_cast<std::streamsize>(data.size()));
+      return f.good();
+    };
+
+    // ---- Kdenlive / MLT project ----
+    const std::string kpath = "/tmp/ms_ui_test_kden.kdenlive";
+    const std::string kxml =
+        "<?xml version=\"1.0\" standalone=\"no\"?>\n"
+        "<mlt LC_NUMERIC=\"C\" version=\"7.30.0\" title=\"Kdenlive\" producer=\"main_bin\">\n"
+        "  <profile description=\"HD 720p 30 fps\" width=\"1280\" height=\"720\" "
+        "progressive=\"1\" frame_rate_num=\"30\" frame_rate_den=\"1\" colorspace=\"709\"/>\n"
+        "  <producer id=\"producer0\" in=\"00:00:00.000\" out=\"00:00:05.000\">\n"
+        "    <property name=\"length\">180</property>\n"
+        "    <property name=\"resource\">/media/interview.mp4</property>\n"
+        "    <property name=\"mlt_service\">avformat-novalidate</property>\n"
+        "  </producer>\n"
+        "  <chain id=\"chain0\" out=\"00:00:04.000\">\n"
+        "    <property name=\"resource\">/media/broll.mov</property>\n"
+        "    <property name=\"mlt_service\">avformat-novalidate</property>\n"
+        "    <property name=\"kdenlive:clipname\">B-Roll</property>\n"
+        "  </chain>\n"
+        "  <playlist id=\"main_bin\"><property name=\"xml_retain\">1</property></playlist>\n"
+        "  <playlist id=\"playlist0\">\n"
+        "    <entry producer=\"producer0\" in=\"00:00:01.000\" out=\"00:00:04.000\"/>\n"
+        "    <blank length=\"00:00:01.000\"/>\n"
+        "    <entry producer=\"chain0\" in=\"00:00:00.000\" out=\"00:00:03.000\"/>\n"
+        "  </playlist>\n"
+        "  <playlist id=\"playlist1\">\n"
+        "    <entry producer=\"chain0\" in=\"00:00:00.000\" out=\"00:00:02.000\"/>\n"
+        "  </playlist>\n"
+        "  <playlist id=\"playlist2\">\n"
+        "    <entry producer=\"producer0\" in=\"00:00:00.000\" out=\"00:00:06.000\"/>\n"
+        "  </playlist>\n"
+        "  <tractor id=\"tractor0\" title=\"Kdenlive\" in=\"00:00:00.000\" out=\"00:00:07.000\">\n"
+        "    <property name=\"kdenlive:projectTractor\">1</property>\n"
+        "    <track producer=\"background\"/>\n"
+        "    <track producer=\"playlist0\"/>\n"
+        "    <track producer=\"playlist1\"/>\n"
+        "    <track producer=\"playlist2\" hide=\"video\"/>\n"
+        "  </tractor>\n"
+        "</mlt>\n";
+    CHECK(write_file(kpath, kxml), "writes the Kdenlive fixture");
+
+    const KdenProject kp = kdenlive_read(kpath);
+    CHECK(kp.ok && kp.width == 1280 && kp.height == 720 && std::fabs(kp.fps - 30.0) < 0.01,
+          "Kdenlive reader takes size and frame rate from the profile");
+    CHECK(kp.tracks.size() == 2 && kp.clip_count == 3 && kp.audio_tracks == 1 &&
+              kp.audio_clips == 1,
+          "Kdenlive reader splits video and audio tracks");
+    CHECK(kp.tracks[0].clips.size() == 2 && kp.tracks[0].clips[0].name == "interview.mp4" &&
+              kp.tracks[0].clips[1].name == "B-Roll" &&
+              std::fabs(kp.tracks[0].clips[0].duration - 91.0 / 30.0) < 0.01 &&
+              std::fabs(kp.tracks[0].clips[1].start - 121.0 / 30.0) < 0.01,
+          "Kdenlive reader keeps entry in/out, blanks and clip names");
+    CHECK(kp.tracks[1].clips.size() == 1 && kp.tracks[1].clips[0].name == "B-Roll",
+          "Kdenlive reader reads the second video track");
+
+    App kd;
+    DrawList kdl;
+    kd.layout(kdl, W, H);
+    kd.open_project(kpath);
+    kd.layout(kdl, W, H);
+    CHECK(kd.screen == Screen::Editor && kd.workspace == Workspace::Edit,
+          "opening a Kdenlive project lands in the Edit workspace");
+    CHECK(kd.project_title == "ms_ui_test_kden" && kd.doc_width == 1280 && kd.doc_height == 720 &&
+              kd.fps == 30 && kd.duration == 8,
+          "Kdenlive import takes title, size, fps and duration");
+    CHECK(kd.layers.size() == 3 && kd.layers[0].name == "B-Roll" &&
+              kd.layers[1].name == "interview.mp4" && kd.layers[2].name == "B-Roll",
+          "Kdenlive tracks become layers with the top track first");
+    CHECK(std::fabs(kd.layers[2].start - 121.f / 30.f) < 0.02f &&
+              std::fabs(kd.layers[2].duration - 91.f / 30.f) < 0.02f &&
+              std::fabs(kd.layers[0].duration - 61.f / 30.f) < 0.02f,
+          "Kdenlive clip timing lands on the App timeline");
+    CHECK(kd.bridge_notice.find("Imported ms_ui_test_kden.kdenlive") == 0 &&
+              kd.bridge_notice.find("3 clips") != std::string::npos &&
+              kd.bridge_notice.find("1 audio track skipped") != std::string::npos,
+          "Kdenlive import shows what it brought in");
+    CHECK(!kd.can_undo(), "an imported Kdenlive project starts with a clean undo stack");
+    {
+      const std::shared_ptr<const UiImage> kv = ui_image("viewer");
+      CHECK(kv && kv->width == 480 && kv->height == 270, "Kdenlive import renders a 16:9 frame");
+      CHECK(has_text(kdl, "1280 \xC3\x97 720"), "viewer chip shows the imported 1280 x 720 size");
+    }
+    // The project saves and reopens as .msproj.
+    {
+      const std::string kspath = "/tmp/ms_ui_test_kden_saved.msproj";
+      CHECK(kd.save_project(kspath), "imported Kdenlive project saves as .msproj");
+      App kr;
+      DrawList krdl;
+      kr.layout(krdl, W, H);
+      CHECK(kr.open_project(kspath), "the saved import opens again");
+      CHECK(kr.layers.size() == 3 && kr.layers[2].name == "B-Roll" &&
+                std::fabs(kr.layers[2].start - 121.f / 30.f) < 0.02f && kr.doc_width == 1280 &&
+                kr.doc_height == 720 && kr.fps == 30,
+            "reopened import keeps layers, timing and size");
+      std::remove(kspath.c_str());
+      std::remove((kspath + ".bak").c_str());
+      std::remove((kspath + ".tmp").c_str());
+    }
+    // Home Open and Home Import accept a picked Kdenlive path.
+    {
+      App hk;
+      DrawList hdl;
+      hk.layout(hdl, W, H);
+      hk.open_path = kpath;
+      hk.dispatch(ActHomeOpen);
+      CHECK(hk.screen == Screen::Editor && hk.layers.size() == 3 && hk.open_path.empty(),
+            "Home Open imports a picked Kdenlive project");
+    }
+    {
+      App hk;
+      DrawList hdl;
+      hk.layout(hdl, W, H);
+      hk.open_path = kpath;
+      hk.dispatch(ActHomeImport);
+      CHECK(hk.screen == Screen::Editor && hk.layers.size() == 3 && hk.open_path.empty(),
+            "Home Import accepts a Kdenlive project");
+    }
+    {
+      const std::string bpath = "/tmp/ms_ui_test_bad.kdenlive";
+      write_file(bpath, "<html>not a project</html>");
+      App bad;
+      DrawList bdl;
+      bad.layout(bdl, W, H);
+      CHECK(!bad.open_project(bpath) && bad.bridge_notice.find("not an MLT") != std::string::npos,
+            "a bad Kdenlive file is rejected with a notice");
+      std::remove(bpath.c_str());
+    }
+
+    // ---- Blender mesh files ----
+    const std::string obj_path = "/tmp/ms_ui_test_mesh.obj";
+    CHECK(write_file(obj_path,
+                     "# Blender cube\nv 0 0 0\nv 2 0 0\nv 0 4 0\nv 0 0 6\nf 1 2 3\nf 1 2 4\n"
+                     "f 1 3 4\n"),
+          "writes the OBJ fixture");
+    const MeshData mo = mesh_read(obj_path);
+    CHECK(mo.ok && mo.parsed && mo.vertices == 4 && mo.faces == 3 && mo.has_bounds &&
+              std::fabs(mo.max[1] - 4.f) < 0.01f && std::fabs(mo.max[2] - 6.f) < 0.01f,
+          "OBJ reader counts vertices and faces and takes bounds");
+
+    const std::string stl_path = "/tmp/ms_ui_test_mesh.stl";
+    {
+      std::string bin(80, '\0');
+      const uint32_t tris = 2;
+      bin.append(reinterpret_cast<const char*>(&tris), 4);
+      const float tri[2][12] = {{0, 0, 1, 0, 0, 0, 3, 0, 0, 0, 2, 0},
+                                {0, 0, 1, 0, 0, 0, 0, 2, 0, 0, 0, 5}};
+      for (int i = 0; i < 2; ++i) {
+        bin.append(reinterpret_cast<const char*>(tri[i]), 48);
+        bin.append(2, '\0');
+      }
+      CHECK(write_file(stl_path, bin), "writes the binary STL fixture");
+    }
+    const MeshData mst = mesh_read(stl_path);
+    CHECK(mst.ok && mst.parsed && mst.vertices == 6 && mst.faces == 2 && mst.has_bounds &&
+              std::fabs(mst.max[0] - 3.f) < 0.01f && std::fabs(mst.max[2] - 5.f) < 0.01f,
+          "binary STL reader counts triangles and takes bounds");
+
+    const std::string glb_path = "/tmp/ms_ui_test_mesh.glb";
+    {
+      std::string json =
+          "{\"asset\":{\"version\":\"2.0\"},"
+          "\"accessors\":[{\"componentType\":5126,\"count\":24,\"type\":\"VEC3\","
+          "\"min\":[-1,-2,-3],\"max\":[1,2,3]}],"
+          "\"meshes\":[{\"name\":\"Cube\",\"primitives\":[{\"attributes\":{\"POSITION\":0}}]}]}";
+      while (json.size() % 4 != 0) json.push_back(' ');
+      std::string glb("glTF", 4);
+      const uint32_t version = 2, length = 12 + 8 + static_cast<uint32_t>(json.size());
+      const uint32_t clen = static_cast<uint32_t>(json.size()), ctype = 0x4E4F534A;
+      glb.append(reinterpret_cast<const char*>(&version), 4);
+      glb.append(reinterpret_cast<const char*>(&length), 4);
+      glb.append(reinterpret_cast<const char*>(&clen), 4);
+      glb.append(reinterpret_cast<const char*>(&ctype), 4);
+      glb.append(json);
+      CHECK(write_file(glb_path, glb), "writes the GLB fixture");
+    }
+    const MeshData mg = mesh_read(glb_path);
+    CHECK(mg.ok && mg.parsed && mg.format == "glb" && mg.vertices == 24 && mg.has_bounds &&
+              std::fabs(mg.min[2] + 3.f) < 0.01f && std::fabs(mg.max[1] - 2.f) < 0.01f,
+          "GLB reader takes POSITION count and bounds from the JSON chunk");
+
+    // Mesh import into the 3D workspace: layer, notice, undo and redo.
+    {
+      App mi;
+      DrawList midl;
+      mi.layout(midl, W, H);
+      const size_t before = mi.layers.size();
+      CHECK(mi.open_project(obj_path), "opening a Blender OBJ imports it");
+      mi.layout(midl, W, H);
+      CHECK(mi.screen == Screen::Editor && mi.workspace == Workspace::Stage3D &&
+                mi.layers.size() == before + 1 && mi.selected_layer == 0,
+            "mesh import adds a selected layer and opens the 3D workspace");
+      const Layer& ml = mi.layers[0];
+      CHECK(ml.name == "ms_ui_test_mesh" && ml.geometry == 5 && ml.mesh_path == obj_path &&
+                ml.mesh_vertices == 4 && ml.mesh_faces == 3 &&
+                std::fabs(ml.mesh_max[2] - 6.f) < 0.01f,
+            "imported mesh layer keeps path, counts, bounds and mesh geometry");
+      CHECK(mi.bridge_notice.find("Imported ms_ui_test_mesh.obj") == 0 &&
+                mi.bridge_notice.find("4 verts, 3 faces") != std::string::npos,
+            "mesh import shows the counts in the notice");
+      CHECK(has_text(midl, "Imported Mesh") && has_text(midl, "4 verts"),
+            "3D workspace draws the mesh geometry chip and vertex label");
+      bool notice_shown = false;
+      for (const DrawCmd& c : midl.cmds)
+        if (c.type == CmdType::Text && c.text.rfind("Imported ms_ui_test_mesh.obj", 0) == 0)
+          notice_shown = true;
+      CHECK(notice_shown && !has_text(midl, "Tap to open Edit"),
+            "the preview strip shows the import notice");
+      CHECK(mi.undo(), "undo the mesh import");
+      mi.layout(midl, W, H);
+      CHECK(mi.layers.size() == before, "undo removes the imported mesh layer");
+      CHECK(mi.redo(), "redo the mesh import");
+      mi.layout(midl, W, H);
+      CHECK(mi.layers.size() == before + 1 && mi.layers[0].mesh_vertices == 4 &&
+                mi.layers[0].geometry == 5,
+            "redo brings the mesh layer back");
+      // The geometry cycle includes the mesh shape for mesh layers only.
+      mi.layers[0].geometry = 4;
+      mi.dispatch(ActGeomCycle);
+      CHECK(mi.layers[0].geometry == 5, "geometry cycle from Particles reaches the mesh");
+      mi.layers[0].geometry = 5;
+      mi.dispatch(ActGeomCycle);
+      CHECK(mi.layers[0].geometry == 0, "geometry cycle from the mesh wraps to Plane Card");
+      mi.layers[0].geometry = 5;
+      {  // A non-mesh layer does not reach the mesh shape.
+        App plain;
+        DrawList pdl;
+        plain.dispatch(ActTemplate, 0);
+        plain.dispatch(ActWorkspace, static_cast<int>(Workspace::Stage3D));
+        plain.layers[0].geometry = 4;
+        plain.dispatch(ActGeomCycle);
+        CHECK(plain.layers[0].geometry == 0,
+              "geometry cycle without a mesh wraps after Particles");
+      }
+      const std::string mspath = "/tmp/ms_ui_test_mesh_saved.msproj";
+      CHECK(mi.save_project(mspath), "project with a mesh layer saves");
+      {
+        std::ifstream mf(mspath, std::ios::binary);
+        const std::string doc((std::istreambuf_iterator<char>(mf)),
+                              std::istreambuf_iterator<char>());
+        CHECK(doc.find("\"mesh\": {\"path\": \"") != std::string::npos &&
+                  doc.find("\"verts\": 4") != std::string::npos,
+              "mesh fields are saved with the clip");
+      }
+      App mr;
+      DrawList mrdl;
+      mr.layout(mrdl, W, H);
+      CHECK(mr.open_project(mspath), "project with a mesh layer opens again");
+      CHECK(mr.layers.size() == before + 1 && mr.layers[0].mesh_path == obj_path &&
+                mr.layers[0].mesh_vertices == 4 && mr.layers[0].mesh_faces == 3 &&
+                mr.layers[0].geometry == 5 && std::fabs(mr.layers[0].mesh_max[2] - 6.f) < 0.01f,
+            "open restores the mesh layer fields");
+      std::remove(mspath.c_str());
+      std::remove((mspath + ".bak").c_str());
+      std::remove((mspath + ".tmp").c_str());
+      App hm;
+      DrawList hmdl;
+      hm.layout(hmdl, W, H);
+      hm.open_path = glb_path;
+      hm.dispatch(ActHomeImport);
+      CHECK(hm.screen == Screen::Editor && hm.workspace == Workspace::Stage3D &&
+                hm.layers[0].mesh_vertices == 24 && hm.open_path.empty(),
+            "Home Import adds a picked Blender GLB mesh");
+    }
+    {
+      const std::string fbx_path = "/tmp/ms_ui_test_mesh.fbx";
+      write_file(fbx_path, "Kaydara FBX Binary  \x00\x1a\x00");
+      App fb;
+      DrawList fdl;
+      fb.layout(fdl, W, H);
+      const size_t before = fb.layers.size();
+      CHECK(!fb.open_project(fbx_path) && fb.layers.size() == before &&
+                fb.bridge_notice.find("FBX is not parsed yet") != std::string::npos,
+            "FBX import explains that GLB or OBJ is needed");
+      std::remove(fbx_path.c_str());
+    }
+    std::remove(obj_path.c_str());
+    std::remove(stl_path.c_str());
+    std::remove(glb_path.c_str());
+    std::remove(kpath.c_str());
   }
 
   std::printf(g_fail == 0 ? "ms_ui_test: all checks passed\n" : "ms_ui_test: %d FAILED\n", g_fail);

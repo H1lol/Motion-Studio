@@ -40,13 +40,32 @@ bool is_viewer_workspace(Workspace ws) {
          ws == Workspace::Compositing;
 }
 
-float canvas_aspect(const App& app) {
-  if (app.template_id == "vertical-story") return 9.f / 16.f;
+/** Document size of the project: imported size, template or preset. */
+void doc_dims(const App& app, int* rw, int* rh) {
+  if (app.doc_width > 0 && app.doc_height > 0) {
+    *rw = app.doc_width;
+    *rh = app.doc_height;
+    return;
+  }
+  if (app.template_id == "vertical-story") {
+    *rw = 1080;
+    *rh = 1920;
+    return;
+  }
   const auto& presets = new_project_presets();
   const int pi = std::max(0, std::min(app.preset, static_cast<int>(presets.size()) - 1));
-  if (presets[pi].width > 0 && presets[pi].height > 0)
-    return static_cast<float>(presets[pi].width) / static_cast<float>(presets[pi].height);
-  return 16.f / 9.f;
+  *rw = presets[static_cast<size_t>(pi)].width;
+  *rh = presets[static_cast<size_t>(pi)].height;
+  if (*rw <= 0 || *rh <= 0) {
+    *rw = 1920;
+    *rh = 1080;
+  }
+}
+
+float canvas_aspect(const App& app) {
+  int rw = 1920, rh = 1080;
+  doc_dims(app, &rw, &rh);
+  return static_cast<float>(rw) / static_cast<float>(rh);
 }
 
 void layout_viewer(App& app, DrawList& dl, const Theme& t, float w, float h, float top,
@@ -120,16 +139,8 @@ void layout_viewer(App& app, DrawList& dl, const Theme& t, float w, float h, flo
   }
 
   // Small resolution chip at the top-left of the viewer.
-  const auto& presets = new_project_presets();
-  const int pi = std::max(0, std::min(app.preset, static_cast<int>(presets.size()) - 1));
-  int rw = presets[pi].width, rh = presets[pi].height;
-  if (app.template_id == "vertical-story") {
-    rw = 1080;
-    rh = 1920;
-  } else if (rw <= 0 || rh <= 0) {
-    rw = 1920;
-    rh = 1080;
-  }
+  int rw = 1920, rh = 1080;
+  doc_dims(app, &rw, &rh);
   const std::string chip = std::to_string(rw) + " \xC3\x97 " + std::to_string(rh);
   const float chip_s = fs(10.f);
   const float chip_tw = dl.text_width(chip, chip_s, FontRole::Mono);
@@ -213,22 +224,61 @@ void layout_viewer(App& app, DrawList& dl, const Theme& t, float w, float h, flo
   app.hits.push_back({{prev_r.x - 2.f, hit_y, btn + 4.f, 44.f}, ActStepFrame, -1});
 }
 
+// Compact preview strip shown at the top of Nodes, 3D, Color, Audio and
+// Script, so the rendered frame stays visible in every pane. Tap = open Edit.
+constexpr float kMiniViewerH = 104.f;
+
+void layout_mini_viewer(App& app, DrawList& dl, const Theme& t, float w, float top) {
+  if (app.needs_frame || !ui_image("viewer")) app.render_viewer_frame();
+  const float strip_h = kMiniViewerH;
+  dl.rect({0, top, w, strip_h}, t.viewer_bg);
+  dl.line(0, top + strip_h, w, top + strip_h, t.line, 1.f);
+
+  const float pad = 10.f;
+  const float aspect = canvas_aspect(app);
+  float ch = strip_h - 2.f * pad;
+  float cw = ch * aspect;
+  const float max_w = std::max(40.f, w * 0.46f);
+  if (cw > max_w) {
+    cw = max_w;
+    ch = cw / aspect;
+  }
+  const Rect canvas{pad, top + (strip_h - ch) * 0.5f, cw, ch};
+
+  dl.round_rect(canvas, 8.f, hex(0x0c0c12));
+  const std::shared_ptr<const UiImage> frame = ui_image("viewer");
+  if (frame && frame->width > 0) {
+    dl.image(canvas, "viewer", 8.f, 1.f);
+  } else {
+    dl.text(canvas, "Preview", fs(10.f), t.text_muted, FontRole::Medium, Align::Center,
+            TextAnchor::Middle, 1.f);
+  }
+  dl.round_rect_stroke(canvas, 8.f, with_alpha(t.border_strong, 0.7f), 1.f);
+
+  const float tx = canvas.right() + 12.f;
+  const float tw = std::max(20.f, w - pad - tx);
+  dl.text({tx, top + 18.f, tw, 14.f}, "LIVE PREVIEW", fs(9.f), t.text_muted, FontRole::Semibold,
+          Align::Left, TextAnchor::Middle, 1.f, 1.0f);
+  dl.text({tx, top + 32.f, tw, 24.f}, format_timecode(app.current_time, app.fps), fs(13.f),
+          t.accent, FontRole::Mono, Align::Left, TextAnchor::Middle, 1.f);
+  // The last import / open / save message replaces the hint while it shows.
+  const std::string hint = app.bridge_notice.empty() ? std::string("Tap to open Edit")
+                                                     : app.bridge_notice;
+  dl.text({tx, top + 58.f, tw, 16.f}, elide(dl, hint, fs(9.5f), FontRole::Medium, tw), fs(9.5f),
+          app.bridge_notice.empty() ? t.text_dim : t.text_muted, FontRole::Medium, Align::Left,
+          TextAnchor::Middle, 1.f);
+
+  app.hits.push_back({{0, top, w, strip_h}, ActWorkspace, static_cast<int>(Workspace::Edit)});
+}
+
 void layout_export(App& app, DrawList& dl, const Theme& t, float w, float h, float top) {
   dl.rect({0, top, w, h - top}, t.bg);
   dl.glow(w * 0.5f, top + 40.f, w * 0.8f, with_alpha(t.accent, t.dark ? 0.12f : 0.08f));
 
   const float cw = std::min(w - 24.f, 360.f);
   const float cx = (w - cw) * 0.5f;
-  const auto& presets = new_project_presets();
-  const int pi = std::max(0, std::min(app.preset, static_cast<int>(presets.size()) - 1));
-  int rw = presets[pi].width, rh = presets[pi].height;
-  if (app.template_id == "vertical-story") {
-    rw = 1080;
-    rh = 1920;
-  } else if (rw <= 0 || rh <= 0) {
-    rw = 1920;
-    rh = 1080;
-  }
+  int rw = 1920, rh = 1080;
+  doc_dims(app, &rw, &rh);
 
   const float pad = 16.f;
   const float row_h = 42.f;
@@ -416,16 +466,23 @@ void layout_editor(App& app, DrawList& dl, float w, float h) {
     }
   } else if (app.workspace == Workspace::Export) {
     layout_export(app, dl, t, w, h, body_top);
-  } else if (app.workspace == Workspace::Nodes) {
-    layout_nodes(app, dl, t, w, h, body_top);
-  } else if (app.workspace == Workspace::Stage3D) {
-    layout_stage3d(app, dl, t, w, h, body_top);
-  } else if (app.workspace == Workspace::Color) {
-    layout_color(app, dl, t, w, h, body_top);
-  } else if (app.workspace == Workspace::Audio) {
-    layout_audio(app, dl, t, w, h, body_top);
-  } else if (app.workspace == Workspace::Script) {
-    layout_script(app, dl, t, w, h, body_top);
+  } else if (app.workspace == Workspace::Nodes || app.workspace == Workspace::Stage3D ||
+             app.workspace == Workspace::Color || app.workspace == Workspace::Audio ||
+             app.workspace == Workspace::Script) {
+    // Every workspace keeps the preview in view: a compact strip under the
+    // tabs, then the workspace body below it.
+    layout_mini_viewer(app, dl, t, w, body_top);
+    const float ws_top = body_top + kMiniViewerH;
+    if (app.workspace == Workspace::Nodes)
+      layout_nodes(app, dl, t, w, h, ws_top);
+    else if (app.workspace == Workspace::Stage3D)
+      layout_stage3d(app, dl, t, w, h, ws_top);
+    else if (app.workspace == Workspace::Color)
+      layout_color(app, dl, t, w, h, ws_top);
+    else if (app.workspace == Workspace::Audio)
+      layout_audio(app, dl, t, w, h, ws_top);
+    else
+      layout_script(app, dl, t, w, h, ws_top);
   }
 }
 

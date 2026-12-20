@@ -1,5 +1,6 @@
 #include "ui_internal.hpp"
 #include "ui_bridge.hpp"
+#include "ms_interop.hpp"
 #include <algorithm>
 #include <cmath>
 
@@ -39,10 +40,29 @@ App::App() {
 App::~App() = default;
 
 bool App::open_project(const std::string& path) {
-  const bool ok = bridge_open(*this, path);
+  bool ok = false;
+  if (is_kdenlive_file(path))
+    ok = bridge_import_kdenlive(*this, path);
+  else if (is_mesh_file(path))
+    ok = bridge_import_mesh(*this, path);
+  else
+    ok = bridge_open(*this, path);
   if (ok) open_path.clear();
   needs_frame = true;
   return ok;
+}
+
+bool App::import_file(const std::string& path) {
+  if (is_kdenlive_file(path) || is_mesh_file(path)) {
+    const bool ok = open_project(path);
+    return ok;
+  }
+  const size_t dot = path.find_last_of('.');
+  const std::string ext = dot == std::string::npos ? std::string() : path.substr(dot);
+  if (ext == ".msproj") return open_project(path);
+  bridge_notice = "Unsupported file: " + path;
+  needs_frame = true;
+  return false;
 }
 
 bool App::save_project(const std::string& path) {
@@ -810,6 +830,7 @@ void App::dispatch(int action, int param) {
       project_title = project_name.substr(a, b - a + 1);
       project_name = project_title;
       template_id.clear();
+      doc_width = doc_height = 0;
       sheet = Sheet::None;
       screen = Screen::Editor;
       workspace = last_workspace = Workspace::Edit;
@@ -867,6 +888,7 @@ void App::dispatch(int action, int param) {
       if (param >= 0 && param < static_cast<int>(tpls.size())) {
         template_id = tpls[param].id;
         project_title = tpls[param].title;
+        doc_width = doc_height = 0;
         if (template_id == "vertical-story")
           duration = 10;
         else if (template_id == "end-card")
@@ -1137,7 +1159,9 @@ void App::dispatch(int action, int param) {
       if (selected_layer >= 0 && selected_layer < static_cast<int>(layers.size())) {
         bridge_push_undo(*this);
         Layer& l = layers[static_cast<size_t>(selected_layer)];
-        l.geometry = (l.geometry + 1) % 5;
+        // Imported mesh layers also cycle back to the mesh after the five
+        // built-in shapes.
+        l.geometry = (l.geometry + 1) % (l.mesh_path.empty() ? 5 : 6);
       }
       break;
     case ActScopeMode:
@@ -1231,6 +1255,14 @@ void App::dispatch(int action, int param) {
       }
       break;
     case ActHomeImport:
+      if (!open_path.empty()) {
+        const std::string path = open_path;
+        import_file(path);
+      } else {
+        bridge_notice = "Import needs a file path from the file picker.";
+        needs_frame = true;
+      }
+      break;
     case ActHomeSearch:
     case ActNone:
     default:

@@ -312,6 +312,68 @@ commands (rounded rects, gradients, lines, rings, glows, text) and records
 - Previews: `shots/doc-state-editor-390.png`, `shots/doc-state-color-390.png`,
   `shots/doc-state-nodes-390.png` (gitignored).
 
+### Step 7 — preview in every workspace (done, not yet in the APK)
+
+- `ui/ui_editor.cpp`: Nodes, 3D, Color, Audio and Script get a compact
+  `LIVE PREVIEW` strip under the workspace tabs (`layout_mini_viewer`,
+  104 dp): the engine frame for the playhead in a rounded canvas on the
+  left, timecode and "Tap to open Edit" on the right. Tapping the strip
+  opens the Edit workspace (full viewer). The workspace layout starts below
+  the strip. Edit, Animation and Compositing keep the full viewer.
+- Tests in `ms_ui_test`: every workspace renders the preview frame and shows
+  the strip, tapping the strip opens Edit, and the strip fits 320 dp without
+  shrinking the Nodes canvas below 100 dp.
+- Previews: `shots/preview-nodes-390.png`, `preview-color-390.png`,
+  `preview-3d-390.png`, `preview-audio-390.png`, `preview-script-390.png`
+  (gitignored).
+
+### Step 8 — Kdenlive projects and Blender meshes (done, not yet in the APK)
+
+- `include/ms_interop.hpp`, `interop/interop.cpp` (new, in `ms_core`):
+  self-contained readers with no MLT or Blender dependency.
+  - `kdenlive_read()` parses a Kdenlive / MLT XML project (`.kdenlive`,
+    `.mlt`): profile size and frame rate, producers and chains (resource,
+    service, `kdenlive:clipname`), playlists (entries, in / out, blanks) and
+    the project tractor (tracks, `hide="video"` audio tracks). Times accept
+    MLT clocks and frame counts. FBX / USD are not read here.
+  - `mesh_read()` reads Blender mesh exports: OBJ (vertices, faces, bounds),
+    STL binary and ASCII (triangles, bounds), GLB and glTF (POSITION
+    accessor count and min / max from the JSON chunk). `.fbx`, `.usd`,
+    `.usda` and `.usdc` return a notice that says to export GLB or OBJ.
+- `ui/ui_bridge.cpp`: `bridge_import_kdenlive()` turns the parsed project into
+  a new App / engine project: title from the file name, size and fps from the
+  profile, duration from the last clip, video tracks become layers (top track
+  first, clip name and timing kept, a colour tag per track), audio-only
+  tracks are skipped and counted in the notice. `bridge_import_mesh()` adds a
+  selected layer on top with `geometry = 5` (imported mesh), path, vertex /
+  face counts and bounds, opens the 3D workspace, pushes an undo snapshot so
+  undo removes the layer, and syncs the engine.
+- `include/ms_ui.hpp`, `ui/ui_app.cpp`: `Layer` gains `mesh_path`,
+  `mesh_vertices`, `mesh_faces`, `mesh_min`, `mesh_max`; `App` gains
+  `doc_width` / `doc_height` (imported size, 0 = preset) and `import_file()`.
+  `open_project()` routes `.kdenlive` / `.mlt` and mesh paths to the right
+  importer, so Home Open and the host file picker work with all three kinds.
+  `ActHomeImport` imports `open_path` (or shows a notice when it is empty).
+- `ui/ui_editor.cpp`: document size helper uses the imported size for the
+  canvas aspect, the resolution chip and the Export panel. The mini preview
+  strip shows the last import notice instead of the hint while it shows.
+- `ui/ui_stage3d.cpp`: geometry list gains `Imported Mesh`; the stage draws
+  a wireframe box scaled from the mesh bounds with the vertex count below it.
+  The geometry cycle reaches the mesh shape only for mesh layers.
+- `include/ms_project.hpp`, `engine/project_session.cpp`: `ClipUiState` gains
+  the mesh fields; the clip `layer_ui` record stores them under `"mesh"`
+  when present, so save, open and undo keep an imported mesh layer.
+- Tests in `ms_ui_test`: Kdenlive reader (profile, video / audio tracks,
+  clip names, in / out, blanks), import (title, size, fps, duration, layer
+  order, timing, notice, clean undo stack, 16:9 preview frame, saved and
+  reopened as `.msproj`), Home Open / Import with a Kdenlive path, a bad file
+  notice; OBJ, binary STL and GLB readers; mesh import (selected layer,
+  geometry, counts, bounds, notice in the strip, 3D labels, undo / redo,
+  geometry cycle, saved `"mesh"` record and reopen), Home Import with a GLB,
+  and the FBX notice.
+- Previews: `shots/import-kdenlive-390.png`, `shots/import-mesh-390.png`
+  (gitignored).
+
 ### Next steps
 
 1. **Android shell**: NativeActivity + EGL/GLES backend + input (touch,

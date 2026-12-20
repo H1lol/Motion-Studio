@@ -527,7 +527,13 @@ std::string ProjectSession::to_json() const {
            << ", \"eql\": " << u.eq_low << ", \"eqm\": " << u.eq_mid
            << ", \"eqh\": " << u.eq_high
            << ", \"mute\": " << (u.muted ? "true" : "false")
-           << ", \"solo\": " << (u.solo ? "true" : "false") << "}";
+           << ", \"solo\": " << (u.solo ? "true" : "false");
+        if (!u.mesh_path.empty())
+          ss << ", \"mesh\": {\"path\": \"" << esc(u.mesh_path) << "\", \"verts\": " << u.mesh_vertices
+             << ", \"faces\": " << u.mesh_faces << ", \"min\": [" << u.mesh_min[0] << ", "
+             << u.mesh_min[1] << ", " << u.mesh_min[2] << "], \"max\": [" << u.mesh_max[0]
+             << ", " << u.mesh_max[1] << ", " << u.mesh_max[2] << "]}";
+        ss << "}";
       }
       ss << "}";
       if (ci + 1 < t.clips.size()) ss << ",";
@@ -803,6 +809,14 @@ Error ProjectSession::load_from_json(const std::string& json) {
           u.eq_high = static_cast<float>(extract_number(uio, "eqh", u.eq_high));
           u.muted = uio.find("\"mute\": true") != std::string::npos;
           u.solo = uio.find("\"solo\": true") != std::string::npos;
+          const std::string mo = extract_object(uio, "mesh");
+          if (!mo.empty()) {
+            u.mesh_path = extract_string(mo, "path");
+            u.mesh_vertices = static_cast<int>(extract_number(mo, "verts", 0));
+            u.mesh_faces = static_cast<int>(extract_number(mo, "faces", 0));
+            parse_float_array(mo, "min", u.mesh_min, 3);
+            parse_float_array(mo, "max", u.mesh_max, 3);
+          }
         }
       }
       // After the curves, not before: seeding first added a phantom key to every
