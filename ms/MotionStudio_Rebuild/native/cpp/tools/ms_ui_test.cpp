@@ -449,7 +449,7 @@ int main() {
       CHECK(has_title, "timeline dock draws its header title");
       CHECK(has_ruler, "ruler draws time labels");
       CHECK(has_layer, "track rows draw the clip and layer names");
-      CHECK(tc_count >= 2, "ruler shows the playhead timecode bubble");
+      CHECK(tc_count >= 2, "timeline shows the playhead timecode");
     }
 
     // Scrub on the ruler.

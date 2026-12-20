@@ -267,60 +267,74 @@ void layout_timeline(App& app, DrawList& dl, const Theme& t, float w, float h, f
   const int nlayers = static_cast<int>(app.layers.size());
 
   // ---------------------------------------------------------------- header ---
-  const float head_h = 44.f;
-  dl.text({14.f, top, 140.f, head_h}, "Timeline", fs(12.5f), t.text, FontRole::Semibold,
-          Align::Left, TextAnchor::Middle, 1.f, -0.1f);
-  const float title_w = dl.text_width("Timeline", fs(12.5f), FontRole::Semibold);
+  const float head_h = 38.f;
+  dl.rect({0, top, w, head_h}, t.panel);
+  dl.text({12.f, top, 120.f, head_h}, "Timeline", fs(12.f), t.text, FontRole::Semibold,
+          Align::Left, TextAnchor::Middle, 1.f, 0.1f);
+  const float title_w = dl.text_width("Timeline", fs(12.f), FontRole::Semibold);
   const std::string sub =
       "\xC2\xB7 " + std::to_string(nlayers) + (nlayers == 1 ? " layer" : " layers");
-  dl.text({14.f + title_w + 8.f, top, 100.f, head_h}, sub, fs(10.5f), t.text_muted,
+  dl.text({12.f + title_w + 8.f, top, 90.f, head_h}, sub, fs(10.f), t.text_dim,
           FontRole::Medium, Align::Left, TextAnchor::Middle, 1.f);
 
+  // Flat header button.
   const char* curves_label = "Curves";
-  const float curve_tw = dl.text_width(curves_label, fs(10.5f), FontRole::Semibold);
-  const float curve_w = curve_tw + 20.f;
-  const Rect curves_chip{w - 12.f - curve_w, top + (head_h - 30.f) * 0.5f, curve_w, 30.f};
-  dl.round_rect(curves_chip, 9.f, t.chip);
-  dl.round_rect_stroke(curves_chip, 9.f, t.line, 1.f);
-  dl.text(curves_chip, curves_label, fs(10.5f), t.text_muted, FontRole::Semibold,
+  const float curve_tw = dl.text_width(curves_label, fs(10.f), FontRole::Semibold);
+  const float curve_w = curve_tw + 18.f;
+  const Rect curves_chip{w - 10.f - curve_w, top + (head_h - 26.f) * 0.5f, curve_w, 26.f};
+  dl.round_rect(curves_chip, 4.f, t.chip);
+  dl.round_rect_stroke(curves_chip, 4.f, t.line, 1.f);
+  dl.text(curves_chip, curves_label, fs(10.f), t.text_muted, FontRole::Semibold,
           Align::Center, TextAnchor::Middle, 1.f);
   app.hits.push_back({{curves_chip.x - 4.f, top, curves_chip.w + 8.f, head_h}, ActWorkspace,
                       static_cast<int>(Workspace::Animation)});
-  dl.line(0, top + head_h, w, top + head_h, t.line_soft, 1.f);
+
+  // Playhead timecode readout, right-aligned before the Curves button.
+  {
+    const std::string tc = format_timecode(app.current_time, app.fps);
+    const float ts = fs(10.f);
+    const float tcw = dl.text_width(tc, ts, FontRole::Mono);
+    if (curves_chip.x - 12.f - tcw > 12.f + title_w + 56.f) {
+      dl.text({curves_chip.x - 12.f - tcw, top, tcw, head_h}, tc, ts, t.text,
+              FontRole::Mono, Align::Right, TextAnchor::Middle, 1.f);
+    }
+  }
+  dl.line(0, top + head_h - 0.5f, w, top + head_h - 0.5f, t.line, 1.f);
 
   // ----------------------------------------------------------------- ruler ---
   const float ruler_y = top + head_h;
-  const float ruler_h = 28.f;
-  const float label_w = std::min(92.f, std::max(64.f, w * 0.24f));
+  const float ruler_h = 26.f;
+  const float label_w = std::min(96.f, std::max(64.f, w * 0.24f));
   app.tl_label_w = label_w;
 
-  dl.rect({0, ruler_y, label_w, ruler_h}, t.panel_alt);
-  dl.line(label_w, ruler_y, label_w, ruler_y + ruler_h, t.line_soft, 1.f);
-  dl.line(0, ruler_y + ruler_h, w, ruler_y + ruler_h, t.line, 1.f);
-  const std::string lab = "LAYERS \xC2\xB7 " + std::to_string(nlayers);
-  dl.text({12.f, ruler_y, label_w - 16.f, ruler_h},
-          elide(dl, lab, fs(8.5f), FontRole::Semibold, label_w - 16.f), fs(8.5f), t.text_muted,
-          FontRole::Semibold, Align::Left, TextAnchor::Middle, 1.f, 0.8f);
-
+  dl.rect({0, ruler_y, label_w, ruler_h}, t.panel);
   dl.rect({label_w, ruler_y, w - label_w, ruler_h}, t.panel_alt);
+  dl.line(label_w - 0.5f, ruler_y, label_w - 0.5f, ruler_y + ruler_h, t.border, 1.f);
+  dl.line(0, ruler_y + ruler_h - 0.5f, w, ruler_y + ruler_h - 0.5f, t.border, 1.f);
+  const std::string lab = "LAYERS \xC2\xB7 " + std::to_string(nlayers);
+  dl.text({12.f, ruler_y, label_w - 18.f, ruler_h},
+          elide(dl, lab, fs(8.5f), FontRole::Semibold, label_w - 18.f), fs(8.5f), t.text_dim,
+          FontRole::Semibold, Align::Left, TextAnchor::Middle, 1.f, 0.9f);
+
   const float dur = static_cast<float>(std::max(1, app.duration));
   const float track_w = std::max(24.f, w - label_w - 8.f);
   const float pps = track_w / dur;
   app.tl_origin_x = label_w;
   app.tl_pps = pps;
-  const float step = choose_tick_step(pps, 40.f);
-  const Colour major_tick = t.dark ? white(0.34f) : with_alpha(t.border_strong, 0.95f);
-  const Colour minor_tick = t.dark ? white(0.14f) : with_alpha(t.border_strong, 0.55f);
-  const float tick_s = fs(8.5f);
+  const float step = choose_tick_step(pps, 42.f);
+  const Colour major_tick = t.dark ? white(0.42f) : with_alpha(t.text_dim, 0.85f);
+  const Colour minor_tick = t.dark ? white(0.16f) : with_alpha(t.text_dim, 0.45f);
+  const float tick_s = fs(9.f);
 
   dl.push_clip({label_w, ruler_y, w - label_w, ruler_h});
+  const float rb = ruler_y + ruler_h - 1.f;
   for (int j = 0; static_cast<float>(j) * step <= dur + 1e-3f; ++j) {
     const float tt = static_cast<float>(j) * step;
     const float x = label_w + tt * pps;
     if (x > w + 1.f) break;
-    dl.line(x, ruler_y + ruler_h - 9.f, x, ruler_y + ruler_h, major_tick, 1.f);
-    if (x + 30.f < w) {
-      dl.text({x + 3.f, ruler_y + 4.f, 42.f, 14.f}, ruler_label(tt, step), tick_s,
+    dl.line(x, rb - 7.f, x, rb, major_tick, 1.f);
+    if (x + 34.f < w) {
+      dl.text({x + 4.f, ruler_y + 2.f, 44.f, 13.f}, ruler_label(tt, step), tick_s,
               t.text_muted, FontRole::Mono, Align::Left, TextAnchor::Middle, 1.f);
     }
     for (int k = 1; k < 5; ++k) {
@@ -328,28 +342,14 @@ void layout_timeline(App& app, DrawList& dl, const Theme& t, float w, float h, f
       if (tm > dur + 1e-3f) break;
       const float xm = label_w + tm * pps;
       if (xm > w) break;
-      dl.line(xm, ruler_y + ruler_h - 4.f, xm, ruler_y + ruler_h, minor_tick, 1.f);
+      dl.line(xm, rb - 3.f, xm, rb, minor_tick, 1.f);
     }
-  }
-
-  // Playhead timecode bubble, kept inside the ruler.
-  {
-    const std::string tc = format_timecode(app.current_time, app.fps);
-    const float ts = fs(8.5f);
-    const float bw = dl.text_width(tc, ts, FontRole::Mono) + 12.f;
-    const float bh = 16.f;
-    const float phx = label_w + std::clamp(app.current_time, 0.f, dur) * pps;
-    const float bx = std::clamp(phx - bw * 0.5f, label_w + 2.f, std::max(label_w + 2.f, w - bw - 2.f));
-    const float by = ruler_y + 5.f;
-    dl.round_rect({bx, by, bw, bh}, 8.f, t.playhead);
-    dl.text({bx, by, bw, bh}, tc, ts, t.accent_fg, FontRole::Mono, Align::Center,
-            TextAnchor::Middle, 1.f);
   }
   dl.pop_clip();
   app.tl_ruler_rect = {label_w, ruler_y, w - label_w, ruler_h};
 
   // ------------------------------------------------------------------ rows ---
-  const float row_h = 42.f;
+  const float row_h = 40.f;
   const float rows_y = ruler_y + ruler_h;
   const float rows_h = std::max(0.f, bottom - rows_y);
   app.tl_row_y = rows_y;
@@ -358,14 +358,18 @@ void layout_timeline(App& app, DrawList& dl, const Theme& t, float w, float h, f
   app.tl_track_rect = {label_w, rows_y, std::max(0.f, w - label_w), rows_h};
   app.tl_label_rect = {0, rows_y, label_w, rows_h};
 
-  dl.rect({label_w, rows_y, w - label_w, rows_h}, t.viewer_bg);
-  dl.rect({0, rows_y, label_w, rows_h}, t.panel);
-  const Colour grid_c = t.dark ? white(0.055f) : with_alpha(t.border, 0.28f);
+  // Dark lane under the clips, like a cutting room, with a clean label column.
+  const Colour lane_bg =
+      t.dark ? mix(t.viewer_bg, t.panel, 0.30f) : mix(t.panel, t.surface, 0.55f);
+  dl.rect({label_w, rows_y, w - label_w, rows_h}, lane_bg);
+  dl.rect({0, rows_y, label_w, rows_h}, t.panel_alt);
+  const Colour grid_c = t.dark ? white(0.06f) : with_alpha(t.border, 0.7f);
   for (int j = 0; static_cast<float>(j) * step <= dur + 1e-3f; ++j) {
     const float x = label_w + static_cast<float>(j) * step * pps;
     if (x > w) break;
     dl.line(x, rows_y, x, bottom, grid_c, 1.f);
   }
+  dl.line(label_w - 0.5f, rows_y, label_w - 0.5f, bottom, t.border, 1.f);
 
   dl.push_clip({0, rows_y, w, rows_h});
   if (app.layers.empty()) {
@@ -373,80 +377,99 @@ void layout_timeline(App& app, DrawList& dl, const Theme& t, float w, float h, f
             FontRole::Body, Align::Left, TextAnchor::Middle, 1.f);
   }
 
-  const float name_s = fs(11.f);
+  const float name_s = fs(10.5f);
   const float clip_s = fs(10.f);
+  const Colour row_sep = with_alpha(t.border, t.dark ? 0.55f : 0.9f);
+  const Colour sel_line = t.dark ? white(0.92f) : t.text;
   for (int i = 0; i < nlayers; ++i) {
     const float ry = rows_y + static_cast<float>(i) * row_h;
     if (ry >= bottom) break;
     const Layer& layer = app.layers[i];
     const bool selected = i == app.selected_layer;
 
-    // Label cell.
-    dl.rect({0, ry, label_w, row_h}, selected ? t.surface : (i % 2 ? t.panel_alt : t.panel));
-    dl.line(label_w - 0.5f, ry, label_w - 0.5f, ry + row_h, t.line_soft, 1.f);
-    dl.round_rect({8.f, ry + (row_h - 16.f) * 0.5f, 3.f, 16.f}, 1.5f, hex(layer.tag));
+    // Label cell: flat colour tag, name, and a small keyframe diamond.
+    dl.rect({0, ry, label_w, row_h}, selected ? t.surface : t.panel_alt);
+    dl.rect({0, ry + 11.f, 3.f, row_h - 22.f}, hex(layer.tag));
     const bool has_keys = layer_has_keys(layer);
-    const float name_x = 17.f;
-    const float name_w = label_w - name_x - (has_keys ? 14.f : 6.f);
+    const float name_x = 13.f;
+    const float name_w = label_w - name_x - (has_keys ? 15.f : 7.f);
     dl.text({name_x, ry, name_w, row_h},
             elide(dl, layer.name, name_s, selected ? FontRole::Semibold : FontRole::Medium, name_w),
             name_s, selected ? t.text : t.text_muted,
             selected ? FontRole::Semibold : FontRole::Medium, Align::Left, TextAnchor::Middle, 1.f);
-    if (has_keys)
-      dl.circle(label_w - 11.f, ry + row_h * 0.5f, 2.4f, selected ? t.accent : t.text_dim);
+    if (has_keys) {
+      const float kx = label_w - 11.f, ky = ry + row_h * 0.5f;
+      const Colour kc = selected ? t.accent : t.text_dim;
+      for (int d = -2; d <= 2; ++d) {
+        const float hw = 2.6f * (1.f - std::fabs(static_cast<float>(d)) / 2.8f);
+        dl.line(kx - hw, ky + static_cast<float>(d), kx + hw, ky + static_cast<float>(d), kc, 1.f);
+      }
+    }
 
     // Track cell with the clip block.
     const float c0 = label_w + layer.start * pps;
-    const float cw = std::max(10.f, layer.duration * pps);
-    const Rect clip{c0, ry + 6.f, cw, row_h - 12.f};
+    const float cw = std::max(8.f, layer.duration * pps);
+    const Rect clip{c0, ry + 5.f, cw, row_h - 10.f};
     if (clip.right() > label_w) {
       const Colour tag = hex(layer.tag);
-      const Colour fill = mix(t.panel, tag, t.dark ? 0.62f : 0.78f);
+      const Colour fill = mix(lane_bg, tag, t.dark ? 0.50f : 0.64f);
+      const Colour strip = mix(tag, white(), t.dark ? 0.18f : 0.f);
       const Colour ink = t.dark ? white(0.95f) : t.text;
       dl.push_clip({label_w, ry, w - label_w, row_h});
-      dl.round_rect(clip, 7.f, fill);
-      dl.round_rect_stroke(clip, 7.f, selected ? t.accent : with_alpha(tag, 0.9f),
-                           selected ? 2.f : 1.f);
-      if (cw >= 34.f) {
-        const float tx0 = std::max(clip.x + 9.f, label_w + 6.f);
-        const float tw = clip.right() - 9.f - tx0;
+      dl.round_rect(clip, 3.f, fill);
+      dl.rect({clip.x + 1.f, clip.y + 1.f, 3.f, clip.h - 2.f}, strip);
+      dl.round_rect_stroke(clip, 3.f,
+                           selected ? sel_line : with_alpha(tag, t.dark ? 0.55f : 0.7f),
+                           selected ? 1.6f : 1.f);
+      if (cw >= 36.f) {
+        const float tx0 = std::max(clip.x + 10.f, label_w + 6.f);
+        const float tw = clip.right() - 7.f - tx0;
         if (tw > 12.f) {
           dl.text({tx0, clip.y, tw, clip.h},
-                  elide(dl, layer.name, clip_s, FontRole::Semibold, tw), clip_s, ink,
-                  FontRole::Semibold, Align::Left, TextAnchor::Middle, 1.f);
+                  elide(dl, layer.name, clip_s, FontRole::Medium, tw), clip_s, ink,
+                  FontRole::Medium, Align::Left, TextAnchor::Middle, 1.f);
         }
       }
-      if (cw >= 50.f) {
+      if (cw >= 52.f) {
         for (const auto& track : layer.keys) {
           for (const Keyframe& kf : track) {
             if (kf.time < layer.start - 1e-4f || kf.time > layer.start + layer.duration + 1e-4f)
               continue;
             const float kx = label_w + kf.time * pps;
-            if (kx < clip.x + 5.f || kx > clip.right() - 5.f) continue;
-            dl.circle(kx, clip.bottom() - 5.f, 2.f, with_alpha(ink, 0.85f));
+            if (kx < clip.x + 6.f || kx > clip.right() - 6.f) continue;
+            const float ky = clip.bottom() - 6.f;
+            const Colour kc = with_alpha(ink, 0.82f);
+            for (int d = -2; d <= 2; ++d) {
+              const float hw = 2.4f * (1.f - std::fabs(static_cast<float>(d)) / 2.6f);
+              dl.line(kx - hw, ky + static_cast<float>(d), kx + hw, ky + static_cast<float>(d), kc,
+                      1.f);
+            }
           }
         }
       }
-      if (selected && cw >= 20.f) {
-        // Trim grips at both ends of the selected clip.
-        dl.round_rect({clip.x + 3.5f, clip.y + 7.f, 2.5f, clip.h - 14.f}, 1.25f,
-                      with_alpha(ink, 0.75f));
-        dl.round_rect({clip.right() - 6.f, clip.y + 7.f, 2.5f, clip.h - 14.f}, 1.25f,
-                      with_alpha(ink, 0.75f));
+      if (selected && cw >= 22.f) {
+        // Flat trim handles at both ends of the selected clip.
+        dl.rect({clip.x + 4.f, clip.y + 7.f, 2.f, clip.h - 14.f}, with_alpha(ink, 0.55f));
+        dl.rect({clip.right() - 6.f, clip.y + 7.f, 2.f, clip.h - 14.f}, with_alpha(ink, 0.55f));
       }
       dl.pop_clip();
     }
-    dl.line(0, ry + row_h - 0.5f, w, ry + row_h - 0.5f, t.line_soft, 1.f);
-  }
-
-  // Playhead line over the rows.
-  if (app.tl_pps > 0.f) {
-    const float phx = label_w + std::clamp(app.current_time, 0.f, dur) * pps;
-    dl.line(phx, rows_y, phx, bottom, t.playhead, 1.5f);
-    dl.circle(phx, rows_y + 1.f, 3.f, t.playhead);
+    dl.line(0, ry + row_h - 0.5f, w, ry + row_h - 0.5f, row_sep, 1.f);
   }
   dl.pop_clip();
-  dl.line(0, bottom, w, bottom, t.line, 1.f);
+
+  // Playhead: one thin line and a small flat head at the bottom of the ruler.
+  if (app.tl_pps > 0.f) {
+    const float phx = label_w + std::clamp(app.current_time, 0.f, dur) * pps;
+    dl.line(phx, ruler_y + 3.f, phx, bottom, t.playhead, 1.2f);
+    const float hy = rows_y - 0.5f;
+    for (int j = 0; j < 7; ++j) {
+      const float hw = 5.f * (1.f - static_cast<float>(j) / 7.f);
+      dl.line(phx - hw, hy + static_cast<float>(j), phx + hw, hy + static_cast<float>(j),
+              t.playhead, 1.f);
+    }
+  }
+  dl.line(0, bottom - 0.5f, w, bottom - 0.5f, t.line, 1.f);
 }
 
 // ----------------------------------------------------------- graph editor ---
