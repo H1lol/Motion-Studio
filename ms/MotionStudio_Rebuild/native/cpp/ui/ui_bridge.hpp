@@ -2,10 +2,12 @@
 /**
  * State bridge (Step 6): connects the portable App model to the C++ engine.
  *
- * The App (layers, keys, colour grade) stays the UI model. This bridge copies
- * it into the engine's ProjectSession as text clips + master grade, renders
- * the playhead frame into the viewer image ("viewer"), and uses the engine's
- * snapshot undo as the undo stack (open, save, undo, redo, render).
+ * The App (layers, keys, colour grade, Look, tint, 3D / audio fields and the
+ * node graph) stays the UI model. This bridge copies it into the engine's
+ * ProjectSession (text clips, master grade / look / tint, layer UI fields and
+ * the ui_state block), renders the playhead frame into the viewer image
+ * ("viewer"), and uses the engine's snapshot undo as the only undo stack
+ * (open, save, undo, redo, render).
  *
  * Unit note: the engine composites translation keys and text sizes in render
  * pixels. While a project is open the bridge keeps them in preview pixels
@@ -28,14 +30,6 @@ struct StateBridge {
   float scale = 1.f;         // preview pixels / project pixels
   int project_w = 0, project_h = 0;  // document size
   int preview_w = 0, preview_h = 0;  // engine preview frame size
-  std::string look_loaded;   // .cube path loaded in the engine look slot
-  // Look selection is not in the engine document yet, so the bridge keeps it
-  // in a parallel stack next to the engine undo / redo stacks.
-  struct LookAux {
-    int lut = 0;
-    float lut_intensity = 100.f;
-  };
-  std::vector<LookAux> aux_undo, aux_redo;
 };
 
 /** Text / LUT asset folders for the engine side (hosts call this once). */
@@ -55,6 +49,8 @@ bool bridge_undo(App& app);
 bool bridge_redo(App& app);
 bool bridge_can_undo(const App& app);
 bool bridge_can_redo(const App& app);
+/** Syncs the whole App to the engine document without rendering. */
+void bridge_sync(App& app);
 /** Syncs the App to the engine and renders the playhead frame into "viewer". */
 bool bridge_render_viewer(App& app);
 

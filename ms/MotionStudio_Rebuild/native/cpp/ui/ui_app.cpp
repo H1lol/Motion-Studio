@@ -337,9 +337,9 @@ bool App::pointer_down(float x, float y) {
         ws_drag_slide_ = true;
         ws_drag_slider_ = i;
         pressed_action_ = pressed_param_ = -1;
-        // Colour grade sliders are engine edits: snapshot before the drag.
-        const int sid = ws_sliders[static_cast<size_t>(i)].id;
-        if (sid >= SlGradeExposure && sid <= SlGradeLut) bridge_push_undo(*this);
+        // Workspace sliders edit the document (grade, Look, 3D, audio, node
+        // parameters): snapshot the pre-drag state on the engine undo stack.
+        bridge_push_undo(*this);
         apply_ws_drag(x);
         return true;
       }
@@ -577,6 +577,8 @@ bool App::pointer_move(float x, float y) {
     if (!node_drag_active_ && (std::fabs(dx) > 3.f || std::fabs(dy) > 3.f)) {
       node_drag_active_ = true;
       pressed_action_ = pressed_param_ = -1;
+      // Moving a node card is a document edit: snapshot before the move.
+      bridge_push_undo(*this);
     }
     if (node_drag_active_ && node_drag_ >= 0 && node_drag_ < static_cast<int>(nodes.size()) &&
         node_canvas_rect.w > 0.f) {
@@ -1081,17 +1083,21 @@ void App::dispatch(int action, int param) {
       break;
     case ActNodeAdd:
       if (param >= 0 && param < static_cast<int>(NodeCategory::Count)) {
+        bridge_push_undo(*this);
         node_add(static_cast<NodeCategory>(param));
         node_add_menu = false;
       }
       break;
     case ActNodeBypass:
+      bridge_push_undo(*this);
       node_toggle_bypass(param >= 0 ? param : selected_node);
       break;
     case ActNodeDelete:
+      bridge_push_undo(*this);
       node_delete(param >= 0 ? param : selected_node);
       break;
     case ActNodeAutoLayout:
+      bridge_push_undo(*this);
       node_auto_layout();
       break;
     case ActNodeOut:
@@ -1099,30 +1105,37 @@ void App::dispatch(int action, int param) {
       node_link_from = (node_link_from == param) ? -1 : param;
       break;
     case ActNodeIn:
+      bridge_push_undo(*this);
       if (node_link_from >= 0)
         node_connect(node_link_from, param / 4, param % 4);
       else
         node_disconnect_input(param / 4, param % 4);
       break;
     case ActNodeUnlink:
+      bridge_push_undo(*this);
       node_remove_edge(param);
       break;
     case ActNodeBlend:
       if (selected_node >= 0 && selected_node < static_cast<int>(nodes.size())) {
+        bridge_push_undo(*this);
         GraphNode& n = nodes[static_cast<size_t>(selected_node)];
         n.blend = (n.blend + 1) % 4;
       }
       break;
     case ActShading:
+      if (shading_mode != std::clamp(param, 0, 3)) bridge_push_undo(*this);
       shading_mode = std::clamp(param, 0, 3);
       break;
     case ActStageReset:
+      if (orbit_yaw != 28.f || orbit_pitch != 18.f || camera_fov != 45)
+        bridge_push_undo(*this);
       orbit_yaw = 28.f;
       orbit_pitch = 18.f;
       camera_fov = 45;
       break;
     case ActGeomCycle:
       if (selected_layer >= 0 && selected_layer < static_cast<int>(layers.size())) {
+        bridge_push_undo(*this);
         Layer& l = layers[static_cast<size_t>(selected_layer)];
         l.geometry = (l.geometry + 1) % 5;
       }
@@ -1141,15 +1154,20 @@ void App::dispatch(int action, int param) {
       bridge_sync_grade(*this);
       break;
     case ActAudioTone:
+      bridge_push_undo(*this);
       audio_tone = !audio_tone;
       break;
     case ActAudioSolo:
-      if (param >= 0 && param < static_cast<int>(layers.size()))
+      if (param >= 0 && param < static_cast<int>(layers.size())) {
+        bridge_push_undo(*this);
         layers[static_cast<size_t>(param)].solo = !layers[static_cast<size_t>(param)].solo;
+      }
       break;
     case ActAudioMute:
-      if (param >= 0 && param < static_cast<int>(layers.size()))
+      if (param >= 0 && param < static_cast<int>(layers.size())) {
+        bridge_push_undo(*this);
         layers[static_cast<size_t>(param)].muted = !layers[static_cast<size_t>(param)].muted;
+      }
       break;
     case ActScriptSurface:
       script_surface = std::clamp(param, 0, 1);

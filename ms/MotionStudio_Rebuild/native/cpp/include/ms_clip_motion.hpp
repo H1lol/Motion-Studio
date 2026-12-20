@@ -59,6 +59,9 @@ struct ClipMotion {
   AnimCurve pos_x;
   AnimCurve pos_y;
   AnimCurve scale;
+  // Rotation in degrees, clip-local seconds. Un-keyed rotation is 0, so it is
+  // not seeded like the four transform curves above.
+  AnimCurve rotation;
   std::vector<EffectOp> effects;
 
   void ensure_defaults() {

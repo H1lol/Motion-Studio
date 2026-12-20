@@ -1863,6 +1863,142 @@ int main() {
           "Vertical Story project uses the 1080x1920 engine size");
     CHECK(frame() && frame()->width == 480 && frame()->height == 852,
           "vertical project renders a portrait preview frame");
+
+    // ---- remaining App state (Look, tint, rotation keys, 3D / audio fields,
+    //      node graph) lives in the engine document, with no parallel stack ----
+    {
+      const std::string spath = "/tmp/ms_ui_test_bridge_state.msproj";
+      std::remove(spath.c_str());
+      App d;
+      DrawList ddl;
+      d.dispatch(ActTemplate, 0);
+      d.layout(ddl, W, H);
+      d.dispatch(ActLutCycle);  // Look slot 1: Teal & Orange
+      d.set_ws_slider(SlGradeLut, 70.f);
+      d.set_ws_slider(SlGradeTint, 20.f);
+      d.seek(1.0f);
+      d.selected_layer = 0;
+      d.graph_prop = static_cast<int>(Prop::Rotation);
+      d.dispatch(ActPropKey, static_cast<int>(Prop::Rotation));
+      d.set_prop_value(0, static_cast<int>(Prop::Rotation), 24.f);
+      Layer& l0 = d.layers[0];
+      l0.z = 120.f;
+      l0.rot_x = 15.f;
+      l0.rot_y = -25.f;
+      l0.geometry = 2;
+      l0.roughness = 0.7f;
+      l0.metalness = 0.6f;
+      Layer& l1 = d.layers[1];
+      l1.audio_gain = 4.f;
+      l1.audio_pan = -35.f;
+      l1.fade_in = 0.5f;
+      l1.fade_out = 0.8f;
+      l1.eq_low = 3.f;
+      l1.eq_mid = -2.f;
+      l1.eq_high = 5.f;
+      l1.muted = true;
+      l1.solo = true;
+      d.dispatch(ActShading, 1);
+      d.set_ws_slider(SlStageOrbit, -10.f);
+      d.set_ws_slider(SlStageFov, 60.f);
+      d.set_ws_slider(SlMasterGain, 6.f);
+      d.dispatch(ActNodeAdd, static_cast<int>(NodeCategory::Color));
+      d.set_ws_slider(SlNodeBase + NpfContrast, 135.f);
+      CHECK(d.nodes.size() == 3 && d.node_connect(2, 1, 0),
+            "Grade node is added and wired to Media Out");
+      CHECK(d.save_project(spath), "save writes the extended App state");
+      std::string doc2;
+      {
+        std::ifstream f(spath, std::ios::binary);
+        doc2.assign((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+      }
+      CHECK(doc2.find("\"ui_state\"") != std::string::npos &&
+                doc2.find("\"look\": 1") != std::string::npos &&
+                doc2.find("teal_orange.cube") != std::string::npos &&
+                doc2.find("\"tint\": 0.4") != std::string::npos,
+            "document stores Look, resolved path, tint and ui_state");
+      CHECK(doc2.find("\"keys_rotation\": [[") != std::string::npos,
+            "rotation keys are saved in the document");
+      CHECK(doc2.find("\"layer_ui\": {") != std::string::npos &&
+                doc2.find("\"geom\": 2") != std::string::npos &&
+                doc2.find("\"solo\": true") != std::string::npos,
+            "layer 3D and audio fields are saved with the clip");
+      CHECK(doc2.find("\"category\": 1") != std::string::npos &&
+                doc2.find("\"contrast\": 135") != std::string::npos &&
+                doc2.find("\"from\": \"node_1\"") != std::string::npos,
+            "node graph nodes and edges are saved in ui_state");
+
+      App e;
+      DrawList edl;
+      e.layout(edl, W, H);
+      CHECK(e.open_project(spath), "open loads the extended state");
+      e.layout(edl, W, H);
+      CHECK(e.grade.lut == 1 && std::fabs(e.grade.lut_intensity - 70.f) < 0.6f &&
+                std::fabs(e.grade.tint - 20.f) < 0.6f,
+            "open restores the Look selection and tint");
+      CHECK(eng.has_look() && eng.look_preset() == 1 &&
+                eng.look_path().find("teal_orange.cube") != std::string::npos,
+            "engine restores the Look LUT from the document");
+      CHECK(e.layers[0].keys[static_cast<size_t>(Prop::Rotation)].size() == 1 &&
+                std::fabs(e.layers[0].keys[static_cast<size_t>(Prop::Rotation)][0].value - 24.f) < 0.5f,
+            "open restores rotation keys in App degrees");
+      CHECK(std::fabs(e.layers[0].z - 120.f) < 0.1f && std::fabs(e.layers[0].rot_x - 15.f) < 0.1f &&
+                std::fabs(e.layers[0].rot_y + 25.f) < 0.1f && e.layers[0].geometry == 2 &&
+                std::fabs(e.layers[0].roughness - 0.7f) < 0.01f &&
+                std::fabs(e.layers[0].metalness - 0.6f) < 0.01f,
+            "open restores the layer 3D fields");
+      CHECK(std::fabs(e.layers[1].audio_gain - 4.f) < 0.1f &&
+                std::fabs(e.layers[1].audio_pan + 35.f) < 0.1f &&
+                std::fabs(e.layers[1].fade_in - 0.5f) < 0.01f &&
+                std::fabs(e.layers[1].fade_out - 0.8f) < 0.01f &&
+                std::fabs(e.layers[1].eq_low - 3.f) < 0.1f &&
+                std::fabs(e.layers[1].eq_mid + 2.f) < 0.1f &&
+                std::fabs(e.layers[1].eq_high - 5.f) < 0.1f && e.layers[1].muted &&
+                e.layers[1].solo,
+            "open restores the layer audio fields");
+      CHECK(e.shading_mode == 1 && std::fabs(e.orbit_yaw + 10.f) < 0.1f && e.camera_fov == 60 &&
+                std::fabs(e.master_gain_db - 6.f) < 0.1f,
+            "open restores 3D stage and audio master state");
+      CHECK(e.nodes.size() == 3 && e.nodes[2].title == "Grade" &&
+                e.nodes[2].category == NodeCategory::Color &&
+                std::fabs(e.nodes[2].contrast - 135.f) < 0.1f && e.edges.size() == 1 &&
+                e.edges[0].from_id == e.nodes[2].id && e.edges[0].to_id == "node_out",
+            "open restores the node graph");
+
+      // New edits on the opened project undo through the engine stack only.
+      e.dispatch(ActNodeAdd, static_cast<int>(NodeCategory::Blur));
+      e.layout(edl, W, H);
+      CHECK(e.nodes.size() == 4, "opened graph accepts a new node");
+      CHECK(e.undo(), "undo the added node");
+      e.layout(edl, W, H);
+      CHECK(e.nodes.size() == 3 && e.nodes[2].title == "Grade" && e.edges.size() == 1,
+            "undo restores the node graph through the engine snapshot");
+      e.dispatch(ActLutCycle);  // slot 2: Warm Film
+      e.layout(edl, W, H);
+      CHECK(e.grade.lut == 2 && eng.look_preset() == 2 &&
+                eng.look_path().find("warm_film.cube") != std::string::npos,
+            "Look cycle loads the next LUT into the engine");
+      CHECK(e.undo(), "undo the Look cycle");
+      e.layout(edl, W, H);
+      CHECK(e.grade.lut == 1 && std::fabs(e.grade.lut_intensity - 70.f) < 0.6f &&
+                eng.look_preset() == 1 && eng.has_look() &&
+                eng.look_path().find("teal_orange.cube") != std::string::npos,
+            "undo restores the Look from the engine document, not a side stack");
+      const bool muted_before = e.layers[1].muted;
+      e.dispatch(ActAudioMute, 1);
+      e.layout(edl, W, H);
+      CHECK(e.layers[1].muted != muted_before, "mute toggles the layer audio field");
+      CHECK(e.undo(), "undo the mute");
+      e.layout(edl, W, H);
+      CHECK(e.layers[1].muted == muted_before, "undo restores the audio field");
+      CHECK(e.redo(), "redo the mute");
+      e.layout(edl, W, H);
+      CHECK(e.layers[1].muted != muted_before, "redo applies the audio field again");
+      std::remove(spath.c_str());
+      std::remove((spath + ".bak").c_str());
+      std::remove((spath + ".tmp").c_str());
+    }
+
     std::remove(path.c_str());
     std::remove((path + ".bak").c_str());
     std::remove((path + ".tmp").c_str());

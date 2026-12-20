@@ -655,6 +655,7 @@ class App {
   int node_seq_ = 0;  // id counter for added nodes
 
   std::unique_ptr<StateBridge> bridge_;
+  friend struct BridgeAccess;  // ui_bridge.cpp helpers (node id counter)
   friend void bridge_new_app_project(App&);
   friend bool bridge_open(App&, const std::string&);
   friend bool bridge_save(App&, const std::string&);

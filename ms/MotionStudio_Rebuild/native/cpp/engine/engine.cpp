@@ -315,14 +315,26 @@ bool Engine::load_look(const std::string& path) {
     auto lut = std::make_unique<Lut3D>();
     if (!load_cube_lut(path, *lut)) return false;
     look_ = std::move(lut);
+    look_path_ = path;
     if (look_strength_ <= 0.f) look_strength_ = 1.f;
+    sync_master_state();
     return true;
 }
 
-void Engine::clear_look() { look_.reset(); }
+void Engine::clear_look() {
+    look_.reset();
+    look_path_.clear();
+    sync_master_state();
+}
 
 void Engine::set_look_strength(float strength) {
     look_strength_ = std::clamp(strength, 0.f, 1.f);
+    sync_master_state();
+}
+
+void Engine::set_look_preset(int index) {
+    look_index_ = index > 0 ? index : 0;
+    sync_master_state();
 }
 
 Error Engine::save_project(const std::string& path) {
@@ -421,6 +433,10 @@ void Engine::sync_master_state() {
     MasterState s;
     s.grade_enabled = grade_active_;
     std::copy(std::begin(grade_), std::end(grade_), s.grade);
+    s.tint = grade_tint_;
+    s.look = look_index_;
+    s.look_strength = look_strength_;
+    s.look_path = look_ ? look_path_ : std::string();
     s.audio = audio_->effects().parameters();
     project_->set_master(s);
 }
@@ -430,6 +446,22 @@ void Engine::apply_master_state() {
     const MasterState& s = project_->master();
     grade_active_ = s.grade_enabled;
     std::copy(std::begin(s.grade), std::end(s.grade), grade_);
+    grade_tint_ = std::clamp(s.tint, -1.f, 1.f);
+    look_index_ = s.look > 0 ? s.look : 0;
+    look_strength_ = std::clamp(s.look_strength, 0.f, 1.f);
+    if (s.look_path.empty() || s.look_strength <= 0.f) {
+        look_.reset();
+        look_path_.clear();
+    } else if (look_path_ != s.look_path) {
+        auto lut = std::make_unique<Lut3D>();
+        if (load_cube_lut(s.look_path, *lut)) {
+            look_ = std::move(lut);
+            look_path_ = s.look_path;
+        } else {
+            look_.reset();
+            look_path_.clear();
+        }
+    }
     AudioEffectChain& chain = audio_->effects();
     chain.clear();
     for (const auto& p : s.audio) chain.add(p);
@@ -789,6 +821,12 @@ bool Engine::get_grade(float* out7) const {
     if (!out7) return false;
     std::copy(std::begin(grade_), std::end(grade_), out7);
     return grade_active_;
+}
+
+void Engine::set_grade_tint(float tint) {
+    grade_tint_ = std::clamp(tint, -1.f, 1.f);
+    sync_master_state();
+    project_->mark_dirty();
 }
 
 bool Engine::scopes_histogram(int* out, int bins) const {

@@ -27,6 +27,21 @@ struct MediaInfo {
   int type = 0; // 0=video 1=image 2=audio
 };
 
+/** Mobile UI layer state that travels with the clip in the document (3D stage
+ *  and Audio mixer fields). The engine does not render these yet, but save,
+ *  load and undo keep them with the clip. */
+struct ClipUiState {
+  float z = 0.f;
+  float rot_x = 0.f, rot_y = 0.f;  // degrees
+  int geometry = 0;                // 0 plane card .. 4 particles
+  float roughness = 0.42f, metalness = 0.25f;
+  float audio_gain = 0.f;  // dB
+  float audio_pan = 0.f;   // -100 .. 100
+  float fade_in = 0.f, fade_out = 0.f;
+  float eq_low = 0.f, eq_mid = 0.f, eq_high = 0.f;  // dB
+  bool muted = false, solo = false;
+};
+
 struct ClipInfo {
   ClipId id = 0;
   MediaId media_id = 0;
@@ -76,6 +91,8 @@ struct ClipInfo {
   bool is_text = false;
   std::string text;
   TextStyle text_style;
+  // Per-layer 3D and audio workspace fields (see ClipUiState).
+  ClipUiState ui;
 };
 
 /** A transition centred on the cut between two adjacent clips on a track. */
@@ -124,15 +141,57 @@ struct ProjectMeta {
 };
 
 /**
- * Finish-stage state that the document owns: the master preview grade and the
- * master audio insert chain. The engine holds the live copies (a grade is not a
- * clip property, and the DSP chain keeps running state), so it hands them to the
- * document on every change and takes them back on load/undo.
+ * Finish-stage state that the document owns: the master preview grade, the
+ * display look selection (LUT slot, resolved .cube path, strength), tint and
+ * the master audio insert chain. The engine holds the live copies (a grade is
+ * not a clip property, and the DSP chain keeps running state), so it hands them
+ * to the document on every change and takes them back on load/undo.
  */
 struct MasterState {
   bool grade_enabled = false;
   float grade[10] = {0.f, 1.f, 1.f, 0.f, 0.f, 1.f, 1.f, 0.f, 0.f, 0.f};
+  float tint = 0.f;            // -1 .. 1 (the white balance green/magenta axis)
+  int look = 0;                // look preset slot (0 = none)
+  float look_strength = 1.f;   // 0 .. 1
+  std::string look_path;       // resolved .cube file when the look is loaded
   std::vector<AudioFxParams> audio;
+};
+
+/** One node of the mobile node graph, as stored in the project document. */
+struct UiNodeState {
+  std::string id;
+  std::string title;
+  int category = 8;  // NodeCategory
+  float x = 90.f, y = 100.f;
+  bool bypassed = false;
+  std::vector<std::string> inputs;
+  std::vector<std::string> outputs;
+  float contrast = 110.f, saturation = 105.f, exposure = 0.f;
+  float radius = 8.f;
+  float tolerance = 0.18f, softness = 0.08f, spill = 0.55f;
+  float amount = 0.5f, threshold = 0.6f;
+  float levels = 8.f;
+  float rotation = 0.f, scale = 100.f;
+  float mix = 1.f;
+  int blend = 0;
+};
+
+struct UiEdgeState {
+  std::string from_id, to_id;
+  int to_port = 0;
+};
+
+/** App workspace state that travels with the document but is not composited
+ *  by the engine yet: 3D stage, audio master, and the node graph. */
+struct UiDocState {
+  int shading_mode = 3;
+  float orbit_yaw = 28.f, orbit_pitch = 18.f;
+  int camera_fov = 45;
+  float master_gain_db = 0.f;
+  bool audio_tone = false;
+  int node_seq = 0;
+  std::vector<UiNodeState> nodes;
+  std::vector<UiEdgeState> edges;
 };
 
 class ProjectSession {
@@ -171,6 +230,10 @@ public:
   // Master grade + master audio inserts, serialized with the document.
   const MasterState& master() const;
   void set_master(const MasterState& state);
+
+  // Mobile UI workspace state, serialized with the document.
+  const UiDocState& ui_state() const;
+  void set_ui_state(const UiDocState& state);
 
   // Clips / timeline edit
   ClipId add_clip(TrackId track, const ClipInfo& clip);

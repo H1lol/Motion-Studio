@@ -18,6 +18,12 @@
 namespace ms {
 namespace ui {
 
+/** Friend of App: reaches the private node id counter. */
+struct BridgeAccess {
+  static int node_seq(const App& app) { return app.node_seq_; }
+  static void set_node_seq(App& app, int value) { app.node_seq_ = value; }
+};
+
 namespace {
 
 std::string g_text_dir;
@@ -41,11 +47,25 @@ const char* const kLutFiles[] = {"", "teal_orange.cube", "warm_film.cube", "cool
                                  "bleach_bypass.cube", "fade_matte.cube", "vivid_punch.cube"};
 constexpr int kLutFilesCount = static_cast<int>(sizeof(kLutFiles) / sizeof(kLutFiles[0]));
 
+std::string base_name(const std::string& path) {
+  const size_t slash = path.find_last_of("/\\");
+  return slash == std::string::npos ? path : path.substr(slash + 1);
+}
+
 std::string lut_path(int index) {
   if (index <= 0 || index >= kLutFilesCount) return {};
   const std::string dir = looks_dir();
   if (dir.empty()) return {};
   return dir + "/" + kLutFiles[index];
+}
+
+/** Look preset slot of a resolved .cube path (0 = none). */
+int lut_index_from_path(const std::string& path) {
+  if (path.empty()) return 0;
+  const std::string base = base_name(path);
+  for (int i = 1; i < kLutFilesCount; ++i)
+    if (base == kLutFiles[i]) return i;
+  return 0;
 }
 
 CurveInterp to_engine_interp(Interp i) {
@@ -164,12 +184,106 @@ void curve_to_keys(const AnimCurve& src, float start, float mul, float add, Prop
   }
 }
 
+/** Copies the App workspace state (3D stage, audio master, node graph) into
+ *  the document's ui_state block. */
+void sync_ui(App& app) {
+  StateBridge& b = *app.bridge();
+  if (!b.ready) return;
+  UiDocState s;
+  s.shading_mode = app.shading_mode;
+  s.orbit_yaw = app.orbit_yaw;
+  s.orbit_pitch = app.orbit_pitch;
+  s.camera_fov = app.camera_fov;
+  s.master_gain_db = app.master_gain_db;
+  s.audio_tone = app.audio_tone;
+  s.node_seq = BridgeAccess::node_seq(app);
+  for (const GraphNode& n : app.nodes) {
+    UiNodeState u;
+    u.id = n.id;
+    u.title = n.title;
+    u.category = static_cast<int>(n.category);
+    u.x = n.x;
+    u.y = n.y;
+    u.bypassed = n.bypassed;
+    u.inputs = n.inputs;
+    u.outputs = n.outputs;
+    u.contrast = n.contrast;
+    u.saturation = n.saturation;
+    u.exposure = n.exposure;
+    u.radius = n.radius;
+    u.tolerance = n.tolerance;
+    u.softness = n.softness;
+    u.spill = n.spill;
+    u.amount = n.amount;
+    u.threshold = n.threshold;
+    u.levels = n.levels;
+    u.rotation = n.rotation;
+    u.scale = n.scale;
+    u.mix = n.mix;
+    u.blend = n.blend;
+    s.nodes.push_back(std::move(u));
+  }
+  for (const GraphEdge& e : app.edges) s.edges.push_back({e.from_id, e.to_id, e.to_port});
+  eng().project().set_ui_state(s);
+}
+
+/** Mirrors the document's ui_state block back into the App workspace state. */
+void pull_ui(App& app) {
+  const UiDocState& s = eng().project().ui_state();
+  app.shading_mode = std::clamp(s.shading_mode, 0, 3);
+  app.orbit_yaw = std::clamp(s.orbit_yaw, -90.f, 90.f);
+  app.orbit_pitch = std::clamp(s.orbit_pitch, -90.f, 90.f);
+  app.camera_fov = std::clamp(s.camera_fov, 20, 90);
+  app.master_gain_db = std::clamp(s.master_gain_db, -36.f, 12.f);
+  app.audio_tone = s.audio_tone;
+  // An old document has no ui_state nodes: keep the seeded default graph.
+  if (!s.nodes.empty()) {
+    std::vector<GraphNode> nodes;
+    nodes.reserve(s.nodes.size());
+    for (const UiNodeState& u : s.nodes) {
+      GraphNode n;
+      n.id = u.id;
+      n.title = u.title;
+      n.category = static_cast<NodeCategory>(std::clamp(u.category, 0, 9));
+      n.x = u.x;
+      n.y = u.y;
+      n.bypassed = u.bypassed;
+      n.inputs = u.inputs;
+      n.outputs = u.outputs;
+      n.contrast = u.contrast;
+      n.saturation = u.saturation;
+      n.exposure = u.exposure;
+      n.radius = u.radius;
+      n.tolerance = u.tolerance;
+      n.softness = u.softness;
+      n.spill = u.spill;
+      n.amount = u.amount;
+      n.threshold = u.threshold;
+      n.levels = u.levels;
+      n.rotation = u.rotation;
+      n.scale = u.scale;
+      n.mix = u.mix;
+      n.blend = u.blend;
+      nodes.push_back(std::move(n));
+    }
+    app.nodes = std::move(nodes);
+    app.edges.clear();
+    for (const UiEdgeState& e : s.edges) app.edges.push_back({e.from_id, e.to_id, e.to_port});
+    app.selected_node = std::clamp(app.selected_node, 0, static_cast<int>(app.nodes.size()) - 1);
+    BridgeAccess::set_node_seq(app, s.node_seq);
+  }
+  app.node_add_menu = false;
+  app.node_link_from = -1;
+  app.node_notice.clear();
+}
+
 /** Copies the App layers into the engine track (preview pixels). */
 void sync_clips(App& app) {
   StateBridge& b = *app.bridge();
   if (!b.ready) return;
   Engine& e = eng();
   ProjectSession& ps = e.project();
+  sync_ui(app);
   ProjectMeta& meta = ps.meta();
   meta.name = app.project_title.empty() ? "Untitled" : app.project_title;
   meta.width = b.project_w;
@@ -196,7 +310,25 @@ void sync_clips(App& app) {
     keys_to_curve(l, static_cast<int>(Prop::X), b.scale, 0.f, b.scale, c.motion.pos_x);
     keys_to_curve(l, static_cast<int>(Prop::Y), b.scale, 0.f, b.scale, c.motion.pos_y);
     keys_to_curve(l, static_cast<int>(Prop::Scale), 0.01f, 0.f, b.scale, c.motion.scale);
+    keys_to_curve(l, static_cast<int>(Prop::Rotation), 1.f, 0.f, b.scale, c.motion.rotation);
     keys_to_curve(l, static_cast<int>(Prop::Opacity), 0.01f, 0.f, b.scale, c.motion.opacity);
+    // Layer 3D and audio workspace fields ride in the clip document record.
+    ClipUiState& u = c.ui;
+    u.z = l.z;
+    u.rot_x = l.rot_x;
+    u.rot_y = l.rot_y;
+    u.geometry = l.geometry;
+    u.roughness = l.roughness;
+    u.metalness = l.metalness;
+    u.audio_gain = l.audio_gain;
+    u.audio_pan = l.audio_pan;
+    u.fade_in = l.fade_in;
+    u.fade_out = l.fade_out;
+    u.eq_low = l.eq_low;
+    u.eq_mid = l.eq_mid;
+    u.eq_high = l.eq_high;
+    u.muted = l.muted;
+    u.solo = l.solo;
     track->clips.push_back(std::move(c));
   }
   ps.mark_dirty();
@@ -215,24 +347,27 @@ void sync_grade(App& app) {
                         std::fabs(g.highlights) < 1e-3f && std::fabs(g.shadows) < 1e-3f &&
                         std::fabs(g.lift) < 1e-4f && std::fabs(g.gamma - 1.f) < 1e-3f &&
                         std::fabs(g.gain - 1.f) < 1e-3f;
+  // Tint is stored in the master state even while the grade pass is inactive.
+  if (std::fabs(e.grade_tint() - std::clamp(g.tint / 50.f, -1.f, 1.f)) > 1e-4f)
+    e.set_grade_tint(g.tint / 50.f);
   if (defaults) {
-    e.clear_grade();
+    if (e.has_grade()) e.clear_grade();
   } else {
     e.set_grade(g.exposure, g.contrast / 100.f, g.saturation / 100.f, g.temperature / 50.f, g.lift,
                 g.gamma, g.gain);
     e.set_grade_tonal(g.shadows / 50.f, g.highlights / 50.f, 0.f);
   }
+  // The Look selection lives in the engine: master state holds the preset
+  // slot, the resolved .cube path and the strength, so undo and open restore it.
+  if (e.look_preset() != g.lut) e.set_look_preset(g.lut);
   const std::string path = lut_path(g.lut);
   if (path.empty() || g.lut_intensity <= 0.f) {
-    e.clear_look();
-    b.look_loaded.clear();
-  } else {
-    if (b.look_loaded != path) {
-      if (e.load_look(path)) b.look_loaded = path;
-      else b.look_loaded.clear();
-    }
-    e.set_look_strength(std::clamp(g.lut_intensity / 100.f, 0.f, 1.f));
+    if (e.has_look() || !e.look_path().empty()) e.clear_look();
+  } else if (e.look_path() != path) {
+    e.load_look(path);
   }
+  const float strength = std::clamp(g.lut_intensity / 100.f, 0.f, 1.f);
+  if (std::fabs(e.look_strength() - strength) > 1e-4f) e.set_look_strength(strength);
 }
 
 /** Mirrors the engine clips back into App layers (App units, top layer first).
@@ -259,7 +394,24 @@ void pull_layers(App& app, float inv) {
       curve_to_keys(c.motion.pos_x, l.start, inv, 0.f, Prop::X, l);
       curve_to_keys(c.motion.pos_y, l.start, inv, 0.f, Prop::Y, l);
       curve_to_keys(c.motion.scale, l.start, 100.f, 0.f, Prop::Scale, l);
+      curve_to_keys(c.motion.rotation, l.start, 1.f, 0.f, Prop::Rotation, l);
       curve_to_keys(c.motion.opacity, l.start, 100.f, 0.f, Prop::Opacity, l);
+      const ClipUiState& u = c.ui;
+      l.z = u.z;
+      l.rot_x = u.rot_x;
+      l.rot_y = u.rot_y;
+      l.geometry = std::clamp(u.geometry, 0, 4);
+      l.roughness = u.roughness;
+      l.metalness = u.metalness;
+      l.audio_gain = u.audio_gain;
+      l.audio_pan = u.audio_pan;
+      l.fade_in = u.fade_in;
+      l.fade_out = u.fade_out;
+      l.eq_low = u.eq_low;
+      l.eq_mid = u.eq_mid;
+      l.eq_high = u.eq_high;
+      l.muted = u.muted;
+      l.solo = u.solo;
       out.push_back(std::move(l));
     }
   }
@@ -278,10 +430,12 @@ void pull_grade(App& app) {
   float g[10] = {0.f, 1.f, 1.f, 0.f, 0.f, 1.f, 1.f, 0.f, 0.f, 0.f};
   const bool active = eng().get_grade(g);
   ColorGrade ng;
-  // Look index, intensity and tint are not in the engine document yet.
-  ng.lut = app.grade.lut;
-  ng.lut_intensity = app.grade.lut_intensity;
-  ng.tint = app.grade.tint;
+  ng.tint = eng().grade_tint() * 50.f;
+  ng.lut = eng().look_preset();
+  ng.lut_intensity = std::clamp(eng().look_strength() * 100.f, 0.f, 100.f);
+  // A look path that is not one of the app presets clears the slot.
+  if (ng.lut != 0 && lut_index_from_path(eng().look_path()) == 0 && eng().has_look())
+    ng.lut = 0;
   if (active) {
     ng.exposure = g[0];
     ng.contrast = g[1] * 100.f;
@@ -313,11 +467,6 @@ void rescale_clip(ClipInfo& c, float f) {
   rescale_curve(c.motion.pos_y, f);
 }
 
-std::string base_name(const std::string& path) {
-  const size_t slash = path.find_last_of("/\\");
-  return slash == std::string::npos ? path : path.substr(slash + 1);
-}
-
 }  // namespace
 
 void set_ui_engine_dirs(const std::string& text_fonts_dir, const std::string& looks_dir_in) {
@@ -339,14 +488,11 @@ void bridge_new_app_project(App& app) {
   b.ready = true;
   b.project_w = w;
   b.project_h = h;
-  b.look_loaded.clear();
   set_preview(e, b);
   app.project_path.clear();
   app.project_dirty = false;
   app.bridge_notice.clear();
   app.current_time = 0.f;
-  b.aux_undo.clear();
-  b.aux_redo.clear();
   sync_clips(app);
   sync_grade(app);
   app.needs_frame = true;
@@ -378,9 +524,6 @@ bool bridge_open(App& app, const std::string& path) {
   b.ready = true;
   b.project_w = m.width > 0 ? m.width : 1920;
   b.project_h = m.height > 0 ? m.height : 1080;
-  b.look_loaded.clear();
-  b.aux_undo.clear();
-  b.aux_redo.clear();
   set_preview(e, b);
 
   // Reset the workspace state first, then mirror the document into the App.
@@ -392,6 +535,7 @@ bool bridge_open(App& app, const std::string& path) {
   app.selected_layer = 0;
   pull_layers(app, 1.f);
   pull_grade(app);
+  pull_ui(app);
   app.current_time = 0.f;
   app.is_playing = false;
   app.screen = Screen::Editor;
@@ -441,17 +585,21 @@ bool bridge_save(App& app, const std::string& path) {
   return true;
 }
 
+void bridge_sync(App& app) {
+  StateBridge& b = *app.bridge();
+  if (!b.ready) return;
+  sync_clips(app);
+  sync_grade(app);
+}
+
 void bridge_push_undo(App& app) {
   StateBridge& b = *app.bridge();
   if (!b.ready) return;
   // Make the engine match the App first, so the snapshot is the pre-edit state.
+  // sync_clips() also syncs the ui_state block, so the snapshot covers all of it.
   sync_grade(app);
   sync_clips(app);
   eng().project().push_undo();
-  // Parallel stack for the Look selection, which has no engine document slot.
-  b.aux_undo.push_back({app.grade.lut, app.grade.lut_intensity});
-  if (b.aux_undo.size() > 50) b.aux_undo.erase(b.aux_undo.begin());
-  b.aux_redo.clear();
   app.project_dirty = true;
 }
 
@@ -473,13 +621,7 @@ bool bridge_undo(App& app) {
   }
   pull_layers(app, 0.f);
   pull_grade(app);
-  if (!b.aux_undo.empty()) {
-    b.aux_redo.push_back({app.grade.lut, app.grade.lut_intensity});
-    const StateBridge::LookAux a = b.aux_undo.back();
-    b.aux_undo.pop_back();
-    app.grade.lut = a.lut;
-    app.grade.lut_intensity = a.lut_intensity;
-  }
+  pull_ui(app);
   app.project_dirty = true;
   app.bridge_notice = "Undo";
   app.needs_frame = true;
@@ -496,13 +638,7 @@ bool bridge_redo(App& app) {
   }
   pull_layers(app, 0.f);
   pull_grade(app);
-  if (!b.aux_redo.empty()) {
-    b.aux_undo.push_back({app.grade.lut, app.grade.lut_intensity});
-    const StateBridge::LookAux a = b.aux_redo.back();
-    b.aux_redo.pop_back();
-    app.grade.lut = a.lut;
-    app.grade.lut_intensity = a.lut_intensity;
-  }
+  pull_ui(app);
   app.project_dirty = true;
   app.bridge_notice = "Redo";
   app.needs_frame = true;

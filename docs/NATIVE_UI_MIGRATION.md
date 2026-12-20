@@ -222,23 +222,27 @@ commands (rounded rects, gradients, lines, rings, glows, text) and records
     video track (bottom layer first, so App index 0 stays on top). Text content
     is the layer name, colour is the layer tag, and the X / Y / Scale / Opacity
     keyframes become the engine motion curves (`pos_x`, `pos_y`, `scale`,
-    `opacity`, clip-local seconds). Rotation keys, 3D fields, audio mixer
-    fields and the node graph are not in the engine document yet.
+    `rotation`, `opacity`, clip-local seconds). Layer 3D fields and audio
+    mixer fields travel in the clip record (`layer_ui`); they are stored but
+    not rendered yet. The node graph travels in the document `ui_state` block
+    (also stored, not composited).
   - **Preview units**: the engine composites translation keys and text sizes in
     render pixels, so while a project is open the bridge keeps them in preview
     pixels (frame 480 px wide, `kBridgePreviewW`; scale = 480 / project width,
     clamped 0.25..1). `save_project()` converts clips to project pixels before
     writing the `.msproj` file and back afterwards; `open_project()` reads the
     file in project pixels.
-  - **Grade + Look**: `ColorGrade` maps to the engine master grade (contrast and
-    saturation / 100, temperature and shadows / highlights / 50, lift, gamma,
-    gain; tint is not mapped). The Look chip loads `assets/looks/*.cube` into
-    the engine look slot with the LUT intensity as strength. Shaders and LUT
+  - **Grade + Look + tint**: `ColorGrade` maps to the engine master grade
+    (contrast and saturation / 100, temperature and shadows / highlights / 50,
+    lift, gamma, gain). Tint is engine master state (`set_grade_tint()`,
+    -1..1; stored, not applied to pixels yet). The Look chip loads
+    `assets/looks/*.cube` into the engine look slot with the LUT intensity as
+    strength; the engine owns the look slot, resolved path and strength
+    (`set_look_preset()`, `load_look()`, `look_path()`, `look_strength()`).
+    All of it is written into the document `master` object, so save, open and
+    engine undo / redo restore the Look with no side stack. Shaders and LUT
     files load from `MS_UI_TEXT_FONT_DIR` / `MS_UI_LOOKS_DIR` (CMake) or
-    `set_ui_engine_dirs()` (Android shell). The Look selection is not in the
-    engine document, so the bridge keeps it in a parallel undo / redo stack
-    (also restored by undo / redo); a saved file therefore reopens without a
-    Look but with all grade values.
+    `set_ui_engine_dirs()` (Android shell).
   - **Render into the viewer**: `bridge_render_viewer()` syncs the App, seeks
     the engine to the playhead, renders the frame at the preview size and
     publishes it as the named image `viewer` (`set_ui_image()` in
@@ -248,10 +252,12 @@ commands (rounded rects, gradients, lines, rings, glows, text) and records
   - **Undo / redo**: `bridge_push_undo()` syncs the engine and calls
     `ProjectSession::push_undo()` before every undoable App edit (layer
     delete / duplicate / ripple delete / split, inspector slider drag, key
-    toggle, graph key add / reverse / mode, timeline clip move / trim, grade
-    sliders, grade reset, Look cycle, cinema script run). `undo()` / `redo()`
-    restore the engine snapshot and mirror clips, grade and Look back into the
-    App.
+    toggle, graph key add / reverse / mode, timeline clip move / trim, every
+    workspace slider drag, grade reset, Look cycle, cinema script run, node
+    add / delete / bypass / link / unlink / blend / layout / card drag, 3D
+    shading / geometry / stage reset, audio tone / mute / solo). `undo()` /
+    `redo()` restore the engine snapshot and mirror clips, grade, Look, tint,
+    layer 3D / audio fields and the node graph back into the App.
 - `App` API (`ms_ui.hpp`): `open_project(path)`, `save_project(path)` /
   `save_project()`, `undo()`, `redo()`, `can_undo()`, `can_redo()`,
   `render_viewer_frame()`, fields `project_path`, `open_path` (path handed in
@@ -281,6 +287,31 @@ commands (rounded rects, gradients, lines, rings, glows, text) and records
   `shots/native-bridge-2-390.png` (opened project), `shots/native-bridge-3-390.png`
   (after deleting the Title layer: dirty dot, two layers rendered) (gitignored).
 
+### Step 6b — Remaining App state in the engine document (done, not yet in the APK)
+
+- `include/ms_project.hpp`: `MasterState` gains `tint`, `look`, `look_strength`
+  and `look_path`; `ClipInfo` gains `ClipUiState ui` (3D stage and audio
+  fields); `ClipMotion` gains a `rotation` curve; new `UiDocState`,
+  `UiNodeState` and `UiEdgeState` hold the workspace state (3D stage, audio
+  master, node graph) in `ProjectSession::ui_state()`.
+- `engine/project_session.cpp`: writes / reads `keys_rotation`, the clip
+  `layer_ui` object, the master tint / look fields and the root `ui_state`
+  object. Older documents without these keys load with defaults.
+- `engine/engine.cpp` + `include/ms_engine.hpp`: the engine owns the look
+  slot, path and strength (`set_look_preset`, `set_look_strength`,
+  `load_look`, `clear_look`, `look_path`, `look_preset`) and the grade tint
+  (`set_grade_tint`, `grade_tint`). `sync_master_state()` writes them and
+  `apply_master_state()` reloads the LUT on load, open and undo / redo.
+- `ui/ui_bridge.cpp`: the parallel `LookAux` undo / redo stack and the
+  `look_loaded` cache are removed. `bridge_sync()` syncs clips, grade and the
+  `ui_state` block. `pull_ui()` mirrors the workspace state back after open /
+  undo / redo. Rotation keys map 1:1 (degrees).
+- Tests in `ms_ui_test`: Look, tint, rotation keys, layer 3D / audio fields,
+  3D stage, audio master and node graph survive save and open; Look and node
+  edits undo / redo through the engine snapshot only.
+- Previews: `shots/doc-state-editor-390.png`, `shots/doc-state-color-390.png`,
+  `shots/doc-state-nodes-390.png` (gitignored).
+
 ### Next steps
 
 1. **Android shell**: NativeActivity + EGL/GLES backend + input (touch,
@@ -288,9 +319,11 @@ commands (rounded rects, gradients, lines, rings, glows, text) and records
    WebView and the Vite/npm Gradle tasks, then delete `src/` TS/JS. The shell
    calls `set_ui_engine_dirs()`, hands picked file paths to `open_path` /
    `save_project(path)`, and uploads the `viewer` image as a texture.
-2. **Engine document coverage**: save the Look index, tint, rotation keys, 3D
-   fields, audio mixer values and the node graph in the project, then render
-   them in the engine.
+2. **Engine rendering coverage**: the document now stores rotation keys, tint
+   and layer 3D / audio fields and the node graph, but the renderer still
+   draws only X / Y / Scale / Opacity and the mapped grade. Next: apply
+   rotation, tint and the node graph in the engine, then map the audio mixer
+   fields to the mix.
 3. **Python**: embed CPython for the Script workspace (planned separately in
    `docs/PYTHON_SCRIPTING_AND_TERMINAL_PLAN.md`).
 

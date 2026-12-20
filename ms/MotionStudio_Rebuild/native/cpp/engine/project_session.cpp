@@ -160,6 +160,31 @@ int parse_float_array(const std::string& obj, const std::string& key, float* out
   return slot;
 }
 
+// Reads a flat string array written as "key": ["a", "b"].
+int parse_string_array(const std::string& obj, const std::string& key, std::vector<std::string>& out) {
+  out.clear();
+  const auto p = obj.find("\"" + key + "\"");
+  if (p == std::string::npos) return 0;
+  const auto open = obj.find('[', p);
+  if (open == std::string::npos) return 0;
+  const auto close = obj.find(']', open);
+  if (close == std::string::npos) return 0;
+  size_t i = open + 1;
+  while (i < close) {
+    size_t q = obj.find('"', i);
+    if (q == std::string::npos || q >= close) break;
+    std::string s;
+    ++q;
+    while (q < close && obj[q] != '"') {
+      if (obj[q] == '\\' && q + 1 < close) { s.push_back(obj[q + 1]); q += 2; continue; }
+      s.push_back(obj[q++]);
+    }
+    out.push_back(s);
+    i = q + 1;
+  }
+  return static_cast<int>(out.size());
+}
+
 std::vector<std::string> array_objects(const std::string& j, const std::string& key) {
   std::vector<std::string> out;
   auto k = j.find("\"" + key + "\""); if (k == std::string::npos) return out;
@@ -192,6 +217,7 @@ struct ProjectSession::Impl {
   uint64_t next_marker = 1;
   std::vector<TimelineMarker> marker_list;
   MasterState master;
+  UiDocState ui;
   static constexpr int kMaxUndo = 50;
   std::vector<std::string> undo_stack;
   std::vector<std::string> redo_stack;
@@ -265,6 +291,13 @@ void ProjectSession::set_master(const MasterState& state) {
   impl_->master = state;
 }
 
+const UiDocState& ProjectSession::ui_state() const { return impl_->ui; }
+
+void ProjectSession::set_ui_state(const UiDocState& state) {
+  std::lock_guard<std::mutex> lock(impl_->mutex);
+  impl_->ui = state;
+}
+
 Error ProjectSession::new_project(const std::string& name, int width, int height, float fps) {
   std::lock_guard<std::mutex> lock(impl_->mutex);
   impl_->meta = {};
@@ -282,6 +315,7 @@ Error ProjectSession::new_project(const std::string& name, int width, int height
   impl_->next_marker = 1;
   impl_->marker_list.clear();
   impl_->master = MasterState{};
+  impl_->ui = UiDocState{};
   impl_->ensure_default_tracks();
   impl_->current_time = 0.0;
   impl_->playing = false;
@@ -478,8 +512,24 @@ std::string ProjectSession::to_json() const {
       write_curve("keys_opacity", c.motion.opacity, false);
       write_curve("keys_scale", c.motion.scale, false);
       write_curve("keys_pos_x", c.motion.pos_x, false);
-      write_curve("keys_pos_y", c.motion.pos_y, true);
-      ss << "}}";
+      write_curve("keys_pos_y", c.motion.pos_y, false);
+      write_curve("keys_rotation", c.motion.rotation, true);
+      ss << "}";
+      // Mobile UI fields of the layer: 3D stage and audio mixer extras.
+      {
+        const ClipUiState& u = c.ui;
+        ss << ", \"layer_ui\": {\"z\": " << u.z
+           << ", \"rx\": " << u.rot_x << ", \"ry\": " << u.rot_y
+           << ", \"geom\": " << u.geometry
+           << ", \"rough\": " << u.roughness << ", \"metal\": " << u.metalness
+           << ", \"ag\": " << u.audio_gain << ", \"ap\": " << u.audio_pan
+           << ", \"fin\": " << u.fade_in << ", \"fout\": " << u.fade_out
+           << ", \"eql\": " << u.eq_low << ", \"eqm\": " << u.eq_mid
+           << ", \"eqh\": " << u.eq_high
+           << ", \"mute\": " << (u.muted ? "true" : "false")
+           << ", \"solo\": " << (u.solo ? "true" : "false") << "}";
+      }
+      ss << "}";
       if (ci + 1 < t.clips.size()) ss << ",";
       ss << "\n";
     }
@@ -516,7 +566,9 @@ std::string ProjectSession::to_json() const {
       ss << m.grade[i];
       if (i < 9) ss << ", ";
     }
-    ss << "],\n    \"audio\": [";
+    ss << "],\n    \"tint\": " << m.tint << ", \"look\": " << m.look
+       << ", \"look_strength\": " << m.look_strength
+       << ", \"look_path\": \"" << esc(m.look_path) << "\",\n    \"audio\": [";
     for (size_t i = 0; i < m.audio.size(); ++i) {
       const AudioFxParams& p = m.audio[i];
       ss << "{\"kind\": " << static_cast<int>(p.kind)
@@ -524,6 +576,46 @@ std::string ProjectSession::to_json() const {
       for (const auto& f : kFxFields) ss << ", \"" << f.key << "\": " << p.*(f.member);
       ss << "}";
       if (i + 1 < m.audio.size()) ss << ", ";
+    }
+    ss << "]},\n  \"ui_state\": {";
+  }
+  {
+    const UiDocState& u = impl_->ui;
+    ss << "\"shading_mode\": " << u.shading_mode << ", \"orbit_yaw\": " << u.orbit_yaw
+       << ", \"orbit_pitch\": " << u.orbit_pitch << ", \"camera_fov\": " << u.camera_fov
+       << ", \"master_gain_db\": " << u.master_gain_db
+       << ", \"audio_tone\": " << (u.audio_tone ? "true" : "false")
+       << ", \"node_seq\": " << u.node_seq << ", \"nodes\": [";
+    for (size_t ni = 0; ni < u.nodes.size(); ++ni) {
+      const UiNodeState& n = u.nodes[ni];
+      if (ni) ss << ", ";
+      ss << "{\"id\": \"" << esc(n.id) << "\", \"title\": \"" << esc(n.title) << "\""
+         << ", \"category\": " << n.category << ", \"x\": " << n.x << ", \"y\": " << n.y
+         << ", \"bypassed\": " << (n.bypassed ? "true" : "false") << ", \"inputs\": [";
+      for (size_t k = 0; k < n.inputs.size(); ++k) {
+        if (k) ss << ", ";
+        ss << "\"" << esc(n.inputs[k]) << "\"";
+      }
+      ss << "], \"outputs\": [";
+      for (size_t k = 0; k < n.outputs.size(); ++k) {
+        if (k) ss << ", ";
+        ss << "\"" << esc(n.outputs[k]) << "\"";
+      }
+      ss << "]"
+         << ", \"contrast\": " << n.contrast << ", \"saturation\": " << n.saturation
+         << ", \"exposure\": " << n.exposure << ", \"radius\": " << n.radius
+         << ", \"tolerance\": " << n.tolerance << ", \"softness\": " << n.softness
+         << ", \"spill\": " << n.spill << ", \"amount\": " << n.amount
+         << ", \"threshold\": " << n.threshold << ", \"levels\": " << n.levels
+         << ", \"rotation\": " << n.rotation << ", \"scale\": " << n.scale
+         << ", \"mix\": " << n.mix << ", \"blend\": " << n.blend << "}";
+    }
+    ss << "], \"edges\": [";
+    for (size_t ei = 0; ei < u.edges.size(); ++ei) {
+      const UiEdgeState& e = u.edges[ei];
+      if (ei) ss << ", ";
+      ss << "{\"from\": \"" << esc(e.from_id) << "\", \"to\": \"" << esc(e.to_id)
+         << "\", \"port\": " << e.to_port << "}";
     }
     ss << "]}\n}\n";
   }
@@ -691,6 +783,28 @@ Error ProjectSession::load_from_json(const std::string& json) {
       parse_motion_curve(co, "keys_scale", c.motion.scale);
       parse_motion_curve(co, "keys_pos_x", c.motion.pos_x);
       parse_motion_curve(co, "keys_pos_y", c.motion.pos_y);
+      parse_motion_curve(co, "keys_rotation", c.motion.rotation);
+      {
+        const std::string uio = extract_object(co, "layer_ui");
+        if (!uio.empty()) {
+          ClipUiState& u = c.ui;
+          u.z = static_cast<float>(extract_number(uio, "z", u.z));
+          u.rot_x = static_cast<float>(extract_number(uio, "rx", u.rot_x));
+          u.rot_y = static_cast<float>(extract_number(uio, "ry", u.rot_y));
+          u.geometry = static_cast<int>(extract_number(uio, "geom", u.geometry));
+          u.roughness = static_cast<float>(extract_number(uio, "rough", u.roughness));
+          u.metalness = static_cast<float>(extract_number(uio, "metal", u.metalness));
+          u.audio_gain = static_cast<float>(extract_number(uio, "ag", u.audio_gain));
+          u.audio_pan = static_cast<float>(extract_number(uio, "ap", u.audio_pan));
+          u.fade_in = static_cast<float>(extract_number(uio, "fin", u.fade_in));
+          u.fade_out = static_cast<float>(extract_number(uio, "fout", u.fade_out));
+          u.eq_low = static_cast<float>(extract_number(uio, "eql", u.eq_low));
+          u.eq_mid = static_cast<float>(extract_number(uio, "eqm", u.eq_mid));
+          u.eq_high = static_cast<float>(extract_number(uio, "eqh", u.eq_high));
+          u.muted = uio.find("\"mute\": true") != std::string::npos;
+          u.solo = uio.find("\"solo\": true") != std::string::npos;
+        }
+      }
       // After the curves, not before: seeding first added a phantom key to every
       // loaded curve and left it flagged as "seeded", so the next key authored on
       // an opened project cleared the animation that had just been loaded.
@@ -727,6 +841,10 @@ Error ProjectSession::load_from_json(const std::string& json) {
     if (!mobj.empty()) {
       impl_->master.grade_enabled = mobj.find("\"grade_enabled\": true") != std::string::npos;
       parse_float_array(mobj, "grade", impl_->master.grade, 10);
+      impl_->master.tint = static_cast<float>(extract_number(mobj, "tint", 0));
+      impl_->master.look = static_cast<int>(extract_number(mobj, "look", 0));
+      impl_->master.look_strength = static_cast<float>(extract_number(mobj, "look_strength", 1));
+      impl_->master.look_path = extract_string(mobj, "look_path");
       for (const auto& ao : array_objects(mobj, "audio")) {
         AudioFxParams p;
         const int kind = static_cast<int>(extract_number(ao, "kind", 0));
@@ -736,6 +854,55 @@ Error ProjectSession::load_from_json(const std::string& json) {
         for (const auto& f : kFxFields)
           p.*(f.member) = static_cast<float>(extract_number(ao, f.key, p.*(f.member)));
         impl_->master.audio.push_back(p);
+      }
+    }
+  }
+  // Mobile UI workspace state: absent in older documents, which means defaults.
+  impl_->ui = UiDocState{};
+  {
+    const std::string uio = extract_object(json, "ui_state");
+    if (!uio.empty()) {
+      UiDocState& u = impl_->ui;
+      u.shading_mode = std::clamp(static_cast<int>(extract_number(uio, "shading_mode", 3)), 0, 3);
+      u.orbit_yaw = static_cast<float>(extract_number(uio, "orbit_yaw", 28));
+      u.orbit_pitch = static_cast<float>(extract_number(uio, "orbit_pitch", 18));
+      u.camera_fov = std::clamp(static_cast<int>(extract_number(uio, "camera_fov", 45)), 20, 90);
+      u.master_gain_db = static_cast<float>(extract_number(uio, "master_gain_db", 0));
+      u.audio_tone = uio.find("\"audio_tone\": true") != std::string::npos;
+      u.node_seq = static_cast<int>(extract_number(uio, "node_seq", 0));
+      for (const auto& no : array_objects(uio, "nodes")) {
+        UiNodeState n;
+        n.id = extract_string(no, "id");
+        if (n.id.empty()) continue;
+        n.title = extract_string(no, "title");
+        n.category = std::clamp(static_cast<int>(extract_number(no, "category", 8)), 0, 9);
+        n.x = static_cast<float>(extract_number(no, "x", 90));
+        n.y = static_cast<float>(extract_number(no, "y", 100));
+        n.bypassed = no.find("\"bypassed\": true") != std::string::npos;
+        parse_string_array(no, "inputs", n.inputs);
+        parse_string_array(no, "outputs", n.outputs);
+        n.contrast = static_cast<float>(extract_number(no, "contrast", n.contrast));
+        n.saturation = static_cast<float>(extract_number(no, "saturation", n.saturation));
+        n.exposure = static_cast<float>(extract_number(no, "exposure", n.exposure));
+        n.radius = static_cast<float>(extract_number(no, "radius", n.radius));
+        n.tolerance = static_cast<float>(extract_number(no, "tolerance", n.tolerance));
+        n.softness = static_cast<float>(extract_number(no, "softness", n.softness));
+        n.spill = static_cast<float>(extract_number(no, "spill", n.spill));
+        n.amount = static_cast<float>(extract_number(no, "amount", n.amount));
+        n.threshold = static_cast<float>(extract_number(no, "threshold", n.threshold));
+        n.levels = static_cast<float>(extract_number(no, "levels", n.levels));
+        n.rotation = static_cast<float>(extract_number(no, "rotation", n.rotation));
+        n.scale = static_cast<float>(extract_number(no, "scale", n.scale));
+        n.mix = static_cast<float>(extract_number(no, "mix", n.mix));
+        n.blend = std::clamp(static_cast<int>(extract_number(no, "blend", 0)), 0, 3);
+        u.nodes.push_back(std::move(n));
+      }
+      for (const auto& eo : array_objects(uio, "edges")) {
+        UiEdgeState e;
+        e.from_id = extract_string(eo, "from");
+        e.to_id = extract_string(eo, "to");
+        e.to_port = static_cast<int>(extract_number(eo, "port", 0));
+        if (!e.from_id.empty() && !e.to_id.empty()) u.edges.push_back(std::move(e));
       }
     }
   }

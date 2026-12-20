@@ -270,6 +270,9 @@ public:
     /** Fills 10 floats (exposure, contrast, saturation, temperature, lift, gamma,
      *  gain, shadows, highlights, vibrance) and reports whether one is active. */
     bool get_grade(float* out10) const;
+    /** White balance tint (-1..1), stored in the document master state. */
+    void set_grade_tint(float tint);
+    float grade_tint() const { return grade_tint_; }
     /** Fills 4*bins ints: R, G, B, luma. bins <= 256. */
     bool scopes_histogram(int* out, int bins) const;
 
@@ -396,12 +399,18 @@ public:
     /** Rasterises the title into `out` at the project size (used by export/preview). */
     bool render_title_preview(const std::string& text, const TextStyle& style, ImageBuffer& out);
 
-    // Display look (3D LUT) applied to the rendered preview frame.
+    // Display look (3D LUT) applied to the rendered preview frame. The look
+    // slot, resolved path and strength are master state: the document owns
+    // them across save, load and undo.
     bool load_look(const std::string& path);
     void clear_look();
     void set_look_strength(float strength);
     float look_strength() const { return look_strength_; }
     bool has_look() const { return look_ != nullptr; }
+    /** Look preset slot (0 = none); the file for the slot is resolved by the host. */
+    void set_look_preset(int index);
+    int look_preset() const { return look_index_; }
+    const std::string& look_path() const { return look_path_; }
 
     // Callbacks (set from Flutter / platform)
     using FrameCallback = std::function<void(const PreviewState&)>;
@@ -422,6 +431,9 @@ private:
     std::unique_ptr<FrameCache> frame_cache_;
     std::unique_ptr<Lut3D> look_;
     float look_strength_ = 1.f;
+    int look_index_ = 0;
+    std::string look_path_;
+    float grade_tint_ = 0.f;
     std::atomic<float> preview_scale_{1.f};
     NodeGraph comp_;
     bool comp_active_ = false;
