@@ -1,4 +1,5 @@
 #include "ui_internal.hpp"
+#include "ui_bridge.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -50,6 +51,9 @@ float canvas_aspect(const App& app) {
 
 void layout_viewer(App& app, DrawList& dl, const Theme& t, float w, float h, float top,
                    float body_bottom) {
+  // The viewer shows the engine frame for the playhead. Render it on demand
+  // (after an edit, a seek, a tick or a project change).
+  if (app.needs_frame || !ui_image("viewer")) app.render_viewer_frame();
   const float transport_h = 58.f;
   const float trans_y = h - transport_h;
 
@@ -71,31 +75,49 @@ void layout_viewer(App& app, DrawList& dl, const Theme& t, float w, float h, flo
   }
   const Rect canvas{area.cx() - cw * 0.5f, area.cy() - ch * 0.5f, cw, ch};
 
-  // Composition placeholder frame. The real frame comes from the C++ renderer
-  // in the state-bridge step; the layout and controls stay the same.
+  // The engine frame for the playhead (state bridge). The synthetic title
+  // card is only the fallback while no frame is available.
   dl.round_rect(canvas, 10.f, hex(0x0c0c12));
-  dl.push_clip(canvas);
-  dl.glow(canvas.cx(), canvas.y + ch * 0.24f, std::max(cw, ch) * 0.55f,
-          with_alpha(t.accent, 0.22f));
+  const std::shared_ptr<const UiImage> frame = ui_image("viewer");
+  if (frame && frame->width > 0) {
+    dl.image(canvas, "viewer", 10.f, 1.f);
+  } else {
+    dl.push_clip(canvas);
+    dl.glow(canvas.cx(), canvas.y + ch * 0.24f, std::max(cw, ch) * 0.55f,
+            with_alpha(t.accent, 0.22f));
 
-  const float intro_raw = std::max(0.f, std::min(1.f, (app.current_time + 0.12f) / 0.7f));
-  const float intro = 1.f - (1.f - intro_raw) * (1.f - intro_raw);
-  const float title_size = std::max(fs(15.f), std::min(cw * 0.075f, ch * 0.13f));
-  const std::string title =
-      elide(dl, app.project_title, title_size, FontRole::Bold, std::max(20.f, cw - 28.f));
-  const float slide = (1.f - intro) * ch * 0.04f;
-  const float ty = canvas.cy() - title_size * 0.95f + slide;
-  // The composition frame is always dark, so its text uses the dark-theme ink
-  // in both app themes.
-  dl.text({canvas.x + 12.f, ty, cw - 24.f, title_size * 1.5f}, title, title_size,
-          with_alpha(hex(0xf0f3fb), 0.30f + 0.70f * intro), FontRole::Bold, Align::Center,
-          TextAnchor::Middle, 1.f, -(title_size * 0.02f));
-  const float line_w = std::min(cw * 0.34f, 150.f) * (0.15f + 0.85f * intro);
-  const float ly = ty + title_size * 1.22f;
-  if (line_w > 1.f)
-    dl.round_rect({canvas.cx() - line_w * 0.5f, ly, line_w, 3.f}, 1.5f, with_alpha(t.accent, 0.9f));
-  dl.pop_clip();
+    const float intro_raw = std::max(0.f, std::min(1.f, (app.current_time + 0.12f) / 0.7f));
+    const float intro = 1.f - (1.f - intro_raw) * (1.f - intro_raw);
+    const float title_size = std::max(fs(15.f), std::min(cw * 0.075f, ch * 0.13f));
+    const std::string title =
+        elide(dl, app.project_title, title_size, FontRole::Bold, std::max(20.f, cw - 28.f));
+    const float slide = (1.f - intro) * ch * 0.04f;
+    const float ty = canvas.cy() - title_size * 0.95f + slide;
+    // The composition frame is always dark, so its text uses the dark-theme ink
+    // in both app themes.
+    dl.text({canvas.x + 12.f, ty, cw - 24.f, title_size * 1.5f}, title, title_size,
+            with_alpha(hex(0xf0f3fb), 0.30f + 0.70f * intro), FontRole::Bold, Align::Center,
+            TextAnchor::Middle, 1.f, -(title_size * 0.02f));
+    const float line_w = std::min(cw * 0.34f, 150.f) * (0.15f + 0.85f * intro);
+    const float ly = ty + title_size * 1.22f;
+    if (line_w > 1.f)
+      dl.round_rect({canvas.cx() - line_w * 0.5f, ly, line_w, 3.f}, 1.5f,
+                    with_alpha(t.accent, 0.9f));
+    dl.pop_clip();
+  }
   dl.round_rect_stroke(canvas, 10.f, with_alpha(t.border_strong, 0.7f), 1.f);
+
+  // Last open / save / undo message, as a small pill at the bottom of the viewer.
+  if (!app.bridge_notice.empty()) {
+    const float ns = fs(10.f);
+    const float nw = std::min(area.w - 24.f, dl.text_width(app.bridge_notice, ns, FontRole::Medium) + 22.f);
+    const Rect nr{12.f, area.bottom() - 34.f, nw, 24.f};
+    dl.round_rect(nr, 8.f, with_alpha(t.panel, 0.86f));
+    dl.round_rect_stroke(nr, 8.f, t.line_soft, 1.f);
+    dl.text({nr.x + 10.f, nr.y, nw - 20.f, 24.f},
+            elide(dl, app.bridge_notice, ns, FontRole::Medium, nw - 20.f), ns, t.text_muted,
+            FontRole::Medium, Align::Left, TextAnchor::Middle, 1.f);
+  }
 
   // Small resolution chip at the top-left of the viewer.
   const auto& presets = new_project_presets();
@@ -283,10 +305,30 @@ void layout_editor(App& app, DrawList& dl, float w, float h) {
           t.accent_fg, FontRole::Semibold, Align::Left, TextAnchor::Middle, 1.f);
   app.hits.push_back({{exp_btn.x, (bar_h - 44.f) * 0.5f, exp_w, 44.f}, ActExport, 0});
 
+  // Save and Undo (state bridge): square icon buttons left of Export.
+  const float ib = 34.f, igap = 4.f;
+  const float icon_y = (bar_h - ib) * 0.5f;
+  const float hit_y = (bar_h - 44.f) * 0.5f;
+  const Rect save_btn{exp_btn.x - 4.f - ib, icon_y, ib, ib};
+  dl.round_rect(save_btn, 10.f, t.chip);
+  dl.round_rect_stroke(save_btn, 10.f, t.line, 1.f);
+  draw_icon(dl, Icon::Save, save_btn.inset(7.f), t.text_muted, 1.7f);
+  app.hits.push_back({{save_btn.x - 3.f, hit_y, ib + 6.f, 44.f}, ActSave, 0});
+
+  const Rect undo_btn{save_btn.x - igap - ib, icon_y, ib, ib};
+  const bool can_undo = app.can_undo();
+  dl.round_rect(undo_btn, 10.f, t.chip);
+  dl.round_rect_stroke(undo_btn, 10.f, t.line, 1.f);
+  draw_icon(dl, Icon::Undo, undo_btn.inset(7.f), can_undo ? t.text : t.text_dim, 1.7f);
+  app.hits.push_back({{undo_btn.x - 3.f, hit_y, ib + 6.f, 44.f}, ActUndo, 0});
+
   const float title_x = logo.right() + 8.f;
-  const float title_w = std::max(20.f, exp_btn.x - 8.f - title_x);
+  const float title_w = std::max(20.f, undo_btn.x - 8.f - title_x);
+  // The dot marks unsaved edits.
+  const std::string shown_title =
+      app.project_dirty ? app.project_title + " \xE2\x80\xA2" : app.project_title;
   dl.text({title_x, 0, title_w, bar_h},
-          elide(dl, app.project_title, fs(13.5f), FontRole::Semibold, title_w), fs(13.5f),
+          elide(dl, shown_title, fs(13.5f), FontRole::Semibold, title_w), fs(13.5f),
           t.text, FontRole::Semibold, Align::Left, TextAnchor::Middle, 1.f, -0.1f);
 
   // ------------------------------------------------ workspace tab strip ---

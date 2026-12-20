@@ -95,6 +95,7 @@ foreach(f
     ui/ui_color.cpp
     ui/ui_audio.cpp
     ui/ui_script.cpp
+    ui/ui_bridge.cpp
     ui/ui_app.cpp
     ui/ui_soft_render.cpp)
   if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/${f})
@@ -111,7 +112,9 @@ target_include_directories(ms_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 # Fallback font folder for desktop tests and the preview tool; Android calls
 # set_ui_font_dir() with the fonts it unpacked from the APK.
 target_compile_definitions(ms_core PRIVATE
-  MS_UI_FONT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../android/app/src/main/res/font")
+  MS_UI_FONT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../android/app/src/main/res/font"
+  MS_UI_TEXT_FONT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../android/app/src/main/assets/text"
+  MS_UI_LOOKS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../android/app/src/main/assets/looks")
 # Android platform media APIs (AMediaCodec / AMediaExtractor) back the decoder
 # on device; the desktop build has no equivalent and uses ffmpeg instead.
 if(ANDROID)

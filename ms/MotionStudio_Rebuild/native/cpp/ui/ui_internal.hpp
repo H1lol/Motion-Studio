@@ -39,6 +39,8 @@ enum class Icon : uint8_t {
   Eye,
   EyeOff,
   Unlink,
+  Undo,
+  Save,
 };
 
 /** Draws a stroke icon centred inside `box`. `weight` is the stroke width. */

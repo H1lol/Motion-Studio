@@ -1,11 +1,17 @@
 // Unit tests for the native C++ UI core (ms_ui.hpp).
 #include "ms_ui.hpp"
 #include "../ui/ui_internal.hpp"
+#include "../ui/ui_bridge.hpp"
 #include <cmath>
 #include <cstdio>
+#include <fstream>
+#include <iterator>
+#include <string>
 
 using namespace ms;
 using namespace ms::ui;
+// ms_engine.hpp (through ui_bridge.hpp) also declares ms::GraphNode and
+// ms::GraphEdge, so the UI node types below are qualified as ui::...
 
 static int g_fail = 0;
 #define CHECK(cond, msg)                          \
@@ -1009,7 +1015,7 @@ int main() {
       const Hit in_hit = hi ? *ih : Hit{};
       if (ho && hi) tap_hit(nd, &in_hit, ndl, W, H);
       bool linked = false;
-      for (const GraphEdge& e : nd.edges)
+      for (const ui::GraphEdge& e : nd.edges)
         if (e.from_id == nd.nodes[2].id && e.to_id == "node_out") linked = true;
       CHECK(linked && nd.node_link_from == -1, "tapping an input port connects the nodes");
       CHECK(nd.edges.size() == 1, "the new edge replaces the old edge on that input");
@@ -1068,7 +1074,7 @@ int main() {
       nd.dispatch(ActNodeDelete, blur);
       CHECK(static_cast<int>(nd.nodes.size()) == before - 1, "Delete removes the node");
       bool dangling = false;
-      for (const GraphEdge& e : nd.edges)
+      for (const ui::GraphEdge& e : nd.edges)
         if (e.from_id == blur_id || e.to_id == blur_id) dangling = true;
       CHECK(!dangling, "Delete removes the node's edges");
     }
@@ -1077,7 +1083,7 @@ int main() {
     nd.dispatch(ActNodeAutoLayout);
     {
       bool in_bounds = true;
-      for (const GraphNode& gn : nd.nodes)
+      for (const ui::GraphNode& gn : nd.nodes)
         if (gn.x < 0.f || gn.x > kNodeVirtualW || gn.y < 0.f || gn.y > kNodeVirtualH)
           in_bounds = false;
       CHECK(in_bounds, "Auto Layout keeps every node on the canvas");
@@ -1592,6 +1598,274 @@ int main() {
     sheet_img.clear(0.f, 0.f, 0.f, 1.f);
     render_software(rdl2, sheet_img);
     CHECK(!rdl2.cmds.empty(), "sheet frame builds command list");
+  }
+
+  // --------------------------------------------------------- state bridge ---
+  // App <-> C++ engine: new project, edits -> engine clips, viewer frame,
+  // undo / redo through the engine snapshot stack, save and open.
+  {
+    auto frame = []() { return ui_image("viewer"); };
+    auto frame_sum = [](const std::shared_ptr<const UiImage>& img) -> long long {
+      if (!img || img->rgba.empty()) return -1;
+      long long s = 0;
+      for (size_t i = 0; i < img->rgba.size(); ++i) s += img->rgba[i];
+      return s;
+    };
+    auto lit_pixels = [](const std::shared_ptr<const UiImage>& img, int bg_r, int bg_g, int bg_b) {
+      if (!img || img->rgba.empty()) return 0;
+      int n = 0;
+      for (size_t i = 0; i + 2 < img->rgba.size(); i += 4)
+        if (std::abs(img->rgba[i] - bg_r) + std::abs(img->rgba[i + 1] - bg_g) +
+                std::abs(img->rgba[i + 2] - bg_b) > 40)
+          ++n;
+      return n;
+    };
+
+    App a;
+    DrawList dl;
+    const float W = 390.f, H = 844.f;
+    a.dispatch(ActTemplate, 0);  // Title Reveal, 6 s, 1920x1080
+    a.layout(dl, W, H);
+    Engine& eng = Engine::instance();
+    CHECK(frame() && frame()->width == kBridgePreviewW && frame()->height == 270,
+          "engine renders a 480x270 preview frame for the viewer");
+    CHECK(a.layers.size() == 3, "template has three layers");
+    CHECK(eng.project().clip_count() == 3, "engine project holds one text clip per layer");
+    CHECK(eng.project().meta().name == "Title Reveal", "engine project carries the title");
+    CHECK(eng.project().meta().width == 1920 && eng.project().meta().height == 1080,
+          "engine project carries the document size");
+    {
+      const TrackInfo& tr = eng.project().tracks().front();
+      CHECK(!tr.clips.empty() && tr.clips.back().name == "Title" && tr.clips.back().is_text,
+            "top App layer maps to the last (top) engine clip");
+      CHECK(!tr.clips.back().motion.pos_y.empty(),
+            "layer Y keys are copied into the engine motion curve");
+    }
+    // The frame follows the playhead (title keys animate Y, opacity and scale).
+    const long long s0 = frame_sum(frame());
+    a.seek(1.0f);
+    a.layout(dl, W, H);
+    const long long s1 = frame_sum(frame());
+    CHECK(s0 > 0 && s1 > 0 && s0 != s1, "engine frame changes as the playhead moves");
+    // The engine frame is painted into the viewer canvas. Sample the slate
+    // colour in a corner (the engine clears the frame to dark charcoal).
+    const unsigned char* px = frame() ? frame()->rgba.data() : nullptr;
+    const int bg_r = px ? px[0] : 0, bg_g = px ? px[1] : 0, bg_b = px ? px[2] : 0;
+    CHECK(lit_pixels(frame(), bg_r, bg_g, bg_b) > 200,
+          "engine frame shows rendered layer text, not an empty slate");
+    bool viewer_cmd = false;
+    for (const DrawCmd& c : dl.cmds)
+      if (c.type == CmdType::Image && c.image == "viewer" && c.rect.w > 100.f) viewer_cmd = true;
+    CHECK(viewer_cmd, "viewer draws the engine frame image");
+
+    // ---- delete -> undo -> redo through the engine snapshot stack ----
+    const float keep_start1 = a.layers[1].start;
+    const float keep_dur1 = a.layers[1].duration;
+    const size_t keep_ykeys = a.layers[0].keys[static_cast<size_t>(Prop::Y)].size();
+    CHECK(!a.can_undo(), "a new project has an empty undo stack");
+    a.dispatch(ActLayerDelete, 1);
+    a.layout(dl, W, H);
+    CHECK(a.layers.size() == 2, "delete removes the layer");
+    CHECK(a.project_dirty, "an edit marks the project dirty");
+    CHECK(a.can_undo(), "the edit is on the engine undo stack");
+    CHECK(eng.project().clip_count() == 2, "engine clips follow the App edit");
+    CHECK(a.undo(), "undo succeeds");
+    a.layout(dl, W, H);
+    CHECK(a.layers.size() == 3, "undo restores the deleted layer");
+    CHECK(std::fabs(a.layers[1].start - keep_start1) < 0.002f &&
+              std::fabs(a.layers[1].duration - keep_dur1) < 0.002f,
+          "undo restores the layer timing");
+    CHECK(a.layers[0].name == "Title" && a.layers[0].keys[static_cast<size_t>(Prop::Y)].size() == keep_ykeys,
+          "undo restores layer names and keyframes");
+    CHECK(eng.project().clip_count() == 3, "undo restores the engine clips");
+    CHECK(std::abs(static_cast<int>(a.layers[0].tag) - 0x6f6cc4) < 2, "undo restores the layer colour");
+    CHECK(a.redo(), "redo succeeds");
+    a.layout(dl, W, H);
+    CHECK(a.layers.size() == 2 && eng.project().clip_count() == 2,
+          "redo deletes the layer again in the App and the engine");
+    CHECK(a.undo(), "undo the redo");
+    a.layout(dl, W, H);
+    CHECK(a.layers.size() == 3, "second undo brings the layer back");
+    CHECK(a.bridge_notice == "Undo", "undo shows a notice in the viewer");
+
+    // ---- inspector slider drag: key written, engine updated, undoable ----
+    a.seek(1.0f);
+    a.layout(dl, W, H);
+    a.dispatch(ActInspectorToggle);
+    a.layout(dl, W, H);
+    {
+      const ms::ui::Rect sr = a.insp_slider_rect;
+      const int li = a.selected_layer;
+      CHECK(sr.w > 20.f, "inspector slider rect is laid out");
+      const float sx = sr.x + sr.w * 0.9f;
+      const float sy = sr.y + a.insp_row_h * 0.5f;  // row 0 = X
+      a.pointer_down(sx, sy);
+      a.pointer_move(sx, sy);
+      a.pointer_up(sx, sy);
+      a.layout(dl, W, H);
+      const float xv = a.eval_prop(li, static_cast<int>(Prop::X), 1.0f);
+      CHECK(std::fabs(xv) > 50.f, "inspector slider drag writes an X key at the playhead");
+      const ClipInfo* clip = nullptr;
+      for (const ClipInfo& c : eng.project().tracks().front().clips)
+        if (c.name == a.layers[static_cast<size_t>(li)].name) clip = &c;
+      const float sc = a.bridge()->scale;
+      const double local = static_cast<double>(1.0f - a.layers[static_cast<size_t>(li)].start);
+      CHECK(clip && !clip->motion.pos_x.empty() &&
+                std::fabs(static_cast<float>(clip->motion.pos_x.eval(local)) / sc - xv) < 4.f,
+            "X key is mirrored into the engine at preview scale");
+      CHECK(a.undo(), "undo after the slider drag");
+      a.layout(dl, W, H);
+      CHECK(std::fabs(a.eval_prop(li, static_cast<int>(Prop::X), 1.0f)) < 1.f,
+            "undo restores the X value before the drag");
+      a.dispatch(ActInspectorToggle);
+    }
+
+    // ---- colour grade + Look LUT reach the engine ----
+    a.seek(1.0f);
+    a.layout(dl, W, H);
+    const long long g0 = frame_sum(frame());
+    a.dispatch(ActWorkspace, static_cast<int>(Workspace::Color));
+    a.layout(dl, W, H);
+    CHECK(drag_slider(a, dl, W, H, SlGradeContrast, 1.0f), "contrast slider is present");
+    CHECK(std::fabs(a.grade.contrast - 150.f) < 0.6f, "contrast slider sets the App grade");
+    {
+      float eg[10] = {0};
+      const bool active = eng.get_grade(eg);
+      CHECK(active && std::fabs(eg[1] - 1.5f) < 0.01f, "contrast is mirrored into the engine grade");
+    }
+    a.dispatch(ActWorkspace, static_cast<int>(Workspace::Edit));
+    a.layout(dl, W, H);
+    const long long g1 = frame_sum(frame());
+    CHECK(g1 != g0, "engine grade changes the viewer frame");
+    CHECK(a.undo(), "undo the grade slider");
+    a.layout(dl, W, H);
+    CHECK(std::fabs(a.grade.contrast - 100.f) < 0.6f, "undo restores the grade");
+    {
+      float eg2[10] = {0};
+      CHECK(!eng.get_grade(eg2), "undo clears the engine grade again");
+    }
+    a.dispatch(ActWorkspace, static_cast<int>(Workspace::Color));
+    a.layout(dl, W, H);
+    a.dispatch(ActLutCycle);  // Teal & Orange
+    a.dispatch(ActWorkspace, static_cast<int>(Workspace::Edit));
+    a.layout(dl, W, H);
+    CHECK(a.grade.lut == 1, "Look chip cycles to Teal & Orange");
+    CHECK(eng.has_look(), "Look LUT is loaded into the engine");
+    CHECK(a.undo(), "undo the Look cycle");
+    a.layout(dl, W, H);
+    CHECK(a.grade.lut == 0 && !eng.has_look(), "undo removes the engine Look");
+
+    // ---- playhead seek drives the engine frame ----
+    a.dispatch(ActLayerDelete, 2);  // leave 2 layers; then undo to keep 3 for the save
+    a.undo();
+    a.layout(dl, W, H);
+
+    // ---- save in document units, open in a fresh App ----
+    const std::string path = "/tmp/ms_ui_test_bridge.msproj";
+    std::remove(path.c_str());
+    a.dispatch(ActSave);
+    CHECK(a.project_path.empty(), "save without a path does not set a project path");
+    CHECK(a.bridge_notice.find("file path") != std::string::npos,
+          "save without a path explains what is missing");
+    a.layout(dl, W, H);
+    CHECK(has_text(dl, "Save needs a file path from the file picker."),
+          "bridge notice is shown in the viewer");
+    CHECK(a.save_project(path), "save writes the project file");
+    CHECK(a.project_path == path && !a.project_dirty, "save records the path and clears dirty");
+    a.layout(dl, W, H);
+    CHECK(has_text(dl, "Saved ms_ui_test_bridge.msproj"), "save shows a notice");
+    std::string doc;
+    {
+      std::ifstream f(path, std::ios::binary);
+      doc.assign((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    }
+    CHECK(doc.find("\"format\": \"msproj\"") != std::string::npos, "saved file is an msproj document");
+    CHECK(doc.find("\"name\": \"Title Reveal\"") != std::string::npos, "saved file carries the title");
+    CHECK(doc.find("\"width\": 1920") != std::string::npos && doc.find("\"fps\": 30") != std::string::npos,
+          "saved file carries size and fps");
+    CHECK(doc.find("\"tx_size\": 128") != std::string::npos,
+          "text size is saved in project pixels, not preview pixels");
+    CHECK(doc.find("\"keys_pos_y\": [[0, 60,") != std::string::npos,
+          "Y keys are saved in project pixels, not preview pixels");
+    CHECK(doc.find("\"is_text\": true") != std::string::npos, "saved layers are text clips");
+
+    App b;
+    DrawList bdl;
+    b.layout(bdl, W, H);
+    CHECK(!b.open_project("/tmp/ms_ui_test_missing.msproj"), "open of a missing file fails");
+    CHECK(b.bridge_notice.find("Could not open") != std::string::npos,
+          "a failed open leaves a notice");
+    CHECK(b.open_project(path), "open loads the saved project");
+    b.layout(bdl, W, H);
+    CHECK(b.screen == Screen::Editor && b.workspace == Workspace::Edit, "open shows the Editor");
+    CHECK(b.project_title == "Title Reveal", "open restores the title");
+    CHECK(b.layers.size() == 3, "open restores the layers");
+    CHECK(b.duration == 6 && b.fps == 30 && b.preset == 0, "open restores timing and preset");
+    CHECK(b.layers[0].name == "Title" && b.layers[1].name == "Accent Line" &&
+              b.layers[2].name == "Background",
+          "open restores layer names in top-first order");
+    CHECK(std::fabs(b.layers[0].start - 0.24f) < 0.002f &&
+              std::fabs(b.layers[0].duration - 4.6f) < 0.002f,
+          "open restores layer timing");
+    CHECK(std::abs(static_cast<int>(b.layers[0].tag) - 0x6f6cc4) < 2, "open restores the layer colour");
+    CHECK(b.layers[0].keys[static_cast<size_t>(Prop::Y)].size() == keep_ykeys &&
+              std::fabs(b.layers[0].keys[static_cast<size_t>(Prop::Y)][0].value - 60.f) < 0.5f,
+          "open restores keyframes in App units");
+    CHECK(b.layers[0].keys[static_cast<size_t>(Prop::Opacity)].size() == 4,
+          "open restores opacity keys");
+    CHECK(b.layers[0].keys[static_cast<size_t>(Prop::Scale)].size() == 2,
+          "open restores scale keys");
+    CHECK(b.grade.lut == 0 && std::fabs(b.grade.contrast - 100.f) < 0.1f, "open restores the grade");
+    CHECK(b.bridge_notice == "Opened ms_ui_test_bridge.msproj", "open shows a notice");
+    CHECK(b.project_path == path && !b.project_dirty && !b.can_undo(),
+          "an opened project starts clean with an empty undo stack");
+    CHECK(frame() && frame()->width == kBridgePreviewW && frame()->height == 270,
+          "an opened project renders into the viewer");
+    CHECK(lit_pixels(frame(), bg_r, bg_g, bg_b) > 40,
+          "opened project frame shows the restored layers");
+    // The reopened project is a live edit again.
+    const long long o0 = frame_sum(frame());
+    b.seek(1.0f);
+    b.layout(bdl, W, H);
+    CHECK(frame_sum(frame()) != o0, "opened project animates with the playhead");
+    CHECK(lit_pixels(frame(), bg_r, bg_g, bg_b) > 200,
+          "opened project frame shows the title after the seek");
+
+    // ---- Home Open uses the path the file picker gave the host ----
+    App c;
+    DrawList cdl;
+    c.layout(cdl, W, H);
+    c.open_path = path;
+    c.dispatch(ActHomeOpen);
+    c.layout(cdl, W, H);
+    CHECK(c.screen == Screen::Editor && c.layers.size() == 3 && c.project_title == "Title Reveal",
+          "Home Open loads the picked project into the Editor");
+    CHECK(c.open_path.empty(), "Home Open consumes the picked path");
+
+    // ---- a new project drops the previous one and its undo stack ----
+    c.dispatch(ActOpenNewProject);
+    c.dispatch(ActSheetCreate);
+    c.layout(cdl, W, H);
+    CHECK(c.layers.size() == 3 && c.project_title == "Untitled Project", "New Project creates fresh layers");
+    CHECK(Engine::instance().project().clip_count() == 3 &&
+              Engine::instance().project().meta().name == "Untitled Project",
+          "New Project resets the engine project");
+    CHECK(c.project_path.empty() && !c.project_dirty && !c.can_undo(),
+          "New Project clears path, dirty flag and undo stack");
+    CHECK(frame() && frame()->width == kBridgePreviewW, "New Project renders a fresh viewer frame");
+
+    // ---- template with a vertical size picks the matching engine size ----
+    c.dispatch(ActBackHome);
+    c.dispatch(ActTemplate, 3);  // Vertical Story, 1080x1920
+    c.layout(cdl, W, H);
+    CHECK(Engine::instance().project().meta().width == 1080 &&
+              Engine::instance().project().meta().height == 1920,
+          "Vertical Story project uses the 1080x1920 engine size");
+    CHECK(frame() && frame()->width == 480 && frame()->height == 852,
+          "vertical project renders a portrait preview frame");
+    std::remove(path.c_str());
+    std::remove((path + ".bak").c_str());
+    std::remove((path + ".tmp").c_str());
   }
 
   std::printf(g_fail == 0 ? "ms_ui_test: all checks passed\n" : "ms_ui_test: %d FAILED\n", g_fail);

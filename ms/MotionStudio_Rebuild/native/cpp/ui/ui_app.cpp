@@ -1,4 +1,5 @@
 #include "ui_internal.hpp"
+#include "ui_bridge.hpp"
 #include <algorithm>
 #include <cmath>
 
@@ -28,9 +29,56 @@ const std::vector<TemplateInfo>& starter_templates() {
 }
 
 App::App() {
+  bridge_ = std::make_unique<StateBridge>();
   project_title = "Title Reveal";
   seed_layers(*this);
   seed_workspaces();
+  bridge_new_app_project(*this);
+}
+
+App::~App() = default;
+
+bool App::open_project(const std::string& path) {
+  const bool ok = bridge_open(*this, path);
+  if (ok) open_path.clear();
+  needs_frame = true;
+  return ok;
+}
+
+bool App::save_project(const std::string& path) {
+  const bool ok = bridge_save(*this, path);
+  needs_frame = true;
+  return ok;
+}
+
+bool App::save_project() {
+  if (project_path.empty()) {
+    bridge_notice = "Save needs a file path from the file picker.";
+    needs_frame = true;
+    return false;
+  }
+  return save_project(project_path);
+}
+
+bool App::undo() {
+  const bool ok = bridge_undo(*this);
+  needs_frame = true;
+  return ok;
+}
+
+bool App::redo() {
+  const bool ok = bridge_redo(*this);
+  needs_frame = true;
+  return ok;
+}
+
+bool App::can_undo() const { return bridge_can_undo(*this); }
+bool App::can_redo() const { return bridge_can_redo(*this); }
+
+bool App::render_viewer_frame() {
+  const bool ok = bridge_render_viewer(*this);
+  needs_frame = false;
+  return ok;
 }
 
 void App::seek(float seconds) {
@@ -289,6 +337,9 @@ bool App::pointer_down(float x, float y) {
         ws_drag_slide_ = true;
         ws_drag_slider_ = i;
         pressed_action_ = pressed_param_ = -1;
+        // Colour grade sliders are engine edits: snapshot before the drag.
+        const int sid = ws_sliders[static_cast<size_t>(i)].id;
+        if (sid >= SlGradeExposure && sid <= SlGradeLut) bridge_push_undo(*this);
         apply_ws_drag(x);
         return true;
       }
@@ -348,6 +399,7 @@ bool App::pointer_down(float x, float y) {
       insp_drag_ = true;
       insp_drag_prop_ = row;
       pressed_action_ = pressed_param_ = -1;
+      bridge_push_undo(*this);
       apply_inspector_drag(x);
       return true;
     }
@@ -567,6 +619,8 @@ bool App::pointer_move(float x, float y) {
     if (!tl_drag_moved_ && std::fabs(dx) > 3.f) {
       tl_drag_moved_ = true;
       tl_press_pending_ = false;
+      // Moving or trimming a clip is an undoable engine edit.
+      if (tl_drag_mode_ >= 2) bridge_push_undo(*this);
     }
     if (!tl_drag_moved_) return true;
     const float fps_f = static_cast<float>(std::max(1, fps));
@@ -773,6 +827,7 @@ void App::dispatch(int action, int param) {
       clip_menu_rect = {};
       seed_layers(*this);
       seed_workspaces();
+      bridge_new_app_project(*this);
       break;
     }
     case ActPresetCycle: {
@@ -835,6 +890,7 @@ void App::dispatch(int action, int param) {
         clip_menu_layer = -1;
         clip_menu_rect = {};
         seed_layers(*this);
+        bridge_new_app_project(*this);
       }
       break;
     }
@@ -905,8 +961,10 @@ void App::dispatch(int action, int param) {
           selected_key >= 0 && param >= 0 && param < 5) {
         auto& track = layers[static_cast<size_t>(selected_layer)]
                           .keys[static_cast<size_t>(graph_prop)];
-        if (selected_key < static_cast<int>(track.size()))
+        if (selected_key < static_cast<int>(track.size())) {
+          bridge_push_undo(*this);
           track[static_cast<size_t>(selected_key)].interp = static_cast<Interp>(param);
+        }
       }
       break;
     case ActGraphKey:
@@ -926,6 +984,7 @@ void App::dispatch(int action, int param) {
         Layer& layer = layers[static_cast<size_t>(selected_layer)];
         auto& track = layer.keys[static_cast<size_t>(graph_prop)];
         const float t = std::clamp(current_time, layer.start, layer.start + layer.duration);
+        bridge_push_undo(*this);
         const float v = eval_track(track, t, default_prop_value(graph_prop));
         const float tol = 0.5f / static_cast<float>(std::max(1, fps));
         int same = -1;
@@ -951,6 +1010,7 @@ void App::dispatch(int action, int param) {
           graph_prop >= 0 && graph_prop < static_cast<int>(Prop::Count)) {
         auto& track = layers[static_cast<size_t>(selected_layer)]
                           .keys[static_cast<size_t>(graph_prop)];
+        bridge_push_undo(*this);
         std::vector<float> values;
         values.reserve(track.size());
         for (const Keyframe& k : track) values.push_back(k.value);
@@ -964,27 +1024,44 @@ void App::dispatch(int action, int param) {
         selected_key = -1;
       }
       break;
-    case ActLayerDuplicate:
-      duplicate_layer(param >= 0 ? param : selected_layer);
+    case ActLayerDuplicate: {
+      const int li = param >= 0 ? param : selected_layer;
+      if (li >= 0 && li < static_cast<int>(layers.size())) bridge_push_undo(*this);
+      duplicate_layer(li);
       break;
-    case ActLayerDelete:
-      delete_layer(param >= 0 ? param : selected_layer, false);
+    }
+    case ActLayerDelete: {
+      const int li = param >= 0 ? param : selected_layer;
+      if (li >= 0 && li < static_cast<int>(layers.size())) bridge_push_undo(*this);
+      delete_layer(li, false);
       break;
-    case ActLayerRippleDelete:
-      delete_layer(param >= 0 ? param : selected_layer, true);
+    }
+    case ActLayerRippleDelete: {
+      const int li = param >= 0 ? param : selected_layer;
+      if (li >= 0 && li < static_cast<int>(layers.size())) bridge_push_undo(*this);
+      delete_layer(li, true);
       break;
-    case ActLayerSplit:
-      split_layer(param >= 0 ? param : selected_layer);
+    }
+    case ActLayerSplit: {
+      const int li = param >= 0 ? param : selected_layer;
+      if (can_split_layer(li)) bridge_push_undo(*this);
+      split_layer(li);
       break;
+    }
     case ActInspectorToggle:
       inspector_open = !inspector_open;
       insp_drag_ = false;
       break;
     case ActInspectorReset:
+      if (selected_layer >= 0 && selected_layer < static_cast<int>(layers.size()))
+        bridge_push_undo(*this);
       for (int p = 0; p < static_cast<int>(Prop::Count); ++p)
         set_prop_value(selected_layer, p, default_prop_value(p));
       break;
     case ActPropKey:
+      if (selected_layer >= 0 && selected_layer < static_cast<int>(layers.size()) &&
+          param >= 0 && param < static_cast<int>(Prop::Count))
+        bridge_push_undo(*this);
       toggle_prop_key(selected_layer, param);
       break;
     case ActClipMenuClose:
@@ -1054,10 +1131,14 @@ void App::dispatch(int action, int param) {
       scope_mode = std::clamp(param, 0, 3);
       break;
     case ActGradeReset:
+      bridge_push_undo(*this);
       grade = ColorGrade();
+      bridge_sync_grade(*this);
       break;
     case ActLutCycle:
+      bridge_push_undo(*this);
       grade.lut = (grade.lut + 1) % look_lut_count();
+      bridge_sync_grade(*this);
       break;
     case ActAudioTone:
       audio_tone = !audio_tone;
@@ -1085,7 +1166,14 @@ void App::dispatch(int action, int param) {
       script_error.clear();
       break;
     case ActScriptRun:
-      run_script();
+      // The cinema preset edits the grade, so it is an undoable project edit.
+      if (script_preset == 2) {
+        bridge_push_undo(*this);
+        run_script();
+        bridge_sync_grade(*this);
+      } else {
+        run_script();
+      }
       break;
     case ActScriptFocus:
       script_focus = true;
@@ -1107,7 +1195,23 @@ void App::dispatch(int action, int param) {
       sheet = Sheet::None;
       is_playing = false;
       break;
+    case ActUndo:
+      undo();
+      break;
+    case ActRedo:
+      redo();
+      break;
+    case ActSave:
+      save_project();
+      break;
     case ActHomeOpen:
+      if (!open_path.empty()) {
+        const std::string path = open_path;
+        open_project(path);
+      } else {
+        bridge_notice = "Open needs a project path from the file picker.";
+      }
+      break;
     case ActHomeImport:
     case ActHomeSearch:
     case ActNone:

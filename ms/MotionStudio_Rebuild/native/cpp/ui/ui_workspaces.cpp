@@ -1,4 +1,5 @@
 #include "ui_internal.hpp"
+#include "ui_bridge.hpp"
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -371,6 +372,8 @@ void App::set_ws_slider(int id, float value) {
     default:
       break;
   }
+  // Grade sliders reach the engine at once so the next render uses them.
+  if (id >= SlGradeExposure && id <= SlGradeLut) bridge_sync_grade(*this);
   if (id >= SlTrackBase) {
     const int k = id - SlTrackBase;
     const int li = k / 10;

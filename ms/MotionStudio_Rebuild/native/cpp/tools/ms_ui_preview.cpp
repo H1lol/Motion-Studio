@@ -9,6 +9,7 @@
 //                 [--inspector] [--menu N] (clip long-press menu on layer N)
 //                 [--scope 0..3] [--preset N] [--surface 0|1]
 //                 [--tap X,Y ...] [--type TEXT] [--backspaces N]
+//                 [--open FILE] [--save FILE] [--undo N]  (state bridge)
 //
 // Writes width*height*4 raw RGBA bytes. Convert with
 //   python3 native/python/tools/rgba_to_png.py /tmp/ui.rgba W H out.png
@@ -17,6 +18,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -32,6 +34,8 @@ int main(int argc, char** argv) {
   int backspaces = 0;
   int surface_cli = -1;
   int preset_cli = -1;
+  std::string save_path;
+  int undo_count = 0;
   bool inspector = false;
   int menu_layer = -1;
   std::vector<std::pair<float, float>> taps;
@@ -97,6 +101,12 @@ int main(int argc, char** argv) {
       type_text = next();
     } else if (a == "--backspaces") {
       backspaces = std::atoi(next().c_str());
+    } else if (a == "--open") {
+      app.open_project(next());
+    } else if (a == "--save") {
+      save_path = next();
+    } else if (a == "--undo") {
+      undo_count = std::atoi(next().c_str());
     } else if (a == "--tap") {
       const std::string s = next();
       const size_t comma = s.find(',');
@@ -121,6 +131,9 @@ int main(int argc, char** argv) {
   }
   if (!type_text.empty()) app.type_text(type_text);
   for (int i = 0; i < backspaces; ++i) app.key_backspace();
+  app.layout(list, static_cast<float>(width), static_cast<float>(height));
+  for (int i = 0; i < undo_count; ++i) app.undo();
+  if (!save_path.empty()) app.save_project(save_path);
   app.layout(list, static_cast<float>(width), static_cast<float>(height));
   if (inspector) {
     app.dispatch(ActInspectorToggle);
@@ -157,12 +170,15 @@ int main(int argc, char** argv) {
                 static_cast<size_t>(width) * 4, f);
   std::fclose(f);
 
-  std::printf("screen=%d sheet=%d theme=%s commands=%zu hits=%zu title=\"%s\" name=\"%s\" inspector=%d menu=%d ws=%d scope=%d preset=%d surface=%d scroll=%.0f/%.0f -> %s (%dx%d)\n",
+  const std::shared_ptr<const UiImage> frame = ui_image("viewer");
+  std::printf("screen=%d sheet=%d theme=%s commands=%zu hits=%zu title=\"%s\" name=\"%s\" inspector=%d menu=%d ws=%d scope=%d preset=%d surface=%d scroll=%.0f/%.0f layers=%zu viewer=%dx%d dirty=%d path=\"%s\" notice=\"%s\" -> %s (%dx%d)\n",
               static_cast<int>(app.screen), static_cast<int>(app.sheet),
               app.light ? "light" : "dark", list.cmds.size(), app.hits.size(),
               app.project_title.c_str(), app.project_name.c_str(), app.inspector_open ? 1 : 0,
               app.clip_menu_layer, static_cast<int>(app.workspace), app.scope_mode,
               app.script_preset, app.script_surface, static_cast<double>(app.page_scroll),
-              static_cast<double>(app.page_scroll_max), out.c_str(), width, height);
+              static_cast<double>(app.page_scroll_max), app.layers.size(),
+              frame ? frame->width : 0, frame ? frame->height : 0, app.project_dirty ? 1 : 0,
+              app.project_path.c_str(), app.bridge_notice.c_str(), out.c_str(), width, height);
   return 0;
 }

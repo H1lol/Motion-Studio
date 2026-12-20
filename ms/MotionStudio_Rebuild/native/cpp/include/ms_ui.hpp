@@ -15,6 +15,7 @@
 #include "ms_text.hpp"
 #include <array>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -171,11 +172,14 @@ struct UiImage {
 };
 
 /**
- * Built-in image by name ("logo"). Decoded once and cached. Returns nullptr
- * for an unknown name. The GLES backend uploads `rgba` as a texture; the
- * software renderer samples `rgba` and its mips.
+ * Built-in image by name ("logo") or a named image the app published (the
+ * engine frame is "viewer", set by the state bridge). Returns nullptr for an
+ * unknown name. The GLES backend uploads `rgba` as a texture; the software
+ * renderer samples `rgba` and its mips.
  */
 std::shared_ptr<const UiImage> ui_image(const std::string& name);
+/** Publishes (or replaces) a named image that draw commands can reference. */
+void set_ui_image(const std::string& name, std::shared_ptr<const UiImage> img);
 
 /**
  * Software rasteriser into an RGBA8 ImageBuffer. Used by the desktop preview
@@ -388,6 +392,9 @@ enum Action : int {
   ActInspectorReset,    // reset the selected layer transform at the playhead
   ActPropKey,           // param = Prop index; toggle a keyframe at the playhead
   ActClipMenuClose,     // tap outside the clip long-press menu
+  ActUndo,              // undo the last edit through the engine snapshot
+  ActRedo,              // redo the last undone edit
+  ActSave,              // save the open project to its path
 };
 
 /** A slider row registered by a workspace layout for drag input. */
@@ -403,9 +410,14 @@ struct SliderRegion {
  * and the project form. The platform layer calls layout() when a frame is
  * needed and forwards touch / key events to the pointer_* and key_* calls.
  */
+struct StateBridge;
+
 class App {
  public:
   App();
+  ~App();
+  App(const App&) = delete;
+  App& operator=(const App&) = delete;
 
   Screen screen = Screen::Home;
   Sheet sheet = Sheet::None;
@@ -503,6 +515,12 @@ class App {
   Rect page_rect{};             // scrollable content area of the workspace
   std::vector<SliderRegion> ws_sliders;
 
+  // State bridge (ui/ui_bridge.cpp): engine project, open/save, undo, viewer.
+  std::string project_path;     // .msproj path of the open / last saved project
+  std::string open_path;        // .msproj path the file picker gave the host
+  std::string bridge_notice;    // last open / save / undo message shown in the viewer
+  bool project_dirty = false;   // edits since the last open / save
+
   // Frame output.
   std::vector<Hit> hits;
   bool needs_frame = true;
@@ -527,6 +545,23 @@ class App {
 
   /** Applies an action directly (used by tests and hardware keys). */
   void dispatch(int action, int param = 0);
+
+  // ---- State bridge: App <-> C++ engine ----
+  /** Opens a .msproj file and shows it in the Editor. False on a bad file. */
+  bool open_project(const std::string& path);
+  /** Saves the open project to `path` (document units). */
+  bool save_project(const std::string& path);
+  /** Saves to the last opened / saved path. */
+  bool save_project();
+  /** Undo / redo the last edit (engine snapshot stack). */
+  bool undo();
+  bool redo();
+  bool can_undo() const;
+  bool can_redo() const;
+  /** Syncs the App and renders the playhead frame into the viewer image. */
+  bool render_viewer_frame();
+  /** Bridge state (internal; used by ui_bridge.cpp). */
+  StateBridge* bridge() const { return bridge_.get(); }
 
   /** Moves the playhead to `seconds` (clamped) and stops playback. */
   void seek(float seconds);
@@ -564,6 +599,9 @@ class App {
   void run_script();
   /** Runs one line in the Script workspace terminal. */
   void run_terminal_command(const std::string& command);
+
+  /** Closes the clip long-press menu (no-op when it is closed). */
+  void close_clip_menu();
 
   bool name_focused() const { return sheet == Sheet::NewProject && name_focus_; }
   bool name_error() const { return name_error_; }
@@ -616,8 +654,19 @@ class App {
   float node_orig_y_ = 0.f;
   int node_seq_ = 0;  // id counter for added nodes
 
+  std::unique_ptr<StateBridge> bridge_;
+  friend void bridge_new_app_project(App&);
+  friend bool bridge_open(App&, const std::string&);
+  friend bool bridge_save(App&, const std::string&);
+  friend void bridge_push_undo(App&);
+  friend void bridge_sync_grade(App&);
+  friend bool bridge_undo(App&);
+  friend bool bridge_redo(App&);
+  friend bool bridge_can_undo(const App&);
+  friend bool bridge_can_redo(const App&);
+  friend bool bridge_render_viewer(App&);
+
   void open_clip_menu(int layer_index, float x, float y);
-  void close_clip_menu();
   void duplicate_layer(int index);
   void delete_layer(int index, bool ripple);
   bool split_layer(int index);

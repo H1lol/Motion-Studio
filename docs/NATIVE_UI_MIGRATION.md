@@ -213,13 +213,84 @@ commands (rounded rects, gradients, lines, rings, glows, text) and records
   `native-color-390.png`, `native-color-vector-390.png`, `native-audio-390.png`,
   `native-script-390.png`, `native-terminal-390.png` (gitignored).
 
+### Step 6 — State bridge: App <-> C++ engine (done, not yet in the APK)
+
+- `ui/ui_bridge.cpp` + `ui/ui_bridge.hpp` (new): the App model is copied into
+  the engine's `ProjectSession` and the engine's snapshot undo is used as the
+  undo stack.
+  - **Layers -> clips**: every App layer becomes a text clip on the engine's
+    video track (bottom layer first, so App index 0 stays on top). Text content
+    is the layer name, colour is the layer tag, and the X / Y / Scale / Opacity
+    keyframes become the engine motion curves (`pos_x`, `pos_y`, `scale`,
+    `opacity`, clip-local seconds). Rotation keys, 3D fields, audio mixer
+    fields and the node graph are not in the engine document yet.
+  - **Preview units**: the engine composites translation keys and text sizes in
+    render pixels, so while a project is open the bridge keeps them in preview
+    pixels (frame 480 px wide, `kBridgePreviewW`; scale = 480 / project width,
+    clamped 0.25..1). `save_project()` converts clips to project pixels before
+    writing the `.msproj` file and back afterwards; `open_project()` reads the
+    file in project pixels.
+  - **Grade + Look**: `ColorGrade` maps to the engine master grade (contrast and
+    saturation / 100, temperature and shadows / highlights / 50, lift, gamma,
+    gain; tint is not mapped). The Look chip loads `assets/looks/*.cube` into
+    the engine look slot with the LUT intensity as strength. Shaders and LUT
+    files load from `MS_UI_TEXT_FONT_DIR` / `MS_UI_LOOKS_DIR` (CMake) or
+    `set_ui_engine_dirs()` (Android shell). The Look selection is not in the
+    engine document, so the bridge keeps it in a parallel undo / redo stack
+    (also restored by undo / redo); a saved file therefore reopens without a
+    Look but with all grade values.
+  - **Render into the viewer**: `bridge_render_viewer()` syncs the App, seeks
+    the engine to the playhead, renders the frame at the preview size and
+    publishes it as the named image `viewer` (`set_ui_image()` in
+    `ui/ui_image.cpp`). `layout_viewer()` renders on demand when
+    `needs_frame` is set and draws `viewer` inside the rounded canvas; the
+    synthetic title card is only the fallback when no frame exists.
+  - **Undo / redo**: `bridge_push_undo()` syncs the engine and calls
+    `ProjectSession::push_undo()` before every undoable App edit (layer
+    delete / duplicate / ripple delete / split, inspector slider drag, key
+    toggle, graph key add / reverse / mode, timeline clip move / trim, grade
+    sliders, grade reset, Look cycle, cinema script run). `undo()` / `redo()`
+    restore the engine snapshot and mirror clips, grade and Look back into the
+    App.
+- `App` API (`ms_ui.hpp`): `open_project(path)`, `save_project(path)` /
+  `save_project()`, `undo()`, `redo()`, `can_undo()`, `can_redo()`,
+  `render_viewer_frame()`, fields `project_path`, `open_path` (path handed in
+  by the host file picker), `bridge_notice` and `project_dirty`. `App` is now
+  non-copyable (it owns the bridge). New actions `ActUndo`, `ActRedo`,
+  `ActSave`; `ActHomeOpen` opens `open_path` when set.
+- `ui/ui_editor.cpp`: top bar gets Save and Undo icon buttons left of Export,
+  and the title shows a dot (`•`) while the project has unsaved edits. The
+  last open / save / undo message shows as a pill at the bottom-left of the
+  viewer. `ActSheetCreate` and `ActTemplate` start a new engine project.
+- `ui/ui_icons.cpp`: added Undo and Save icons.
+- `ui/ui_app.cpp`: bridge calls for new project / template, `ActUndo`,
+  `ActRedo`, `ActSave`, `ActHomeOpen`, and undo snapshots at the edit sites.
+- `tools/ms_ui_preview.cpp`: `--open FILE`, `--save FILE`, `--undo N` flags;
+  prints layers, viewer frame size, dirty flag, path and notice.
+- Tests in `ms_ui_test`: engine preview frame size and content, layer -> clip
+  mapping, frame change over the playhead, viewer image command, delete ->
+  undo -> redo (layers, timing, names, keys, colour, engine clips), inspector
+  drag key mirrored at preview scale and undone, grade slider mirrored and
+  undone, Look load and undo, save without a path notice, save in document
+  units (`tx_size` 128, `keys_pos_y` `[[0, 60,`), open in a fresh App (title,
+  layers, timing, colour, keys, grade, notice, clean undo stack, rendered
+  frame, live seek), open of a missing file, Home Open with a picked path,
+  New Project reset, Vertical Story 1080x1920 -> 480x852 frame. The test links
+  `ms_engine.hpp` through `ui_bridge.hpp`; UI node types are qualified there.
+- Previews: `shots/native-bridge-1-390.png` (saved notice, engine frame),
+  `shots/native-bridge-2-390.png` (opened project), `shots/native-bridge-3-390.png`
+  (after deleting the Title layer: dirty dot, two layers rendered) (gitignored).
+
 ### Next steps
 
-1. **State bridge**: connect `App` actions to the C++ engine's project session
-   (open, save, undo, render frame into the viewer canvas).
-2. **Android shell**: NativeActivity + EGL/GLES backend + input (touch,
+1. **Android shell**: NativeActivity + EGL/GLES backend + input (touch,
    keyboard text via `InputConnection`), move the fonts into assets, drop the
-   WebView and the Vite/npm Gradle tasks, then delete `src/` TS/JS.
+   WebView and the Vite/npm Gradle tasks, then delete `src/` TS/JS. The shell
+   calls `set_ui_engine_dirs()`, hands picked file paths to `open_path` /
+   `save_project(path)`, and uploads the `viewer` image as a texture.
+2. **Engine document coverage**: save the Look index, tint, rotation keys, 3D
+   fields, audio mixer values and the node graph in the project, then render
+   them in the engine.
 3. **Python**: embed CPython for the Script workspace (planned separately in
    `docs/PYTHON_SCRIPTING_AND_TERMINAL_PLAN.md`).
 

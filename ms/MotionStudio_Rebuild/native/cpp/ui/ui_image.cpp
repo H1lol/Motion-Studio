@@ -96,16 +96,25 @@ std::shared_ptr<const UiImage> build_logo() {
   return img;
 }
 
+std::map<std::string, std::shared_ptr<const UiImage>>& image_cache() {
+  static std::map<std::string, std::shared_ptr<const UiImage>> cache;
+  return cache;
+}
+
 }  // namespace
 
 std::shared_ptr<const UiImage> ui_image(const std::string& name) {
-  static std::map<std::string, std::shared_ptr<const UiImage>> cache;
+  auto& cache = image_cache();
   auto it = cache.find(name);
   if (it != cache.end()) return it->second;
   std::shared_ptr<const UiImage> img;
   if (name == "logo") img = build_logo();
   cache.emplace(name, img);
   return img;
+}
+
+void set_ui_image(const std::string& name, std::shared_ptr<const UiImage> img) {
+  image_cache()[name] = std::move(img);
 }
 
 }  // namespace ui

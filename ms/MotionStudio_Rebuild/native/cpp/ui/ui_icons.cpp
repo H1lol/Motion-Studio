@@ -254,6 +254,29 @@ void draw_icon(DrawList& dl, Icon icon, Rect box, Colour c, float weight) {
       dl.round_rect_stroke({X(11.5f), Y(9.8f), 9.f * s, 5.6f * s}, 2.7f * s, c, weight);
       L(4, 20, 20, 4);
       break;
+    case Icon::Undo: {
+      // Arrow head at the left, then a loop that runs right and curls down.
+      L(9.5f, 5.5f, 4.5f, 10);
+      L(4.5f, 10, 9.5f, 14.5f);
+      float px = 4.5f, py = 10.f;
+      for (int k = 1; k <= 10; ++k) {
+        const float a = -1.5708f + static_cast<float>(k) / 10.f * 2.9f;
+        const float qx = 13.5f + std::cos(a) * 7.f;
+        const float qy = 12.6f + std::sin(a) * 5.4f;
+        L(px, py, qx, qy);
+        px = qx;
+        py = qy;
+      }
+      break;
+    }
+    case Icon::Save:
+      L(12, 4, 12, 14.5f);
+      L(8, 10.8f, 12, 14.8f);
+      L(12, 14.8f, 16, 10.8f);
+      L(4.5f, 15.5f, 4.5f, 19.5f);
+      L(4.5f, 19.5f, 19.5f, 19.5f);
+      L(19.5f, 19.5f, 19.5f, 15.5f);
+      break;
   }
 }
 
