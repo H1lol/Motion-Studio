@@ -10,8 +10,9 @@ namespace ui {
 // Editor shell. Mirrors the phone layout of the Atelier web editor
 // (EditorShell.tsx): top bar with Back, logo, project title and the Export
 // button; a scrollable workspace tab strip; then the workspace body. Edit,
-// Animation and Compositing show the viewer, quick strip, dock and transport.
-// Nodes, 3D, Color, Audio and Script have their own layouts (ui_nodes.cpp,
+// Animation and Compositing show the quick strip, the viewer, then the
+// transport bar and the dock (timeline, graph or inspector) at the bottom, as
+// in Alight Motion. Nodes, 3D, Color, Audio and Script have their own layouts (ui_nodes.cpp,
 // ui_stage3d.cpp, ui_color.cpp, ui_audio.cpp, ui_script.cpp). Export opens
 // from the top-bar button and returns to the workspace the user came from.
 
@@ -70,11 +71,10 @@ float canvas_aspect(const App& app) {
 
 void layout_viewer(App& app, DrawList& dl, const Theme& t, float w, float h, float top,
                    float body_bottom) {
+  (void)h;
   // The viewer shows the engine frame for the playhead. Render it on demand
   // (after an edit, a seek, a tick or a project change).
   if (app.needs_frame || !ui_image("viewer")) app.render_viewer_frame();
-  const float transport_h = 58.f;
-  const float trans_y = h - transport_h;
 
   // ------------------------------------------------------------- viewer ---
   const Rect area{0, top, w, std::max(0.f, body_bottom - top)};
@@ -149,79 +149,86 @@ void layout_viewer(App& app, DrawList& dl, const Theme& t, float w, float h, flo
   dl.round_rect_stroke(chip_r, 8.f, t.line_soft, 1.f);
   dl.text(chip_r, chip, chip_s, t.text_muted, FontRole::Mono, Align::Center,
           TextAnchor::Middle, 1.f);
+}
 
-  // ---------------------------------------------------------- transport ---
-  const Rect tb{0, trans_y, w, transport_h};
-  dl.rect(tb, t.panel);
-  dl.line(0, trans_y, w, trans_y, t.line, 1.f);
+// Transport bar between the viewer and the timeline dock, in the style of
+// Alight Motion: a flat strip with the timecode on the left, a round Play /
+// Pause button in the middle with step buttons either side, and the loop
+// toggle on the right.
+constexpr float kTransportH = 46.f;
 
+void layout_transport(App& app, DrawList& dl, const Theme& t, float w, float y) {
+  const float bar_h = kTransportH;
+  dl.rect({0, y, w, bar_h}, t.panel_alt);
+  dl.line(0, y, w, y, t.line, 1.f);
+
+  // Button geometry first, so the timecode only shows "/ total" when it
+  // fits to the left of the step buttons.
+  const float hit_y = y + (bar_h - 44.f) * 0.5f;
+  const float play_d = 40.f;
+  const Rect play_r{w * 0.5f - play_d * 0.5f, y + (bar_h - play_d) * 0.5f, play_d, play_d};
+  const float step_d = 36.f;
+  const float step_gap = 8.f;
+  const float step_y = y + (bar_h - step_d) * 0.5f;
+  const Rect prev_r{play_r.x - step_gap - step_d, step_y, step_d, step_d};
+  const Rect next_r{play_r.right() + step_gap, step_y, step_d, step_d};
+  const Rect loop_r{w - 10.f - step_d, step_y, step_d, step_d};
+
+  // Timecode readout: current time, then "/ total" when there is room.
   const float mono = fs(10.5f);
   const float tc_h = 20.f;
-  const float tc_y = trans_y + (transport_h - tc_h) * 0.5f;
+  const float tc_y = y + (bar_h - tc_h) * 0.5f;
   const std::string tc = format_timecode(app.current_time, app.fps);
   const float tc_w = dl.text_width(tc, mono, FontRole::Mono);
   float lx = 14.f;
-  dl.text({lx, tc_y, tc_w + 4.f, tc_h}, tc, mono, t.accent, FontRole::Mono, Align::Left,
+  dl.text({lx, tc_y, tc_w + 4.f, tc_h}, tc, mono, t.text, FontRole::Mono, Align::Left,
           TextAnchor::Middle, 1.f);
   lx += tc_w + 6.f;
-  if (w >= 380.f) {
-    const float slash_w = dl.text_width("/", mono, FontRole::Mono);
+  const std::string total = format_timecode(static_cast<float>(app.duration), app.fps);
+  const float slash_w = dl.text_width("/", mono, FontRole::Mono);
+  const float total_w = dl.text_width(total, mono, FontRole::Mono);
+  const float readout_right = lx + slash_w + 6.f + total_w;
+  if (readout_right <= prev_r.x - 8.f) {
     dl.text({lx, tc_y, slash_w + 4.f, tc_h}, "/", mono, t.text_dim, FontRole::Mono,
             Align::Left, TextAnchor::Middle, 1.f);
     lx += slash_w + 6.f;
-    const std::string total = format_timecode(static_cast<float>(app.duration), app.fps);
-    const float total_w = dl.text_width(total, mono, FontRole::Mono);
-    dl.text({lx, tc_y, total_w + 4.f, tc_h}, total, mono, t.text_muted, FontRole::Mono,
+    dl.text({lx, tc_y, total_w + 4.f, tc_h}, total, mono, t.text_dim, FontRole::Mono,
             Align::Left, TextAnchor::Middle, 1.f);
   }
 
-  const float btn = 40.f, gap = 4.f;
-  const float btn_y = trans_y + (transport_h - btn) * 0.5f;
-  const float hit_y = trans_y + (transport_h - 44.f) * 0.5f;
-  float rx = w - 10.f;
-
-  // Loop toggle.
-  const Rect loop_r{rx - btn, btn_y, btn, btn};
-  rx -= btn + gap;
-  if (app.loop) {
-    dl.round_rect(loop_r, 11.f, with_alpha(t.accent, t.dark ? 0.18f : 0.14f));
-    dl.round_rect_stroke(loop_r, 11.f, with_alpha(t.accent, 0.55f), 1.f);
-  } else {
-    dl.round_rect(loop_r, 11.f, t.chip);
-    dl.round_rect_stroke(loop_r, 11.f, t.line, 1.f);
-  }
-  draw_icon(dl, Icon::Loop, loop_r.inset(10.f), app.loop ? t.accent : t.text_muted, 1.7f);
-  app.hits.push_back({{loop_r.x - 2.f, hit_y, btn + 4.f, 44.f}, ActLoopToggle, 0});
-
-  // Next frame.
-  const Rect next_r{rx - btn, btn_y, btn, btn};
-  rx -= btn + gap;
-  dl.round_rect(next_r, 11.f, t.chip);
-  dl.round_rect_stroke(next_r, 11.f, t.line, 1.f);
-  draw_icon(dl, Icon::StepForward, next_r.inset(10.f), t.text, 1.8f);
-  app.hits.push_back({{next_r.x - 2.f, hit_y, btn + 4.f, 44.f}, ActStepFrame, 1});
-
-  // Play / Pause.
-  const char* plabel = app.is_playing ? "Pause" : "Play";
-  const float pl_tw = dl.text_width(plabel, fs(12.5f), FontRole::Semibold);
-  const float play_w = 13.f + 14.f + 6.f + pl_tw + 13.f;
-  const Rect play_r{rx - play_w, trans_y + (transport_h - 38.f) * 0.5f, play_w, 38.f};
-  rx -= play_w + gap;
-  dl.round_rect_grad(play_r, 12.f, t.accent, mix(t.accent, white(), t.dark ? 0.30f : 0.10f));
-  const float px0 = play_r.x + 13.f;
+  // Centre: round Play / Pause, flat accent fill, plain icon.
+  dl.circle(play_r.cx(), play_r.cy(), play_d * 0.5f, t.accent);
+  const float play_icon = 16.f;
   draw_icon(dl, app.is_playing ? Icon::Pause : Icon::Play,
-            {px0, play_r.y + (38.f - 14.f) * 0.5f, 14.f, 14.f}, t.accent_fg,
-            app.is_playing ? 2.2f : 1.9f);
-  dl.text({px0 + 14.f + 6.f, play_r.y, pl_tw + 6.f, 38.f}, plabel, fs(12.5f), t.accent_fg,
-          FontRole::Semibold, Align::Left, TextAnchor::Middle, 1.f);
-  app.hits.push_back({{play_r.x, hit_y, play_w, 44.f}, ActPlayToggle, 0});
+            {play_r.cx() - play_icon * 0.5f, play_r.cy() - play_icon * 0.5f, play_icon,
+             play_icon},
+            t.accent_fg, app.is_playing ? 2.4f : 2.0f);
+  app.hits.push_back({{play_r.cx() - 24.f, hit_y, 48.f, 44.f}, ActPlayToggle, 0});
 
-  // Previous frame.
-  const Rect prev_r{rx - btn, btn_y, btn, btn};
-  dl.round_rect(prev_r, 11.f, t.chip);
-  dl.round_rect_stroke(prev_r, 11.f, t.line, 1.f);
-  draw_icon(dl, Icon::StepBack, prev_r.inset(10.f), t.text, 1.8f);
-  app.hits.push_back({{prev_r.x - 2.f, hit_y, btn + 4.f, 44.f}, ActStepFrame, -1});
+  // Previous and next frame: plain icon buttons either side of Play.
+  const float step_icon = 20.f;
+  draw_icon(dl, Icon::StepBack,
+            {prev_r.cx() - step_icon * 0.5f, prev_r.cy() - step_icon * 0.5f, step_icon, step_icon},
+            t.text, 1.9f);
+  app.hits.push_back({{prev_r.x - 4.f, hit_y, step_d + 8.f, 44.f}, ActStepFrame, -1});
+
+  draw_icon(dl, Icon::StepForward,
+            {next_r.cx() - step_icon * 0.5f, next_r.cy() - step_icon * 0.5f, step_icon, step_icon},
+            t.text, 1.9f);
+  app.hits.push_back({{next_r.x - 4.f, hit_y, step_d + 8.f, 44.f}, ActStepFrame, 1});
+
+  // Loop toggle on the right: plain icon, accent tint when it is on.
+  if (app.loop) {
+    dl.circle(loop_r.cx(), loop_r.cy(), step_d * 0.5f,
+              with_alpha(t.accent, t.dark ? 0.18f : 0.14f));
+  }
+  const float loop_icon = 18.f;
+  draw_icon(dl, Icon::Loop,
+            {loop_r.cx() - loop_icon * 0.5f, loop_r.cy() - loop_icon * 0.5f, loop_icon, loop_icon},
+            app.loop ? t.accent : t.text_muted, 1.8f);
+  app.hits.push_back({{loop_r.x - 4.f, hit_y, step_d + 8.f, 44.f}, ActLoopToggle, 0});
+
+  dl.line(0, y + bar_h - 0.5f, w, y + bar_h - 0.5f, t.line, 1.f);
 }
 
 // Compact preview strip shown at the top of Nodes, 3D, Color, Audio and
@@ -441,21 +448,23 @@ void layout_editor(App& app, DrawList& dl, float w, float h) {
   // -------------------------------------------------------------- body ----
   const float body_top = bar_h + ws_h;
   if (is_viewer_workspace(app.workspace)) {
-    // Quick layer strip under the viewer, then the viewer, then the dock.
-    // Edit and Compositing show the timeline dock, Animation shows the graph
-    // editor, and the inspector replaces the dock while it is open.
+    // Quick layer strip above the viewer, then the viewer, then the transport
+    // bar, then the dock at the bottom of the screen. Edit and Compositing
+    // show the timeline dock, Animation shows the graph editor, and the
+    // inspector replaces the dock while it is open.
     const float strip_h = 42.f;
     layout_quick_strip(app, dl, t, w, body_top);
     const float view_top = body_top + strip_h;
-    const float transport_h = 58.f;
-    const float avail = std::max(0.f, h - view_top - transport_h);
+    const float avail = std::max(0.f, h - view_top - kTransportH);
     float dock_h = 0.f;
     if (avail > 40.f) {
       dock_h = std::min(300.f, std::max(220.f, avail * 0.44f));
       dock_h = std::min(dock_h, avail * 0.62f);
     }
-    const float dock_top = h - transport_h - dock_h;
-    layout_viewer(app, dl, t, w, h, view_top, dock_top);
+    const float dock_top = h - dock_h;
+    const float trans_y = dock_top - kTransportH;
+    layout_viewer(app, dl, t, w, h, view_top, trans_y);
+    layout_transport(app, dl, t, w, trans_y);
     if (dock_h > 0.f) {
       if (app.inspector_open)
         layout_inspector(app, dl, t, w, h, dock_top, dock_h);

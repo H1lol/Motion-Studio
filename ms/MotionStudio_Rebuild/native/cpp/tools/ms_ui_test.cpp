@@ -353,16 +353,30 @@ int main() {
     tr.tick(0.5f);
     tr.layout(tdl, W, H);
     {
-      bool tc = false, pause_label = false;
+      const Hit* pl = find_hit(tr, ActPlayToggle);
+      bool tc = false;
+      int bars = 0;
       for (const DrawCmd& c : tdl.cmds) {
         if (c.type == CmdType::Text && c.text == "00:00:00:15") tc = true;
-        if (c.type == CmdType::Text && c.text == "Pause") pause_label = true;
+        if (pl && c.type == CmdType::Line && pl->rect.contains(c.ax, c.ay) &&
+            std::fabs(c.ax - c.bx) < 0.01f)
+          ++bars;
       }
       CHECK(tc, "tick advances the timecode");
-      CHECK(pause_label, "Play button shows Pause while playing");
+      CHECK(bars == 2, "Play button shows the Pause bars while playing");
     }
     tap_hit(tr, find_hit(tr, ActPlayToggle), tdl, W, H);
     CHECK(!tr.is_playing, "Pause stops playback");
+    tr.layout(tdl, W, H);
+    {
+      const Hit* pl = find_hit(tr, ActPlayToggle);
+      int bars = 0;
+      for (const DrawCmd& c : tdl.cmds)
+        if (pl && c.type == CmdType::Line && pl->rect.contains(c.ax, c.ay) &&
+            std::fabs(c.ax - c.bx) < 0.01f)
+          ++bars;
+      CHECK(bars == 1, "Play button shows the Play triangle when paused");
+    }
 
     tr.dispatch(ActStepFrame, 1);
     CHECK(std::fabs(tr.current_time - (0.5f + 1.f / 30.f)) < 1e-4f,
@@ -424,9 +438,13 @@ int main() {
           "template layers carry keyframes");
     CHECK(tl.tl_pps > 0.f && tl.tl_ruler_rect.w > 100.f && tl.tl_track_rect.h > 80.f,
           "Edit workspace lays out the timeline dock");
-    CHECK(tl.tl_dock_rect.y > 104.f + 100.f && tl.tl_dock_rect.bottom() <= H - 58.f + 0.01f,
-          "timeline dock sits between the viewer and the transport");
-    CHECK(find_hit(tl, ActPlayToggle) != nullptr && find_hit(tl, ActExport) != nullptr,
+    const Hit* tl_play = find_hit(tl, ActPlayToggle);
+    CHECK(tl.tl_dock_rect.y > 104.f + 100.f && tl.tl_dock_rect.bottom() <= H + 0.01f,
+          "timeline dock fills the bottom of the editor");
+    CHECK(tl_play != nullptr && tl_play->rect.bottom() <= tl.tl_dock_rect.y + 0.01f &&
+              tl_play->rect.y >= tl.qs_rect.bottom(),
+          "transport sits between the viewer and the timeline");
+    CHECK(tl_play != nullptr && find_hit(tl, ActExport) != nullptr,
           "timeline dock keeps the transport and top bar");
     {
       const Hit* curves = nullptr;
@@ -675,9 +693,11 @@ int main() {
       for (const Hit& hh : small3.hits)
         if (hh.rect.x < -0.01f || hh.rect.right() > sw + 0.01f) inside = false;
       CHECK(inside, "timeline hits fit the screen width at 320 and 360 dp");
-      CHECK(small3.tl_dock_rect.bottom() <= sh - 58.f + 0.01f &&
-                small3.tl_dock_rect.y - 104.f > 120.f,
-            "timeline leaves the viewer usable on small phones");
+      const Hit* spl3 = find_hit(small3, ActPlayToggle);
+      CHECK(small3.tl_dock_rect.bottom() <= sh + 0.01f && spl3 != nullptr &&
+                spl3->rect.bottom() <= small3.tl_dock_rect.y + 0.01f &&
+                small3.tl_dock_rect.y - 104.f > 160.f,
+            "timeline leaves the viewer and transport usable on small phones");
       CHECK(small3.tl_track_rect.h > 80.f, "timeline rows fit on small phones");
       small3.dispatch(ActWorkspace, static_cast<int>(Workspace::Animation));
       small3.layout(sdl3, sw, sh);
@@ -710,9 +730,9 @@ int main() {
     tap_hit(ql, find_hit(ql, ActInspectorToggle), qdl, W, H);
     CHECK(ql.inspector_open, "Adjust opens the inspector");
     ql.layout(qdl, W, H);
-    CHECK(ql.insp_rect.bottom() <= H - 58.f + 0.01f && ql.insp_rect.h > 200.f &&
+    CHECK(ql.insp_rect.bottom() <= H + 0.01f && ql.insp_rect.h > 200.f &&
               ql.insp_rect.y >= ql.qs_rect.bottom() + 100.f,
-          "inspector fills the dock between the viewer and the transport");
+          "inspector fills the dock below the transport");
     CHECK(ql.tl_track_rect.w == 0.f && ql.insp_slider_rect.w > 60.f,
           "inspector replaces the timeline dock and exposes slider tracks");
     {
@@ -808,7 +828,7 @@ int main() {
       for (const Hit& hh : small4.hits)
         if (hh.rect.x < -0.01f || hh.rect.right() > sw2 + 0.01f) inside = false;
       CHECK(inside, "inspector hits fit the width at 320 and 360 dp");
-      CHECK(small4.insp_rect.bottom() <= sh2 - 58.f + 0.01f &&
+      CHECK(small4.insp_rect.bottom() <= sh2 + 0.01f &&
                 small4.insp_slider_rect.w >= 60.f &&
                 small4.insp_row_y + 5.f * small4.insp_row_h <= small4.insp_rect.bottom() + 0.01f,
             "inspector rows and sliders fit the dock on small phones");
