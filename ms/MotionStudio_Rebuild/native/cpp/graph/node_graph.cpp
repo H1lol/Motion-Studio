@@ -16,6 +16,13 @@ uint64_t NodeGraph::add(GraphNode n) {
   return nodes_.back().id;
 }
 
+void NodeGraph::clear() {
+  nodes_.clear();
+  edges_.clear();
+  links_.clear();
+  next_id_ = 1;
+}
+
 bool NodeGraph::remove(uint64_t id) {
   auto it = std::remove_if(nodes_.begin(), nodes_.end(), [id](const GraphNode& n) { return n.id == id; });
   if (it == nodes_.end()) return false;
@@ -238,7 +245,23 @@ Error NodeGraph::eval_node(uint64_t id, double time, int w, int h,
     case NodeOp::Grade: {
       if (!a.valid()) cpu_solid(a, w, h, 0.5f, 0.5f, 0.5f, 1.f);
       result = cpu_brightness_contrast(a, out, static_cast<float>(param("exposure", 0.0) * 0.1),
-                                       static_cast<float>(param("contrast", 1.0))); break;
+                                       static_cast<float>(param("contrast", 1.0)));
+      // Optional saturation on top of exposure and contrast; the default 1.0
+      // leaves the pass untouched.
+      const float sat = static_cast<float>(std::clamp(param("saturation", 1.0), 0.0, 4.0));
+      if (result.ok() && std::fabs(sat - 1.f) > 1e-4f && out.valid() &&
+          out.format() == PixelFormat::RGBA8) {
+        uint8_t* d = out.data();
+        for (int i = 0; i < w * h; ++i) {
+          const float r = d[0] / 255.f, g = d[1] / 255.f, bl = d[2] / 255.f;
+          const float l = 0.2126f * r + 0.7152f * g + 0.0722f * bl;
+          d[0] = static_cast<uint8_t>(std::clamp(l + (r - l) * sat, 0.f, 1.f) * 255.f + .5f);
+          d[1] = static_cast<uint8_t>(std::clamp(l + (g - l) * sat, 0.f, 1.f) * 255.f + .5f);
+          d[2] = static_cast<uint8_t>(std::clamp(l + (bl - l) * sat, 0.f, 1.f) * 255.f + .5f);
+          d += 4;
+        }
+      }
+      break;
     }
     case NodeOp::Saturation: {
       if (!a.valid()) cpu_solid(a, w, h, 0.5f, 0.5f, 0.5f, 1.f);

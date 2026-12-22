@@ -2120,6 +2120,55 @@ int main() {
       std::remove((spath + ".tmp").c_str());
     }
 
+    // ---- the node graph is cooked over the timeline frame ----
+    {
+      App g;
+      DrawList gdl;
+      g.dispatch(ActTemplate, 0);
+      g.seek(1.0f);
+      g.layout(gdl, W, H);
+      const long long plain = frame_sum(frame());
+      CHECK(!eng.comp_rendered(),
+            "default Comp Input -> Media Out graph keeps the plain timeline render");
+      const int blur = g.node_add(NodeCategory::Blur);
+      CHECK(blur == 2 && g.node_connect(0, blur, 0) && g.node_connect(blur, 1, 0),
+            "Blur node wires between Comp Input and Media Out");
+      g.set_ws_slider(SlNodeBase + NpfRadius, 24.f);
+      g.needs_frame = true;
+      g.layout(gdl, W, H);
+      CHECK(eng.comp_rendered(), "a graph with a real node cooks in the engine comp");
+      const long long blurred = frame_sum(frame());
+      CHECK(blurred != plain, "the node graph changes the rendered frame");
+      g.dispatch(ActNodeBypass, blur);
+      g.needs_frame = true;
+      g.layout(gdl, W, H);
+      CHECK(!eng.comp_rendered(), "a bypassed node leaves the plain timeline render");
+      CHECK(frame_sum(frame()) == plain, "a bypassed node passes the frame straight through");
+      g.dispatch(ActNodeBypass, blur);
+      g.needs_frame = true;
+      g.layout(gdl, W, H);
+      CHECK(eng.comp_rendered() && frame_sum(frame()) == blurred,
+            "un-bypassing the node blurs the frame again");
+      // A Merge node takes two inputs: the plain composite on port 0 and the
+      // blurred branch on port 1, then feeds Media Out.
+      const int merge = g.node_add(NodeCategory::Merge);
+      CHECK(merge == 3 && g.node_connect(0, merge, 0) && g.node_connect(blur, merge, 1) &&
+                g.node_connect(merge, 1, 0),
+            "Merge node wires the composite and the blurred branch");
+      g.set_ws_slider(SlNodeBase + NpfMix, 0.5f);
+      g.needs_frame = true;
+      g.layout(gdl, W, H);
+      CHECK(eng.comp_rendered() && frame_sum(frame()) != blurred,
+            "a Merge node changes the picture on the next frame");
+      // Back to the default graph: the plain timeline frame returns.
+      g.nodes.clear();
+      g.edges.clear();
+      g.needs_frame = true;
+      g.layout(gdl, W, H);
+      CHECK(!eng.comp_rendered() && frame_sum(frame()) == plain,
+            "an empty graph goes back to the plain timeline frame");
+    }
+
     std::remove(path.c_str());
     std::remove((path + ".bak").c_str());
     std::remove((path + ".tmp").c_str());

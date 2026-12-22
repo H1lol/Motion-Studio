@@ -5,7 +5,9 @@
 #include <cmath>
 #include <cstdio>
 #include <fstream>
+#include <functional>
 #include <iterator>
+#include <unordered_map>
 
 // Fallback asset folders (desktop tests / preview). The Android shell calls
 // set_ui_engine_dirs() with the paths it unpacked from the APK.
@@ -289,6 +291,87 @@ void pull_ui(App& app) {
   app.node_notice.clear();
 }
 
+/** Maps the UI node graph (Nodes workspace) onto the engine comp graph.
+ *  Comp Input reads the timeline composite (empty media path); Color, Blur,
+ *  Transform and Merge become engine nodes. Other categories and bypassed
+ *  nodes pass their first input straight through to their outputs. */
+bool build_comp_graph(const App& app, NodeGraph& graph) {
+  graph.clear();
+  std::unordered_map<std::string, uint64_t> node_id;
+  std::unordered_map<std::string, bool> is_pass;
+  bool has_effect = false;
+  for (const GraphNode& n : app.nodes) {
+    NodeOp op = NodeOp::Viewer;
+    bool pass = n.bypassed;
+    switch (n.category) {
+      case NodeCategory::Input: op = NodeOp::Read; break;
+      case NodeCategory::Output: op = NodeOp::Viewer; break;
+      case NodeCategory::Color: op = NodeOp::Grade; break;
+      case NodeCategory::Blur: op = NodeOp::Blur; break;
+      case NodeCategory::Transform: op = NodeOp::Transform; break;
+      case NodeCategory::Merge: op = NodeOp::Merge; break;
+      default: pass = true; break;  // Keying, Stylize, Glow, Utility
+    }
+    if (pass) {
+      is_pass[n.id] = true;
+      continue;
+    }
+    ms::GraphNode en;
+    en.name = n.title;
+    en.op = op;
+    en.enabled = true;
+    en.x = n.x;
+    en.y = n.y;
+    switch (op) {
+      case NodeOp::Grade:
+        en.params.push_back({"exposure", n.exposure});
+        en.params.push_back({"contrast", n.contrast / 100.0});
+        en.params.push_back({"saturation", n.saturation / 100.0});
+        has_effect = true;
+        break;
+      case NodeOp::Blur:
+        en.params.push_back({"radius", n.radius});
+        has_effect = true;
+        break;
+      case NodeOp::Transform:
+        en.params.push_back({"rotate", n.rotation});
+        en.params.push_back({"scale", n.scale / 100.0});
+        has_effect = true;
+        break;
+      case NodeOp::Merge:
+        en.params.push_back({"mix", n.mix});
+        has_effect = true;
+        break;
+      default:
+        break;
+    }
+    const uint64_t id = graph.add(std::move(en));
+    if (id) node_id[n.id] = id;
+  }
+  // Real source of the wire into `node` port `port`, looking through
+  // pass-through nodes (each forwards its first input).
+  std::function<std::string(const std::string&, int, int)> source =
+      [&](const std::string& node, int port, int depth) -> std::string {
+    if (depth > 32) return {};
+    for (const GraphEdge& e : app.edges) {
+      if (e.to_id != node || e.to_port != port) continue;
+      if (is_pass.count(e.from_id)) return source(e.from_id, 0, depth + 1);
+      return node_id.count(e.from_id) ? e.from_id : std::string();
+    }
+    return {};
+  };
+  for (const GraphEdge& e : app.edges) {
+    if (is_pass.count(e.to_id)) continue;
+    const auto to = node_id.find(e.to_id);
+    if (to == node_id.end()) continue;
+    const std::string src = is_pass.count(e.from_id) ? source(e.from_id, 0, 0) : e.from_id;
+    const auto from = node_id.find(src);
+    if (from == node_id.end()) continue;
+    graph.connect(from->second, to->second, 0, e.to_port);
+  }
+  return has_effect;
+}
+
 /** Copies the App layers into the engine track (preview pixels). */
 void sync_clips(App& app) {
   StateBridge& b = *app.bridge();
@@ -296,6 +379,10 @@ void sync_clips(App& app) {
   Engine& e = eng();
   ProjectSession& ps = e.project();
   sync_ui(app);
+  // The node graph is cooked over the timeline frame while it holds a real
+  // effect node; the default Comp Input -> Media Out graph keeps the plain
+  // timeline render path.
+  e.set_comp_active(build_comp_graph(app, e.comp_graph()));
   ProjectMeta& meta = ps.meta();
   meta.name = app.project_title.empty() ? "Untitled" : app.project_title;
   meta.width = b.project_w;

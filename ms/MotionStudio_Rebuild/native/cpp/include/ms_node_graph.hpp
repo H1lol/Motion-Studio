@@ -68,6 +68,8 @@ public:
 
   uint64_t add(GraphNode n);
   bool remove(uint64_t id);
+  /** Drops every node, edge and link. The read provider stays installed. */
+  void clear();
   bool connect(uint64_t from, uint64_t to, int from_out = 0, int to_in = 0);
   bool disconnect(uint64_t from, uint64_t to, int to_in = 0);
   bool set_parameter(uint64_t node_id, const std::string& name, double value);

@@ -405,6 +405,30 @@ commands (rounded rects, gradients, lines, rings, glows, text) and records
   turned 18 degrees), `shots/engine-tint-390.png` (master tint 0.5)
   (gitignored).
 
+### Step 10 — the node graph in the renderer (done, not yet in the APK)
+
+- `ui/ui_bridge.cpp`: `build_comp_graph()` maps the Nodes workspace graph
+  onto the engine comp graph (`Engine::comp_graph()`) on every sync. Comp
+  Input becomes a `Read` node with an empty path, so it reads the timeline
+  composite. Color becomes `Grade` (exposure, contrast / 100, saturation /
+  100), Blur becomes `Blur` (radius), Transform becomes `Transform` (rotate,
+  scale / 100) and Merge becomes `Merge` (mix). Keying, Stylize, Glow and
+  Utility nodes, and every bypassed node, pass their first input straight
+  through to their outputs. `set_comp_active()` turns the comp on only while
+  the graph holds a real effect node: the default Comp Input -> Media Out
+  graph keeps the plain timeline render path.
+- `include/ms_node_graph.hpp`, `graph/node_graph.cpp`: `NodeGraph::clear()`
+  (keeps the read provider) and the `Grade` op gains an optional
+  `saturation` parameter (default 1.0 leaves the pass untouched).
+- Tests in `ms_ui_test`: the default graph does not cook a comp; a wired Blur
+  node makes the comp active and changes the rendered frame; a bypassed node
+  passes the plain frame through; un-bypassing blurs the frame again; a Merge
+  node over the composite and the blurred branch changes the picture; an
+  empty graph returns the plain timeline frame.
+- Previews: `shots/engine-nodes-plain-390.png` (default graph in the Nodes
+  workspace) and `shots/engine-nodes-390.png` (Grade 150 / 125 / +0.3 EV then
+  Blur 10 wired before Media Out) (gitignored).
+
 ### Next steps
 
 1. **Android shell**: NativeActivity + EGL/GLES backend + input (touch,
@@ -412,9 +436,11 @@ commands (rounded rects, gradients, lines, rings, glows, text) and records
    WebView and the Vite/npm Gradle tasks, then delete `src/` TS/JS. The shell
    calls `set_ui_engine_dirs()`, hands picked file paths to `open_path` /
    `save_project(path)`, and uploads the `viewer` image as a texture.
-2. **Engine rendering coverage**: the renderer now applies rotation and tint.
-   Next: apply the node graph to the picture (the graph is stored but not
-   composited), then map the audio mixer fields to the mix.
+2. **Engine rendering coverage**: the renderer now applies rotation, tint and
+   the node graph (preview and viewer render). Next: map the audio mixer
+   fields to the mix, give the Transform / Merge nodes their missing knobs
+   (translation, opacity, blend modes) in the engine comp, and cook the comp
+   in the export path too.
 3. **Python**: embed CPython for the Script workspace (planned separately in
    `docs/PYTHON_SCRIPTING_AND_TERMINAL_PLAN.md`).
 
