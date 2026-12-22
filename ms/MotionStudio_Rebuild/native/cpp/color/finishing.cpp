@@ -10,14 +10,19 @@ namespace ms {
 
 Error apply_finishing_grade(ImageBuffer& img, const GradeSettings& g) {
   if (!img.valid()) return Error::make(ErrorCode::InvalidArgument, "grade img");
-  ColorPipeline cp;
-  Error e = cp.apply_grade(img, g.exposure, g.contrast, g.saturation);
-  if (!e.ok()) return e;
+  // Exposure / contrast / saturation at their defaults are a no-op; skipping the
+  // pass keeps a tint-only grade (master tint with no other slider set) exact.
+  if (g.exposure != 0.f || g.contrast != 1.f || g.saturation != 1.f) {
+    ColorPipeline cp;
+    Error e = cp.apply_grade(img, g.exposure, g.contrast, g.saturation);
+    if (!e.ok()) return e;
+  }
 
-  // lift/gamma/gain + temperature on top
+  // lift/gamma/gain + temperature + tint on top
   uint8_t* p = img.data();
   const int n = img.width() * img.height();
   const float temp = std::clamp(g.temperature, -1.f, 1.f);
+  const float tint = std::clamp(g.tint, -1.f, 1.f);
   for (int i = 0; i < n; ++i) {
     float r = p[0] / 255.f, gv = p[1] / 255.f, b = p[2] / 255.f;
     // lift
@@ -29,9 +34,12 @@ Error apply_finishing_grade(ImageBuffer& img, const GradeSettings& g) {
     };
     r = gam(r); gv = gam(gv); b = gam(b);
     r *= g.gain; gv *= g.gain; b *= g.gain;
-    // temperature: shift r/b
+    // temperature: shift r/b; tint: shift green against magenta
     r += temp * 0.05f;
     b -= temp * 0.05f;
+    gv += tint * 0.05f;
+    r -= tint * 0.025f;
+    b -= tint * 0.025f;
     p[0] = static_cast<uint8_t>(std::clamp(r, 0.f, 1.f) * 255.f + 0.5f);
     p[1] = static_cast<uint8_t>(std::clamp(gv, 0.f, 1.f) * 255.f + 0.5f);
     p[2] = static_cast<uint8_t>(std::clamp(b, 0.f, 1.f) * 255.f + 0.5f);

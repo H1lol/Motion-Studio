@@ -374,6 +374,37 @@ commands (rounded rects, gradients, lines, rings, glows, text) and records
 - Previews: `shots/import-kdenlive-390.png`, `shots/import-mesh-390.png`
   (gitignored).
 
+### Step 9 — rotation and tint in the renderer (done, not yet in the APK)
+
+- `media/timeline_player.cpp`, `include/ms_timeline_player.hpp`: the clip
+  transform now includes the `rotation` curve (degrees, clockwise about the
+  frame centre). `clip_transform()` takes an optional `rotation` output;
+  parenting folds each ancestor's rotation in (the angles add and the child's
+  offset turns with the ancestors). `blit_transformed()` takes a rotation and
+  inverse-maps every pixel about the frame centre; a zero rotation runs the
+  old code path unchanged, so existing renders are byte-identical.
+  `hit_test()` turns the tap point back into the unrotated clip box and
+  `clip_bounds()` returns the axis-aligned box around the turned clip, so the
+  pick, the outline box and the picture always agree.
+- `color/finishing.cpp`, `include/ms_finishing.hpp`: `GradeSettings` gains
+  `tint` (-1..1, a green against magenta shift of the green channel, with a
+  smaller opposite shift on red and blue). Exposure / contrast / saturation
+  at their defaults skip the `ColorPipeline::apply_grade()` pass, so a
+  tint-only grade is exact.
+- `engine/engine.cpp`: `render_frame()` runs the finishing grade when the
+  grade pass is on or the master tint is non-zero (tint used to be stored
+  but never reached the pixels); `render_signature()` mixes the tint.
+- `ui/ui_bridge.cpp`: `bridge_sync()` gives every clip an id (1..N, bottom
+  first). Bridge clips used to carry id 0, so the preview pick and the
+  selection outline could not name a clip.
+- Tests in `ms_ui_test`: a tint-only grade changes the rendered frame and
+  undo restores it; a rotation key is copied into the engine curve, changes
+  the frame, gives clip bounds equal to the turned 480x270 box and keeps the
+  frame centre pickable; bridge clips carry an id.
+- Previews: `shots/engine-tpl-390.png`, `shots/engine-rot-390.png` (title
+  turned 18 degrees), `shots/engine-tint-390.png` (master tint 0.5)
+  (gitignored).
+
 ### Next steps
 
 1. **Android shell**: NativeActivity + EGL/GLES backend + input (touch,
@@ -381,11 +412,9 @@ commands (rounded rects, gradients, lines, rings, glows, text) and records
    WebView and the Vite/npm Gradle tasks, then delete `src/` TS/JS. The shell
    calls `set_ui_engine_dirs()`, hands picked file paths to `open_path` /
    `save_project(path)`, and uploads the `viewer` image as a texture.
-2. **Engine rendering coverage**: the document now stores rotation keys, tint
-   and layer 3D / audio fields and the node graph, but the renderer still
-   draws only X / Y / Scale / Opacity and the mapped grade. Next: apply
-   rotation, tint and the node graph in the engine, then map the audio mixer
-   fields to the mix.
+2. **Engine rendering coverage**: the renderer now applies rotation and tint.
+   Next: apply the node graph to the picture (the graph is stored but not
+   composited), then map the audio mixer fields to the mix.
 3. **Python**: embed CPython for the Script workspace (planned separately in
    `docs/PYTHON_SCRIPTING_AND_TERMINAL_PLAN.md`).
 

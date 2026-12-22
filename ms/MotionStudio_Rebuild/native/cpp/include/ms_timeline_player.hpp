@@ -92,12 +92,12 @@ private:
 
   /**
    * Resolved compositing transform of a clip at timeline time `time`: opacity,
-   * translation in output pixels and scale, with the parent chain folded in.
-   * Shared by the compositor and hit_test() so a tap can never disagree with
-   * the picture.
+   * translation in output pixels, scale and clockwise rotation in degrees,
+   * with the parent chain folded in. Shared by the compositor, hit_test() and
+   * clip_bounds() so a tap can never disagree with the picture.
    */
   void clip_transform(const ClipInfo& clip, TimeSec time, float* opacity, float* dx,
-                      float* dy, float* scale) const;
+                      float* dy, float* scale, float* rotation = nullptr) const;
 
   /** Parsed `.cube` cache: a look is read from disk once, not once per frame. */
   const Lut3D* lut_for(const std::string& path);
@@ -121,9 +121,9 @@ private:
   static void blit_scaled(const ImageBuffer& src, ImageBuffer& dst,
                           float opacity, int dst_x, int dst_y);
 
-  /** Opacity + keyframed translate/scale blit into the output frame. */
+  /** Opacity + keyframed translate / scale / rotate blit into the output frame. */
   static void blit_transformed(const ImageBuffer& src, ImageBuffer& dst, float opacity,
-                               float dx, float dy, float scale);
+                               float dx, float dy, float scale, float rotation = 0.f);
 };
 
 /** Phase 2 — simple sequential export (frame sequence / stub mp4 path) */

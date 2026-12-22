@@ -96,9 +96,12 @@ void TimelinePlayer::blit_scaled(const ImageBuffer& src, ImageBuffer& dst,
 }
 
 void TimelinePlayer::blit_transformed(const ImageBuffer& src, ImageBuffer& dst,
-                                      float opacity, float dx, float dy, float scale) {
+                                      float opacity, float dx, float dy, float scale,
+                                      float rotation) {
   if (!src.valid() || !dst.valid()) return;
-  if (std::fabs(scale - 1.f) < 1e-4f && std::fabs(dx) < 0.5f && std::fabs(dy) < 0.5f) {
+  const bool rotates = std::fabs(rotation) > 1e-4f;
+  if (!rotates && std::fabs(scale - 1.f) < 1e-4f && std::fabs(dx) < 0.5f &&
+      std::fabs(dy) < 0.5f) {
     blit_scaled(src, dst, opacity, 0, 0);
     return;
   }
@@ -110,6 +113,45 @@ void TimelinePlayer::blit_transformed(const ImageBuffer& src, ImageBuffer& dst,
   const int sw = src.width(), sh = src.height();
   const float w = sw * scale;
   const float h = sh * scale;
+
+  if (rotates) {
+    // Rotated blit: inverse-map every destination pixel about the frame centre
+    // moved by (dx, dy), so a clip turns about the middle of the frame.
+    const float cx = dw * 0.5f + dx, cy = dh * 0.5f + dy;
+    const float rad = rotation * 3.14159265358979f / 180.f;
+    const float cs = std::cos(rad), sn = std::sin(rad);
+    const float ex = std::fabs(w * 0.5f * cs) + std::fabs(h * 0.5f * sn);
+    const float ey = std::fabs(w * 0.5f * sn) + std::fabs(h * 0.5f * cs);
+    const int x0 = std::max(0, static_cast<int>(std::floor(cx - ex)));
+    const int y0 = std::max(0, static_cast<int>(std::floor(cy - ey)));
+    const int x1 = std::min(dw, static_cast<int>(std::ceil(cx + ex)));
+    const int y1 = std::min(dh, static_cast<int>(std::ceil(cy + ey)));
+    for (int y = y0; y < y1; ++y) {
+      uint8_t* drow = dst.data() + static_cast<size_t>(y) * dst.stride();
+      const float ry = y + 0.5f - cy;
+      for (int x = x0; x < x1; ++x) {
+        const float rx = x + 0.5f - cx;
+        // Inverse rotation: screen y points down, a positive angle turns clockwise.
+        const float lx = rx * cs + ry * sn;
+        const float ly = -rx * sn + ry * cs;
+        const float sxf = lx / scale + sw * 0.5f;
+        const float syf = ly / scale + sh * 0.5f;
+        if (sxf < 0.f || syf < 0.f || sxf >= sw || syf >= sh) continue;
+        const int sx = static_cast<int>(sxf), sy = static_cast<int>(syf);
+        const uint8_t* s = src.data() + static_cast<size_t>(sy) * src.stride() +
+                           static_cast<size_t>(sx) * 4;
+        uint8_t* d = drow + static_cast<size_t>(x) * 4;
+        const float a = (s[3] / 255.f) * opacity;
+        const float ia = 1.f - a;
+        d[0] = static_cast<uint8_t>(std::clamp(s[0] * a + d[0] * ia, 0.f, 255.f));
+        d[1] = static_cast<uint8_t>(std::clamp(s[1] * a + d[1] * ia, 0.f, 255.f));
+        d[2] = static_cast<uint8_t>(std::clamp(s[2] * a + d[2] * ia, 0.f, 255.f));
+        d[3] = static_cast<uint8_t>(std::clamp(a * 255.f + d[3] * ia, 0.f, 255.f));
+      }
+    }
+    return;
+  }
+
   const float ox = (dw - w) * 0.5f + dx;
   const float oy = (dh - h) * 0.5f + dy;
   const int x0 = std::max(0, static_cast<int>(std::floor(ox)));
@@ -285,13 +327,14 @@ void TimelinePlayer::render_clip_into(const ClipInfo& clip, TimeSec time, int W,
 
   apply_clip_look(clip, local, frame, alt);
 
-  float op = 1.f, px = 0.f, py = 0.f, sc = 1.f;
-  clip_transform(clip, time, &op, &px, &py, &sc);
-  blit_transformed(frame, dst, op, px, py, sc);
+  float op = 1.f, px = 0.f, py = 0.f, sc = 1.f, rot = 0.f;
+  clip_transform(clip, time, &op, &px, &py, &sc, &rot);
+  blit_transformed(frame, dst, op, px, py, sc, rot);
 }
 
 void TimelinePlayer::clip_transform(const ClipInfo& clip, TimeSec time, float* opacity,
-                                    float* dx, float* dy, float* scale) const {
+                                    float* dx, float* dy, float* scale,
+                                    float* rotation) const {
   const double max_local = std::max(0.0, clip.duration * clip.speed - 1e-3);
   const double local = std::clamp((time - clip.start) * clip.speed, 0.0, max_local);
   const float op = static_cast<float>(
@@ -302,14 +345,19 @@ void TimelinePlayer::clip_transform(const ClipInfo& clip, TimeSec time, float* o
       clip.motion.pos_x.empty() ? 0.0 : clip.motion.pos_x.eval(local));
   float py = static_cast<float>(
       clip.motion.pos_y.empty() ? 0.0 : clip.motion.pos_y.eval(local));
+  // Clockwise rotation in degrees, about the frame centre.
+  float rot = static_cast<float>(
+      clip.motion.rotation.empty() ? 0.0 : clip.motion.rotation.eval(local));
 
-  // Layer parenting: a child inherits its parent's animated translation and
-  // scale, and chains compose from the nearest parent outwards. Parenting does
+  // Layer parenting: a child inherits its parent's animated translation, scale
+  // and rotation, and chains compose from the nearest parent outwards. A
+  // parent's rotation turns the child's offset; the angles add. Parenting does
   // not carry opacity, matching how a rig's control layer is meant to work.
   // Each ancestor is sampled on its own clip-local clock and clamped to its
   // own range, so a parent that ends holds its last pose instead of snapping.
+  static constexpr double kDegToRad = 3.14159265358979 / 180.0;
   if (clip.parent_id != 0 && session_) {
-    float pdx = 0.f, pdy = 0.f, pscale = 1.f;
+    float pdx = 0.f, pdy = 0.f, pscale = 1.f, prot = 0.f;
     std::array<ClipId, 16> seen{};
     size_t seen_count = 0;
     ClipId pid = clip.parent_id;
@@ -338,20 +386,32 @@ void TimelinePlayer::clip_transform(const ClipInfo& clip, TimeSec time, float* o
           p->motion.pos_y.empty() ? 0.0 : p->motion.pos_y.eval(pl));
       const float as = static_cast<float>(
           p->motion.scale.empty() ? 1.0 : p->motion.scale.eval(pl));
-      pdx = ax + pdx * as;
-      pdy = ay + pdy * as;
+      const float arot = static_cast<float>(
+          p->motion.rotation.empty() ? 0.0 : p->motion.rotation.eval(pl));
+      const float rrad = static_cast<float>(arot * kDegToRad);
+      const float rc = std::cos(rrad), rs = std::sin(rrad);
+      // The parent pose wraps the chain collected so far.
+      const float tx = pdx * as, ty = pdy * as;
+      pdx = ax + tx * rc - ty * rs;
+      pdy = ay + tx * rs + ty * rc;
       pscale *= as;
+      prot += arot;
       pid = p->parent_id;
     }
-    px = pdx + px * pscale;
-    py = pdy + py * pscale;
+    const float rrad = static_cast<float>(prot * kDegToRad);
+    const float rc = std::cos(rrad), rs = std::sin(rrad);
+    const float cx = px * pscale, cy = py * pscale;
+    px = pdx + cx * rc - cy * rs;
+    py = pdy + cx * rs + cy * rc;
     sc *= pscale;
+    rot += prot;
   }
 
   if (opacity) *opacity = op;
   if (dx) *dx = px;
   if (dy) *dy = py;
   if (scale) *scale = sc;
+  if (rotation) *rotation = rot;
 }
 
 bool TimelinePlayer::hit_test(TimeSec t, float nx, float ny, TrackId* out_track,
@@ -381,17 +441,26 @@ bool TimelinePlayer::hit_test(TimeSec t, float nx, float ny, TrackId* out_track,
       // neither is something a tap on the picture can land on.
       if (clip.is_null || clip.is_adjustment) continue;
       if (t < clip.start || t >= clip.start + clip.duration) continue;
-      float op = 1.f, dx = 0.f, dy = 0.f, sc = 1.f;
-      clip_transform(clip, t, &op, &dx, &dy, &sc);
+      float op = 1.f, dx = 0.f, dy = 0.f, sc = 1.f, rot = 0.f;
+      clip_transform(clip, t, &op, &dx, &dy, &sc, &rot);
       if (op <= 0.01f) continue;
-      // The clip's image is rendered at the output size and blitted scaled about
-      // the frame centre, so its box is the frame box scaled by `sc` and moved
-      // by (dx, dy).
+      // The clip's image is rendered at the output size and blitted about the
+      // frame centre, scaled by `sc`, moved by (dx, dy) and turned by `rot`.
+      // Inverse-map the point into the unrotated box and test that.
       const float w = static_cast<float>(W) * sc;
       const float h = static_cast<float>(H) * sc;
-      const float ox = (static_cast<float>(W) - w) * 0.5f + dx;
-      const float oy = (static_cast<float>(H) - h) * 0.5f + dy;
-      if (x < ox || x > ox + w || y < oy || y > oy + h) continue;
+      const float cx = static_cast<float>(W) * 0.5f + dx;
+      const float cy = static_cast<float>(H) * 0.5f + dy;
+      float lx = x - cx, ly = y - cy;
+      if (std::fabs(rot) > 1e-4f) {
+        const float rad = rot * 3.14159265358979f / 180.f;
+        const float cs = std::cos(rad), sn = std::sin(rad);
+        const float rx = lx * cs + ly * sn;
+        const float ry = -lx * sn + ly * cs;
+        lx = rx;
+        ly = ry;
+      }
+      if (std::fabs(lx) > w * 0.5f || std::fabs(ly) > h * 0.5f) continue;
       if (out_track) *out_track = track.id;
       if (out_clip) *out_clip = clip.id;
       return true;
@@ -423,18 +492,26 @@ bool TimelinePlayer::clip_bounds(TimeSec t, TrackId track_id, ClipId clip_id, fl
   if (clip->is_null || clip->is_adjustment) return false;
   if (t < clip->start || t >= clip->start + clip->duration) return false;
 
-  float op = 1.f, dx = 0.f, dy = 0.f, sc = 1.f;
-  clip_transform(*clip, t, &op, &dx, &dy, &sc);
+  float op = 1.f, dx = 0.f, dy = 0.f, sc = 1.f, rot = 0.f;
+  clip_transform(*clip, t, &op, &dx, &dy, &sc, &rot);
   if (op <= 0.01f) return false;
 
+  // Axis-aligned bounds of the clip box, which is turned by `rot` about the
+  // frame centre moved by (dx, dy).
   const float w = static_cast<float>(W) * sc;
   const float h = static_cast<float>(H) * sc;
-  const float ox = (static_cast<float>(W) - w) * 0.5f + dx;
-  const float oy = (static_cast<float>(H) - h) * 0.5f + dy;
+  const float cx = static_cast<float>(W) * 0.5f + dx;
+  const float cy = static_cast<float>(H) * 0.5f + dy;
+  const float rad = rot * 3.14159265358979f / 180.f;
+  const float cs = std::cos(rad), sn = std::sin(rad);
+  const float ex = std::fabs(w * 0.5f * cs) + std::fabs(h * 0.5f * sn);
+  const float ey = std::fabs(w * 0.5f * sn) + std::fabs(h * 0.5f * cs);
+  const float ox = cx - ex;
+  const float oy = cy - ey;
   if (nx0) *nx0 = ox / static_cast<float>(W);
   if (ny0) *ny0 = oy / static_cast<float>(H);
-  if (nx1) *nx1 = (ox + w) / static_cast<float>(W);
-  if (ny1) *ny1 = (oy + h) / static_cast<float>(H);
+  if (nx1) *nx1 = (cx + ex) / static_cast<float>(W);
+  if (ny1) *ny1 = (cy + ey) / static_cast<float>(H);
   return true;
 }
 

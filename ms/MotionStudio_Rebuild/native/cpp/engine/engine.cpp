@@ -234,18 +234,23 @@ bool Engine::render_frame() {
     }
     // The cache holds ungraded frames; grade and look are applied on top so
     // changing either never needs a cache flush.
-    if (grade_active_) {
+    // Tint is a master control of its own: it must reach the picture even
+    // while every other grade slider sits at its default.
+    if (grade_active_ || std::fabs(grade_tint_) > 1e-4f) {
         GradeSettings g;
-        g.exposure = grade_[0];
-        g.contrast = grade_[1];
-        g.saturation = grade_[2];
-        g.temperature = grade_[3];
-        g.lift = grade_[4];
-        g.gamma = grade_[5];
-        g.gain = grade_[6];
-        g.shadows = grade_[7];
-        g.highlights = grade_[8];
-        g.vibrance = grade_[9];
+        if (grade_active_) {
+            g.exposure = grade_[0];
+            g.contrast = grade_[1];
+            g.saturation = grade_[2];
+            g.temperature = grade_[3];
+            g.lift = grade_[4];
+            g.gamma = grade_[5];
+            g.gain = grade_[6];
+            g.shadows = grade_[7];
+            g.highlights = grade_[8];
+            g.vibrance = grade_[9];
+        }
+        g.tint = grade_tint_;
         apply_finishing_grade(*last_frame_, g);
     }
     if (look_ && look_strength_ > 0.f) {
@@ -376,6 +381,7 @@ unsigned long long Engine::render_signature() const {
     if (grade_active_) {
         for (float g : grade_) mix_float(g);
     }
+    mix_float(grade_tint_);
     mix(reinterpret_cast<unsigned long long>(look_.get()));
     mix_float(look_strength_);
 

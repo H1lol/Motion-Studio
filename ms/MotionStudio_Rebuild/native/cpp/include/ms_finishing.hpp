@@ -17,6 +17,7 @@ struct GradeSettings {
   float contrast = 1.f;
   float saturation = 1.f;
   float temperature = 0.f; // -1..1 warm/cool approx
+  float tint = 0.f;        // -1..1 magenta/green, shifts the green channel
   float lift = 0.f;        // shadows
   float gamma = 1.f;
   float gain = 1.f;

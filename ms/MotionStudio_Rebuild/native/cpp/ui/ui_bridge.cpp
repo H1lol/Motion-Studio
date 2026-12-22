@@ -309,6 +309,9 @@ void sync_clips(App& app) {
   for (int i = static_cast<int>(app.layers.size()) - 1; i >= 0; --i) {
     const Layer& l = app.layers[static_cast<size_t>(i)];
     ClipInfo c;
+    // Every clip needs an id: the preview pick, the selection outline and the
+    // document format all address clips by id (zero meant "no clip").
+    c.id = static_cast<ClipId>(track->clips.size() + 1);
     c.name = l.name.empty() ? std::string("Layer") : l.name;
     c.start = std::max(0.f, l.start);
     c.duration = std::max(0.05f, l.duration);

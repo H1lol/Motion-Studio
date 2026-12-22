@@ -1817,6 +1817,65 @@ int main() {
     a.layout(dl, W, H);
     CHECK(a.grade.lut == 0 && !eng.has_look(), "undo removes the engine Look");
 
+    // ---- tint alone reaches the rendered picture ----
+    a.seek(1.0f);
+    a.layout(dl, W, H);
+    const long long tint0 = frame_sum(frame());
+    a.dispatch(ActWorkspace, static_cast<int>(Workspace::Color));
+    a.layout(dl, W, H);
+    CHECK(drag_slider(a, dl, W, H, SlGradeTint, 1.0f), "tint slider is present");
+    CHECK(a.grade.tint > 40.f, "tint slider sets the App tint");
+    CHECK(std::fabs(eng.grade_tint() - 1.f) < 0.01f, "tint is mirrored into the engine");
+    {
+      float eg[10] = {0};
+      CHECK(!eng.get_grade(eg), "tint alone does not switch the grade pass on");
+    }
+    a.dispatch(ActWorkspace, static_cast<int>(Workspace::Edit));
+    a.layout(dl, W, H);
+    CHECK(frame_sum(frame()) != tint0, "tint alone changes the rendered frame");
+    CHECK(a.undo(), "undo the tint slider");
+    a.layout(dl, W, H);
+    CHECK(std::fabs(a.grade.tint) < 0.6f && std::fabs(eng.grade_tint()) < 0.01f,
+          "undo clears the tint in the App and the engine");
+    CHECK(frame_sum(frame()) == tint0, "undo restores the frame without tint");
+
+    // ---- rotation keys turn the layer in the rendered picture ----
+    a.dispatch(ActLayerSelect, 0);
+    a.graph_prop = static_cast<int>(Prop::Rotation);
+    a.dispatch(ActPropKey, static_cast<int>(Prop::Rotation));
+    a.set_prop_value(0, static_cast<int>(Prop::Rotation), 30.f);
+    a.layout(dl, W, H);
+    {
+      const TrackInfo& tr = eng.project().tracks().front();
+      const ClipInfo& top = tr.clips.back();
+      CHECK(!top.motion.rotation.empty() && std::fabs(top.motion.rotation.eval(1.0) - 30.0) < 0.01,
+            "rotation key is copied into the engine rotation curve");
+    }
+    CHECK(frame_sum(frame()) != tint0, "a rotation key changes the rendered frame");
+    {
+      // The engine's own clip box follows the rotation: a 480x270 frame turned
+      // 30 degrees about its centre spans 2 * (240*cos30 + 135*sin30) wide and
+      // 2 * (240*sin30 + 135*cos30) tall.
+      const TrackInfo& tr = eng.project().tracks().front();
+      const ClipInfo& top = tr.clips.back();
+      float b[4] = {0.f, 0.f, 0.f, 0.f};
+      CHECK(top.id != 0, "bridge clips carry an id the preview pick can name");
+      CHECK(eng.preview_clip_bounds(tr.id, top.id, b), "rotated clip has bounds");
+      const float ex = (240.f * 0.8660254f + 135.f * 0.5f) / 480.f;
+      const float ey = (240.f * 0.5f + 135.f * 0.8660254f) / 270.f;
+      CHECK(std::fabs(b[0] - (0.5f - ex)) < 0.01f && std::fabs(b[2] - (0.5f + ex)) < 0.01f &&
+                std::fabs(b[1] - (0.5f - ey)) < 0.01f && std::fabs(b[3] - (0.5f + ey)) < 0.01f,
+            "rotated clip bounds are the turned frame box");
+      // The frame centre stays on the clip: a point in the middle still hits it.
+      TrackId ht = 0;
+      ClipId hc = 0;
+      CHECK(eng.preview_hit_test(0.5f, 0.5f, &ht, &hc) && hc == top.id,
+            "the frame centre still hits the rotated clip");
+    }
+    CHECK(a.undo(), "undo the rotation key");
+    a.layout(dl, W, H);
+    CHECK(frame_sum(frame()) == tint0, "undo restores the unrotated frame");
+
     // ---- playhead seek drives the engine frame ----
     a.dispatch(ActLayerDelete, 2);  // leave 2 layers; then undo to keep 3 for the save
     a.undo();
