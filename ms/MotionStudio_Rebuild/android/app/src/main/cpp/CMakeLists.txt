@@ -37,3 +37,30 @@ target_link_options(motionstudio_jni PRIVATE -Wl,--gc-sections -Wl,--exclude-lib
 set_target_properties(motionstudio_jni PROPERTIES
   BUILD_RPATH "$ORIGIN"
   INSTALL_RPATH "$ORIGIN")
+
+# Native C++ phone UI: JNI glue (ms_ui_jni.cpp) + EGL/GLES presenter
+# (ms_ui_egl.cpp) on top of the portable shell in native/cpp/ui/ui_shell.cpp.
+# NativeUiActivity loads this as libmotionstudio_ui.so.
+add_library(motionstudio_ui SHARED ms_ui_jni.cpp ms_ui_egl.cpp)
+
+target_include_directories(motionstudio_ui PRIVATE
+  ${MS_CORE_DIR}
+  ${MS_CORE_DIR}/include)
+
+find_library(MS_EGL_LIB EGL)
+find_library(MS_GLES2_LIB GLESv2)
+find_library(MS_ANDROID_LIB android)
+
+target_link_libraries(motionstudio_ui
+  ms_core
+  motionstudio_native
+  ${MS_EGL_LIB}
+  ${MS_GLES2_LIB}
+  ${MS_ANDROID_LIB}
+  log)
+
+target_compile_options(motionstudio_ui PRIVATE -ffunction-sections -fdata-sections)
+target_link_options(motionstudio_ui PRIVATE -Wl,--gc-sections -Wl,--exclude-libs,ALL)
+set_target_properties(motionstudio_ui PROPERTIES
+  BUILD_RPATH "$ORIGIN"
+  INSTALL_RPATH "$ORIGIN")

@@ -429,13 +429,88 @@ commands (rounded rects, gradients, lines, rings, glows, text) and records
   workspace) and `shots/engine-nodes-390.png` (Grade 150 / 125 / +0.3 EV then
   Blur 10 wired before Media Out) (gitignored).
 
+### Step 11 — Android shell, first cut (started; in the APK, not yet the default launcher)
+
+- `include/ms_ui_shell.hpp`, `ui/ui_shell.cpp` (new, in `ms_core`): portable
+  host shell. Owns one `App`; `shell_resize()` maps surface pixels to dp with
+  the display density and picks a raster scale (density, capped so a frame
+  stays within `kShellMaxPixels` = 1,000,000 pixels, never below 1 px/dp).
+  `shell_pointer_down/move/up` convert surface pixels to dp and call the App;
+  `shell_text` / `shell_key` (0 backspace, 1 enter, 2 escape / back) feed the
+  keyboard; `shell_tick` advances playback and the long-press timer and
+  reports `shell_animating`; `shell_render` lays out the App and rasterises
+  the scaled draw list (`scale_draw_list`) into an RGBA8 frame only when the
+  App needs one. `shell_pick_result` / `shell_save_file` hand picked paths to
+  `open_project` / `import_file` / `save_project(path)`; `shell_wants_keyboard`
+  tells the host when a text field has focus; `shell_take_save` hands back the
+  path of a finished save; `shell_set_asset_dirs` feeds the UI fonts, engine
+  text fonts and Look LUT folders.
+- `include/ms_ui.hpp`, `ui/ui_app.cpp`: `Pick` (None / Open / Import / Save)
+  and `App::pick_request`, set when Home Open, Home Import or Save needs a
+  file picker; `App::save_done` / `save_done_path` record a finished save for
+  the host; `App::animating()` exposes the timer need.
+- `ui/ui_soft_render.cpp`: `blend()` fast path for fully opaque pixels (no
+  divisions, same rounding). Existing renders are byte-identical.
+- `android/app/src/main/cpp/ms_ui_egl.h/.cpp` (new): EGL display, GLES 2
+  context and window surface on the SurfaceView window; the shell frame is
+  uploaded as one RGBA texture (`glTexImage2D` / `glTexSubImage2D`, linear
+  filtering) and drawn as a full-view quad flipped so frame row 0 is the top.
+- `android/app/src/main/cpp/ms_ui_jni.cpp` (new): JNI entry points for
+  `com.motionstudio.app.nativeui.NativeUi` (`nativeStart`, `nativeResize`,
+  `nativeStop`, `nativePointer`, `nativeText`, `nativeKey`, `nativePicked`,
+  `nativeTick`, `nativeAnimating`). Each call runs on the UI thread, applies
+  the event to the shell, presents a new frame when there is one, then
+  answers the shell: picker request -> `onPickRequest(kind)`, keyboard focus
+  -> `onKeyboard(show)`, finished save -> `onSaveDone(path)`.
+- `android/app/src/main/cpp/CMakeLists.txt`: new `motionstudio_ui` shared
+  library (JNI glue + EGL presenter, links `ms_core`, `motionstudio_native`,
+  EGL, GLESv2, android, log) -> `libmotionstudio_ui.so` in the APK.
+- Kotlin `com.motionstudio.app.nativeui` (new):
+  - `NativeUi`: loads `motionstudio_ui`, external functions, `@JvmStatic`
+    callbacks `onPickRequest` / `onKeyboard` / `onSaveDone`.
+  - `NativeUiDirs`: copies the UI fonts (from `res/font` raw resources),
+    `assets/text` and `assets/looks` into `filesDir/native_ui` once (refreshed
+    when the size differs), because the C++ text renderer reads plain files.
+  - `NativeUiActivity`: FrameLayout + SurfaceView padded by the system bars
+    and cutout; touch -> `nativePointer`; a custom SurfaceView +
+    InputConnection turns soft / hardware keyboard text into `nativeText` /
+    `nativeKey` (composing text is shown live and rolled back with
+    backspaces); Back -> `nativeKey(2)` then `finish()`; a 33 ms ticker runs
+    only while `nativeAnimating()`. System file picker: Open / Import copy
+    the picked document into `filesDir/picked/<name>` and pass that path;
+    Save opens `ACTION_CREATE_DOCUMENT`, native saves to `cacheDir/save_out/
+    <name>`, `onSaveDone` copies that file into the picked document.
+- `AndroidManifest.xml`, `app/proguard-rules.pro`: `NativeUiActivity` is a
+  second launcher entry (label "Motion Studio Native"); the WebView
+  `MainActivity` stays the default launcher. R8 keeps the `nativeui` classes.
+- `tools/ms_ui_preview.cpp`: `--density D` renders through the shell path at
+  device density and prints the frame size, raster time and per-command cost.
+- Tests in `ms_ui_test`: surface pixels -> dp, bounded frame size and pixel
+  budget, redraw only when needed, tap in surface pixels opens the New
+  Project sheet, typed text / backspace / Escape, template frame, playback
+  tick and animation flag, save picker request -> picked path saves and hands
+  the path back, direct save hands the path back, Home Open picker -> project
+  opens, cancelled picker shows a notice, Import picker, terminal focus +
+  Enter, Escape returns Home and is not handled there, draw-list scaling.
+- Local check 2026-12-22 (g++ 13, `-O3`): `ms_ui_test` all 618 checks pass;
+  the shell frame at 390x844 dp / density 3 is 680x1471 px (scale 1.743) and
+  rasterises in about 90 ms on the test VM (editor) / 85 ms (Home); the plain
+  preview path is byte-identical to before the `blend()` fast path. No Android
+  SDK/NDK/JDK in this VM: the APK was not built or run here; CI builds
+  `libmotionstudio_ui.so` and the Kotlin sources.
+- Previews: `shots/android-shell-home.png`, `shots/android-shell-edit.png`
+  (shell frame at 680x1471, downscaled copies `-390.png`) (gitignored).
+
 ### Next steps
 
-1. **Android shell**: NativeActivity + EGL/GLES backend + input (touch,
-   keyboard text via `InputConnection`), move the fonts into assets, drop the
-   WebView and the Vite/npm Gradle tasks, then delete `src/` TS/JS. The shell
-   calls `set_ui_engine_dirs()`, hands picked file paths to `open_path` /
-   `save_project(path)`, and uploads the `viewer` image as a texture.
+1. **Android shell, remaining work**: run the shell on a device / emulator
+   (touch feel, soft keyboard, pickers, Back, rotation, insets); replace the
+   CPU raster + textured-quad presenter with a per-command GLES renderer (the
+   raster is the frame-time cost: about 90 ms per redraw on the test VM at
+   680x1471, more on a phone); make the native UI the only launcher and drop
+   the WebView, the Vite/npm Gradle tasks, then delete `src/` TS/JS; add the
+   screens the web UI still owns (export, real media import) before the
+   switch.
 2. **Engine rendering coverage**: the renderer now applies rotation, tint and
    the node graph (preview and viewer render). Next: map the audio mixer
    fields to the mix, give the Transform / Merge nodes their missing knobs

@@ -10,12 +10,17 @@
 //                 [--scope 0..3] [--preset N] [--surface 0|1]
 //                 [--tap X,Y ...] [--type TEXT] [--backspaces N]
 //                 [--open FILE] [--save FILE] [--undo N]  (state bridge)
+//                 [--density D]  (render through the Android shell path:
+//                                 ui/ui_shell.cpp at device density D)
 //
-// Writes width*height*4 raw RGBA bytes. Convert with
+// Writes width*height*4 raw RGBA bytes (shell mode: the shell frame size). Convert with
 //   python3 native/python/tools/rgba_to_png.py /tmp/ui.rgba W H out.png
 #include "ms_ui.hpp"
+#include "ms_ui_shell.hpp"
 #include "../ui/ui_internal.hpp"
 #include <algorithm>
+#include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <memory>
@@ -38,8 +43,10 @@ int main(int argc, char** argv) {
   int undo_count = 0;
   bool inspector = false;
   int menu_layer = -1;
+  float density_cli = 0.f;
   std::vector<std::pair<float, float>> taps;
-  App app;
+  Shell shell;
+  App& app = shell.app;
 
   for (int i = 1; i < argc; ++i) {
     const std::string a = argv[i];
@@ -107,6 +114,8 @@ int main(int argc, char** argv) {
       save_path = next();
     } else if (a == "--undo") {
       undo_count = std::atoi(next().c_str());
+    } else if (a == "--density") {
+      density_cli = std::stof(next());
     } else if (a == "--tap") {
       const std::string s = next();
       const size_t comma = s.find(',');
@@ -152,23 +161,77 @@ int main(int argc, char** argv) {
     app.layout(list, static_cast<float>(width), static_cast<float>(height));
   }
 
+  int out_w = width, out_h = height;
+  const uint8_t* pixels = nullptr;
+  size_t stride = 0;
   ImageBuffer img;
-  if (!img.allocate(width, height, PixelFormat::RGBA8)) {
-    std::fprintf(stderr, "cannot allocate %dx%d\n", width, height);
-    return 1;
+  double shell_ms = -1.0;
+  if (density_cli > 0.f) {
+    // Android shell path: bounded frame raster at the device density.
+    shell_resize(shell, static_cast<int>(std::lround(width * density_cli)),
+                 static_cast<int>(std::lround(height * density_cli)), density_cli);
+    const auto t0 = std::chrono::steady_clock::now();
+    const bool ok = shell_render(shell);
+    shell_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    if (!ok || !shell.frame.valid()) {
+      std::fprintf(stderr, "shell render failed\n");
+      return 1;
+    }
+    out_w = shell.frame_w;
+    out_h = shell.frame_h;
+    pixels = shell.frame.data();
+    stride = shell.frame.stride();
+  } else {
+    if (!img.allocate(width, height, PixelFormat::RGBA8)) {
+      std::fprintf(stderr, "cannot allocate %dx%d\n", width, height);
+      return 1;
+    }
+    img.clear(0.f, 0.f, 0.f, 1.f);
+    render_software(list, img);
+    pixels = img.data();
+    stride = img.stride();
   }
-  img.clear(0.f, 0.f, 0.f, 1.f);
-  render_software(list, img);
 
   FILE* f = std::fopen(out.c_str(), "wb");
   if (!f) {
     std::fprintf(stderr, "cannot write %s\n", out.c_str());
     return 1;
   }
-  for (int y = 0; y < height; ++y)
-    std::fwrite(img.data() + static_cast<size_t>(y) * img.stride(), 1,
-                static_cast<size_t>(width) * 4, f);
+  for (int y = 0; y < out_h; ++y)
+    std::fwrite(pixels + static_cast<size_t>(y) * stride, 1,
+                static_cast<size_t>(out_w) * 4, f);
   std::fclose(f);
+  if (shell_ms >= 0.0) {
+    // Separate timing: the pure draw-list raster (no layout, no engine frame).
+    DrawList sc;
+    scale_draw_list(shell.list, shell.render_scale, sc);
+    ImageBuffer probe;
+    probe.allocate(shell.frame_w, shell.frame_h, PixelFormat::RGBA8);
+    const auto r0 = std::chrono::steady_clock::now();
+    render_software(sc, probe);
+    const double raster_ms =
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - r0).count();
+    std::printf("shell: scale=%.3f frame=%dx%d total=%.1fms raster=%.1fms cmds=%zu\n",
+                static_cast<double>(shell.render_scale), out_w, out_h, shell_ms, raster_ms,
+                sc.cmds.size());
+    // Per command-type cost of the raster (kept in the tool: it is how the
+    // Android shell raster budget was chosen).
+    double by_type[12] = {0};
+    int count[12] = {0};
+    for (const DrawCmd& c : sc.cmds) {
+      DrawList one;
+      one.cmds.push_back(c);
+      const auto c0 = std::chrono::steady_clock::now();
+      render_software(one, probe);
+      by_type[static_cast<int>(c.type)] +=
+          std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - c0).count();
+      ++count[static_cast<int>(c.type)];
+    }
+    std::printf("shell cost: rect=%.0f(%d) rrect=%.0f(%d) rrectstroke=%.0f(%d) circle=%.0f(%d) ring=%.0f(%d) line=%.0f(%d) text=%.0f(%d) image=%.0f(%d)\n",
+                by_type[0], count[0], by_type[1] + by_type[2], count[1] + count[2],
+                by_type[3], count[3], by_type[4], count[4], by_type[5], count[5],
+                by_type[6], count[6], by_type[8], count[8], by_type[9], count[9]);
+  }
 
   const std::shared_ptr<const UiImage> frame = ui_image("viewer");
   std::printf("screen=%d sheet=%d theme=%s commands=%zu hits=%zu title=\"%s\" name=\"%s\" inspector=%d menu=%d ws=%d scope=%d preset=%d surface=%d scroll=%.0f/%.0f layers=%zu viewer=%dx%d dirty=%d path=\"%s\" notice=\"%s\" -> %s (%dx%d)\n",
@@ -179,6 +242,6 @@ int main(int argc, char** argv) {
               app.script_preset, app.script_surface, static_cast<double>(app.page_scroll),
               static_cast<double>(app.page_scroll_max), app.layers.size(),
               frame ? frame->width : 0, frame ? frame->height : 0, app.project_dirty ? 1 : 0,
-              app.project_path.c_str(), app.bridge_notice.c_str(), out.c_str(), width, height);
+              app.project_path.c_str(), app.bridge_notice.c_str(), out.c_str(), out_w, out_h);
   return 0;
 }

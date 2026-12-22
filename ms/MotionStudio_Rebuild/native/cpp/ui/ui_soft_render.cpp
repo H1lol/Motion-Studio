@@ -10,7 +10,15 @@ inline float clamp01(float v) { return v < 0.f ? 0.f : (v > 1.f ? 1.f : v); }
 
 inline void blend(uint8_t* p, float r, float g, float b, float cov) {
   if (cov <= 0.f) return;
-  if (cov > 1.f) cov = 1.f;
+  if (cov >= 1.f) {
+    // Fully opaque pixel: the over-operator reduces to the source colour. Same
+    // rounding as the general path, without the divisions and alpha reads.
+    p[0] = static_cast<uint8_t>(std::lround(clamp01(r) * 255.f));
+    p[1] = static_cast<uint8_t>(std::lround(clamp01(g) * 255.f));
+    p[2] = static_cast<uint8_t>(std::lround(clamp01(b) * 255.f));
+    p[3] = 255;
+    return;
+  }
   const float da = p[3] / 255.f;
   const float oa = cov + da * (1.f - cov);
   if (oa <= 0.f) return;

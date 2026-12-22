@@ -1,0 +1,90 @@
+package com.motionstudio.app.nativeui
+
+import android.util.Log
+import android.view.Surface
+
+/**
+ * JNI binding to `libmotionstudio_ui.so`: the native C++ phone UI.
+ *
+ * The portable shell (native/cpp/ui/ui_shell.cpp) owns the App, lays it out and
+ * rasterises the frame; the EGL/GLES presenter (native/cpp/ms_ui_egl.cpp) shows
+ * that frame on the Surface; ms_ui_jni.cpp connects both to this class.
+ *
+ * Every native call runs on the UI thread inside the JNI call (touch, text,
+ * timer tick). Native code calls the @JvmStatic callbacks below back on the
+ * same thread to ask for the system file picker, to hand a saved project to the
+ * picked document, or to show / hide the soft keyboard.
+ */
+object NativeUi {
+
+    /** False when `libmotionstudio_ui.so` could not be loaded. */
+    val available: Boolean = try {
+        System.loadLibrary("motionstudio_ui")
+        true
+    } catch (t: Throwable) {
+        Log.e("MotionStudio", "native UI library failed to load", t)
+        false
+    }
+
+    /** Set by the activity while it is alive. */
+    @Volatile
+    var host: Host? = null
+
+    /** Android side of the requests the native shell makes. */
+    interface Host {
+        /** kind: 1 open, 2 import, 3 save. */
+        fun onPickRequest(kind: Int)
+        fun onKeyboard(show: Boolean)
+        fun onSaveDone(path: String)
+    }
+
+    // ---- called from Kotlin (UI thread) ------------------------------------
+
+    external fun nativeStart(
+        surface: Surface,
+        width: Int,
+        height: Int,
+        density: Float,
+        fontsDir: String,
+        textDir: String,
+        looksDir: String,
+    ): Boolean
+
+    external fun nativeResize(width: Int, height: Int, density: Float)
+    external fun nativeStop()
+
+    /** action: 0 down, 1 move, 2 up / cancel. Pixels of the surface. */
+    external fun nativePointer(action: Int, x: Float, y: Float)
+
+    /** Typed text (UTF-8); "\n" is Enter. */
+    external fun nativeText(text: String)
+
+    /** 0 backspace, 1 enter, 2 escape / back. Returns true when the app handled it. */
+    external fun nativeKey(key: Int): Boolean
+
+    /** File picker result: a plain file path, or "" when the picker was cancelled. */
+    external fun nativePicked(path: String): Boolean
+
+    /** One timer step (playback, long-press timer, queued redraw). */
+    external fun nativeTick()
+
+    /** True while the app still needs timer ticks. */
+    external fun nativeAnimating(): Boolean
+
+    // ---- called from native (same UI thread) -------------------------------
+
+    @JvmStatic
+    fun onPickRequest(kind: Int) {
+        host?.onPickRequest(kind)
+    }
+
+    @JvmStatic
+    fun onKeyboard(show: Boolean) {
+        host?.onKeyboard(show)
+    }
+
+    @JvmStatic
+    fun onSaveDone(path: String) {
+        host?.onSaveDone(path)
+    }
+}

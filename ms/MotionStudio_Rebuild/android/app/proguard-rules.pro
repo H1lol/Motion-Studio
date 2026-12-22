@@ -7,6 +7,12 @@
     native <methods>;
 }
 
+# Native C++ UI screen (libmotionstudio_ui.so): its JNI entry points and the
+# @JvmStatic callbacks (onPickRequest / onKeyboard / onSaveDone) are looked up
+# by name from C++, so neither class may be renamed or stripped.
+-keep class com.motionstudio.app.nativeui.NativeUi { *; }
+-keep class com.motionstudio.app.nativeui.NativeUiActivity { *; }
+
 # JavascriptInterface methods are discovered by name from the WebView. If R8
 # renames them the bridge silently breaks on release builds.
 -keepclassmembers class com.motionstudio.app.MainActivity$EngineBridge {

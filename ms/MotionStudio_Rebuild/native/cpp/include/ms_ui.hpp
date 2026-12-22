@@ -192,6 +192,12 @@ void render_software(const DrawList& list, ImageBuffer& target);
 enum class Screen : uint8_t { Home, Editor };
 enum class Sheet : uint8_t { None, NewProject, Settings };
 
+/** A file the platform layer must ask the user for with its file picker.
+ *  The host sees the request, shows the picker and hands the result back with
+ *  `App::open_path` / `open_project()` / `save_project(path)` (the shell in
+ *  ms_ui_shell.hpp does this). */
+enum class Pick : uint8_t { None = 0, Open, Import, Save };
+
 /** Editor workspaces. Export is opened by the top-bar button, not a tab. */
 enum class Workspace : uint8_t {
   Edit,
@@ -526,6 +532,11 @@ class App {
   std::string open_path;        // .msproj path the file picker gave the host
   std::string bridge_notice;    // last open / save / undo message shown in the viewer
   bool project_dirty = false;   // edits since the last open / save
+  Pick pick_request = Pick::None;  // file picker the host must show (see Pick)
+  // Set by a successful save_project(path); the host takes it with
+  // shell_take_save() (for example to copy the file to a picked document).
+  bool save_done = false;
+  std::string save_done_path;
 
   // Frame output.
   std::vector<Hit> hits;
@@ -548,6 +559,9 @@ class App {
 
   /** Advances playback (seconds). The platform calls this once per frame. */
   void tick(float dt);
+  /** True while the app still needs timer ticks: playback runs or a clip
+   *  long-press is being timed. The host can sleep when this is false. */
+  bool animating() const { return is_playing || tl_press_pending_; }
 
   /** Applies an action directly (used by tests and hardware keys). */
   void dispatch(int action, int param = 0);

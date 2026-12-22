@@ -1,0 +1,173 @@
+#include "ms_ui_shell.hpp"
+#include "ui_bridge.hpp"
+#include <algorithm>
+#include <cmath>
+
+namespace ms {
+namespace ui {
+
+void shell_set_asset_dirs(const std::string& ui_fonts, const std::string& text_fonts,
+                          const std::string& looks) {
+  set_ui_font_dir(ui_fonts);
+  set_ui_engine_dirs(text_fonts, looks);
+}
+
+void shell_resize(Shell& s, int w_px, int h_px, float density) {
+  if (w_px <= 0 || h_px <= 0) return;
+  if (!(density > 0.1f) || !std::isfinite(density)) density = 1.f;
+  s.view_w = w_px;
+  s.view_h = h_px;
+  s.density = density;
+  s.dp_w = static_cast<float>(w_px) / density;
+  s.dp_h = static_cast<float>(h_px) / density;
+  // The frame is rasterised at the device density while that stays inside the
+  // pixel budget; a denser screen gets a smaller frame that GL scales up.
+  const float dp_area = std::max(1.f, s.dp_w * s.dp_h);
+  const float cap = std::sqrt(static_cast<float>(kShellMaxPixels) / dp_area);
+  s.render_scale = std::max(1.f, std::min(density, cap));
+  s.app.needs_frame = true;
+  s.app.ws_show_active = true;
+}
+
+bool shell_pointer_down(Shell& s, float x_px, float y_px) {
+  return s.app.pointer_down(x_px / s.density, y_px / s.density);
+}
+
+bool shell_pointer_move(Shell& s, float x_px, float y_px) {
+  return s.app.pointer_move(x_px / s.density, y_px / s.density);
+}
+
+bool shell_pointer_up(Shell& s, float x_px, float y_px) {
+  return s.app.pointer_up(x_px / s.density, y_px / s.density);
+}
+
+void shell_text(Shell& s, const std::string& utf8) { s.app.type_text(utf8); }
+
+bool shell_key(Shell& s, int key) {
+  if (key == 0) {
+    s.app.key_backspace();
+    return true;
+  }
+  if (key == 1) {
+    s.app.type_text("\n");
+    return true;
+  }
+  if (key == 2) {
+    // Escape / back is handled unless the app is already on Home with no sheet.
+    const bool was_home = s.app.screen == Screen::Home && s.app.sheet == Sheet::None;
+    s.app.key_escape();
+    return !was_home;
+  }
+  return false;
+}
+
+bool shell_animating(const Shell& s) { return s.app.animating(); }
+
+bool shell_tick(Shell& s, double dt_seconds) {
+  const float dt = static_cast<float>(std::clamp(dt_seconds, 0.0, 0.25));
+  if (dt > 0.f) s.app.tick(dt);
+  return shell_animating(s);
+}
+
+bool shell_render(Shell& s) {
+  if (s.dp_w <= 0.f || s.dp_h <= 0.f) return false;
+  if (!s.app.needs_frame && s.rendered && s.frame.valid()) return false;
+  s.list.clear();
+  s.app.layout(s.list, s.dp_w, s.dp_h);
+  const int fw = std::max(1, static_cast<int>(std::lround(s.dp_w * s.render_scale)));
+  const int fh = std::max(1, static_cast<int>(std::lround(s.dp_h * s.render_scale)));
+  if (!s.frame.allocate(fw, fh, PixelFormat::RGBA8)) return false;
+  s.frame.clear(0.f, 0.f, 0.f, 1.f);
+  DrawList scaled;
+  scale_draw_list(s.list, s.render_scale, scaled);
+  render_software(scaled, s.frame);
+  s.frame_w = fw;
+  s.frame_h = fh;
+  s.rendered = true;
+  return true;
+}
+
+bool shell_save_file(Shell& s, const std::string& path) {
+  s.app.pick_request = Pick::None;
+  if (path.empty()) {
+    s.app.bridge_notice = "No file picked.";
+    s.app.needs_frame = true;
+    return false;
+  }
+  return s.app.save_project(path);
+}
+
+bool shell_pick_result(Shell& s, const std::string& path) {
+  App& a = s.app;
+  const Pick req = a.pick_request;
+  a.pick_request = Pick::None;
+  if (path.empty()) {
+    a.bridge_notice = "No file picked.";
+    a.needs_frame = true;
+    return false;
+  }
+  if (req == Pick::Save) return shell_save_file(s, path);
+  bool ok = false;
+  a.open_path = path;
+  if (req == Pick::Import) {
+    if (a.screen == Screen::Home) {
+      a.dispatch(ActHomeImport);
+      ok = a.open_path.empty();
+    } else {
+      ok = a.import_file(path);
+    }
+  } else {
+    if (a.screen == Screen::Home) {
+      a.dispatch(ActHomeOpen);
+      ok = a.open_path.empty();
+    } else {
+      ok = a.open_project(path);
+    }
+  }
+  // A failed open keeps the path out of the next tap, like a successful one.
+  a.open_path.clear();
+  return ok;
+}
+
+int shell_pick_request(const Shell& s) { return static_cast<int>(s.app.pick_request); }
+
+bool shell_take_save(Shell& s, std::string* path) {
+  if (!s.app.save_done) return false;
+  if (path) *path = s.app.save_done_path;
+  s.app.save_done = false;
+  s.app.save_done_path.clear();
+  return true;
+}
+
+bool shell_wants_keyboard(const Shell& s) {
+  const App& a = s.app;
+  if (a.sheet == Sheet::NewProject) return a.name_focused();
+  return a.screen == Screen::Editor && a.sheet == Sheet::None &&
+         a.workspace == Workspace::Script && (a.script_focus || a.term_focus);
+}
+
+void scale_draw_list(const DrawList& in, float s, DrawList& out) {
+  out.clear();
+  if (s == 1.f) {
+    out.cmds = in.cmds;
+    return;
+  }
+  out.cmds.reserve(in.cmds.size());
+  for (const DrawCmd& c : in.cmds) {
+    DrawCmd d = c;
+    d.rect = {c.rect.x * s, c.rect.y * s, c.rect.w * s, c.rect.h * s};
+    d.radius = c.radius * s;
+    d.stroke = c.stroke * s;
+    d.ax = c.ax * s;
+    d.ay = c.ay * s;
+    d.bx = c.bx * s;
+    d.by = c.by * s;
+    d.size = c.size * s;
+    d.tracking = c.tracking * s;
+    d.box_width = c.box_width * s;
+    out.cmds.push_back(std::move(d));
+  }
+}
+
+}  // namespace ui
+}  // namespace ms

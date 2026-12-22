@@ -33,6 +33,24 @@
             </intent-filter>
         </activity>
 
+        <!-- Native C++ UI screen: SurfaceView + EGL/GLES presenter + JNI glue in
+             libmotionstudio_ui.so (see native/cpp/ui/ui_shell.cpp and
+             app/src/main/cpp/ms_ui_*.cpp). The WebView screen above stays the
+             default launcher until the native screens cover the whole app;
+             this entry opens the native UI from the launcher on a device. -->
+        <activity
+            android:name=".nativeui.NativeUiActivity"
+            android:exported="true"
+            android:label="Motion Studio Native"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density"
+            android:windowSoftInputMode="adjustResize|stateHidden"
+            android:theme="@style/Theme.MotionStudio">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
         <!-- Lets the WebView hand an exported MP4 to the system share sheet
              without world-readable files. Paths are defined in res/xml/file_paths.xml. -->
         <provider

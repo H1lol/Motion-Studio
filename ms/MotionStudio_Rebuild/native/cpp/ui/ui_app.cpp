@@ -67,12 +67,17 @@ bool App::import_file(const std::string& path) {
 
 bool App::save_project(const std::string& path) {
   const bool ok = bridge_save(*this, path);
+  if (ok) {
+    save_done = true;
+    save_done_path = path;
+  }
   needs_frame = true;
   return ok;
 }
 
 bool App::save_project() {
   if (project_path.empty()) {
+    pick_request = Pick::Save;
     bridge_notice = "Save needs a file path from the file picker.";
     needs_frame = true;
     return false;
@@ -1251,6 +1256,7 @@ void App::dispatch(int action, int param) {
         const std::string path = open_path;
         open_project(path);
       } else {
+        pick_request = Pick::Open;
         bridge_notice = "Open needs a project path from the file picker.";
       }
       break;
@@ -1259,6 +1265,7 @@ void App::dispatch(int action, int param) {
         const std::string path = open_path;
         import_file(path);
       } else {
+        pick_request = Pick::Import;
         bridge_notice = "Import needs a file path from the file picker.";
         needs_frame = true;
       }

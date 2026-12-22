@@ -97,6 +97,7 @@ foreach(f
     ui/ui_audio.cpp
     ui/ui_script.cpp
     ui/ui_bridge.cpp
+    ui/ui_shell.cpp
     ui/ui_app.cpp
     ui/ui_soft_render.cpp)
   if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/${f})

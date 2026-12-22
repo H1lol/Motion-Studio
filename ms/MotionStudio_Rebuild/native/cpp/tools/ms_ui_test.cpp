@@ -2,6 +2,7 @@
 #include "ms_ui.hpp"
 #include "../ui/ui_internal.hpp"
 #include "../ui/ui_bridge.hpp"
+#include "ms_ui_shell.hpp"
 #include "ms_interop.hpp"
 #include <cmath>
 #include <cstdio>
@@ -2459,6 +2460,174 @@ int main() {
     std::remove(stl_path.c_str());
     std::remove(glb_path.c_str());
     std::remove(kpath.c_str());
+  }
+
+  // --------------------------------------------------------- Android shell ---
+  // Portable host shell (ui/ui_shell.cpp): surface pixels -> dp input, bounded
+  // frame raster, open / import / save through picked paths, keyboard state.
+  {
+    auto frame_ink = [](const Shell& s) -> long long {
+      if (!s.frame.valid()) return -1;
+      long long sum = 0;
+      const uint8_t* p = s.frame.data();
+      const size_t n = static_cast<size_t>(s.frame.stride()) * static_cast<size_t>(s.frame.height());
+      for (size_t i = 0; i < n; i += 97) sum += p[i];
+      return sum;
+    };
+    auto tap_hit = [](Shell& s, int action) {
+      for (const Hit& h : s.app.hits) {
+        if (h.action != action) continue;
+        const float x = h.rect.cx() * s.density;
+        const float y = h.rect.cy() * s.density;
+        shell_pointer_down(s, x, y);
+        shell_pointer_up(s, x, y);
+        return true;
+      }
+      return false;
+    };
+
+    // ---- geometry: density 3 phone, frame stays inside the pixel budget ----
+    Shell sh;
+    CHECK(shell_render(sh) == false, "no frame before the surface has a size");
+    shell_resize(sh, 1080, 2340, 3.f);
+    CHECK(std::fabs(sh.dp_w - 360.f) < 0.01f && std::fabs(sh.dp_h - 780.f) < 0.01f,
+          "surface pixels map to dp with the display density");
+    CHECK(sh.render_scale <= sh.density && sh.render_scale >= 1.f,
+          "raster scale is the density capped for the pixel budget");
+    CHECK(shell_render(sh), "first shell frame renders");
+    const long long fw_px = static_cast<long long>(sh.frame_w) * sh.frame_h;
+    CHECK(sh.rendered && sh.frame.valid() && sh.frame_w > 360 && sh.frame_h > 780 &&
+              fw_px <= kShellMaxPixels + 4096,
+          "shell frame is a bounded RGBA image larger than 1 pixel per dp");
+    CHECK(sh.frame.width() == sh.frame_w && sh.frame.height() == sh.frame_h,
+          "frame buffer matches the reported frame size");
+    const long long ink0 = frame_ink(sh);
+    CHECK(ink0 > 0, "shell frame has drawn pixels");
+    CHECK(!shell_render(sh), "an unchanged app does not rasterise again");
+    CHECK(sh.list.cmds.size() > 5, "shell layout produced draw commands");
+
+    // ---- touch in surface pixels reaches the dp hit targets ----
+    CHECK(tap_hit(sh, ActHomeCreate), "Home has the New Project tap target");
+    CHECK(sh.app.sheet == Sheet::NewProject, "a tap in surface pixels opens the New Project sheet");
+    CHECK(shell_wants_keyboard(sh), "New Project name field asks for the soft keyboard");
+    shell_text(sh, " My Clip");
+    CHECK(sh.app.project_name == "Untitled Project My Clip", "typed text reaches the name field");
+    CHECK(shell_key(sh, 0), "backspace is handled");
+    CHECK(sh.app.project_name == "Untitled Project My Cli", "backspace removes one character");
+    CHECK(shell_key(sh, 2) && sh.app.sheet == Sheet::None, "escape closes the sheet");
+    CHECK(!shell_wants_keyboard(sh), "closing the sheet hides the soft keyboard");
+    CHECK(shell_render(sh), "frame redraws after input");
+
+    // ---- template, playback timer and animation flag ----
+    sh.app.dispatch(ActTemplate, 0);
+    shell_resize(sh, 1080, 2340, 3.f);
+    CHECK(shell_render(sh) && sh.app.screen == Screen::Editor, "editor frame renders in the shell");
+    const long long ink1 = frame_ink(sh);
+    CHECK(ink1 != ink0, "editor frame differs from the Home frame");
+    CHECK(!shell_animating(sh), "a paused editor does not ask for timer ticks");
+    sh.app.seek(0.f);
+    sh.app.dispatch(ActPlayToggle);
+    CHECK(shell_animating(sh), "playback asks for timer ticks");
+    shell_tick(sh, 0.033);
+    CHECK(std::fabs(sh.app.current_time - 0.033f) < 0.002f, "a tick advances the playhead");
+    CHECK(shell_render(sh), "playback tick redraws the frame");
+    sh.app.dispatch(ActPlayToggle);
+    CHECK(!shell_animating(sh), "pausing stops the timer ticks");
+
+    // ---- save: the shell asks for a picker, then saves to the picked path ----
+    const std::string spath = "/tmp/ms_ui_test_shell.msproj";
+    std::remove(spath.c_str());
+    CHECK(!sh.app.save_project(), "save without a path asks the host for a picker");
+    CHECK(shell_pick_request(sh) == static_cast<int>(Pick::Save), "pick request is Save");
+    CHECK(shell_pick_result(sh, spath), "the picked path saves the project");
+    CHECK(sh.app.project_path == spath && !sh.app.project_dirty, "saved path is recorded as the project path");
+    {
+      std::string written;
+      CHECK(shell_take_save(sh, &written) && written == spath, "the host is handed the path that was written");
+      CHECK(!shell_take_save(sh, &written), "a save hand-back happens once");
+      std::ifstream f(spath, std::ios::binary);
+      CHECK(f.good(), "the saved file exists on disk");
+    }
+    // A later save without a picker (path already known) also hands the file back.
+    sh.app.dispatch(ActLayerDelete, 1);
+    CHECK(sh.app.project_dirty, "an edit marks the project dirty");
+    CHECK(sh.app.save_project(), "a known path saves directly");
+    {
+      std::string written;
+      CHECK(shell_take_save(sh, &written) && written == spath,
+            "a direct save hands the written path back to the host");
+    }
+
+    // ---- open: Home Open asks for a picker, the picked file opens ----
+    {
+      Shell open;
+      shell_resize(open, 1080, 2340, 3.f);
+      shell_render(open);
+      CHECK(open.app.screen == Screen::Home, "a new shell starts on Home");
+      open.app.dispatch(ActHomeOpen);
+      CHECK(shell_pick_request(open) == static_cast<int>(Pick::Open), "Home Open asks for a picker");
+      CHECK(shell_pick_result(open, spath), "the picked project path opens");
+      CHECK(open.app.screen == Screen::Editor && open.app.project_path == spath &&
+                open.app.open_path.empty() && open.app.pick_request == Pick::None,
+            "opened file is in the editor with a clean pick request");
+      CHECK(shell_render(open) && open.frame.valid(), "the opened project renders in the shell");
+    }
+    // ---- import: Home Import asks for a picker; cancel leaves a notice ----
+    {
+      Shell imp;
+      shell_resize(imp, 1080, 2340, 3.f);
+      shell_render(imp);
+      imp.app.dispatch(ActHomeImport);
+      CHECK(shell_pick_request(imp) == static_cast<int>(Pick::Import), "Home Import asks for a picker");
+      CHECK(!shell_pick_result(imp, ""), "a cancelled picker opens nothing");
+      CHECK(imp.app.pick_request == Pick::None && imp.app.screen == Screen::Home &&
+                imp.app.bridge_notice == "No file picked.",
+            "a cancelled picker clears the request and shows a notice");
+      imp.app.dispatch(ActHomeImport);
+      CHECK(shell_pick_result(imp, spath) && imp.app.screen == Screen::Editor,
+            "a picked .msproj imports through the picker result");
+    }
+
+    // ---- keyboard: Script focus wants the soft keyboard, Enter and back ----
+    {
+      sh.app.workspace = Workspace::Script;
+      sh.app.script_surface = 1;
+      sh.app.term_focus = true;
+      CHECK(shell_wants_keyboard(sh), "terminal focus asks for the soft keyboard");
+      const size_t before = sh.app.term_input.size();
+      shell_text(sh, "help");
+      CHECK(sh.app.term_input.size() == before + 4, "typed text reaches the terminal input");
+      const size_t entries = sh.app.term_entries.size();
+      CHECK(shell_key(sh, 1) && sh.app.term_entries.size() > entries,
+            "Enter from the keyboard runs the terminal command");
+      sh.app.term_focus = false;
+      CHECK(!shell_wants_keyboard(sh), "lost focus hides the soft keyboard");
+      sh.app.workspace = Workspace::Edit;
+      CHECK(shell_key(sh, 2) && sh.app.screen == Screen::Home, "escape from the editor goes Home");
+      CHECK(!shell_key(sh, 2), "escape on Home is not handled, so the host may close the screen");
+    }
+
+    // ---- draw-list scaling for the GL texture ----
+    {
+      DrawList dp, px;
+      dp.rect({10.f, 20.f, 30.f, 40.f}, white(1.f));
+      dp.round_rect({1.f, 2.f, 3.f, 4.f}, 5.f, white(1.f));
+      dp.text({0.f, 0.f, 100.f, 20.f}, "Hi", 12.f, white(1.f), FontRole::Mono);
+      scale_draw_list(dp, 2.5f, px);
+      CHECK(px.cmds.size() == dp.cmds.size(), "scaling keeps every command");
+      CHECK(std::fabs(px.cmds[0].rect.x - 25.f) < 0.01f && std::fabs(px.cmds[0].rect.w - 75.f) < 0.01f &&
+                std::fabs(px.cmds[1].radius - 12.5f) < 0.01f &&
+                std::fabs(px.cmds[2].size - 30.f) < 0.01f && px.cmds[2].text == "Hi",
+            "scaling maps rects, radii and text sizes from dp to pixels");
+      DrawList same;
+      scale_draw_list(dp, 1.f, same);
+      CHECK(same.cmds.size() == dp.cmds.size() &&
+                std::fabs(same.cmds[0].rect.x - 10.f) < 0.001f,
+            "scale 1 copies the draw list unchanged");
+    }
+    std::remove(spath.c_str());
+    std::remove((spath + ".bak").c_str());
+    std::remove((spath + ".tmp").c_str());
   }
 
   std::printf(g_fail == 0 ? "ms_ui_test: all checks passed\n" : "ms_ui_test: %d FAILED\n", g_fail);
