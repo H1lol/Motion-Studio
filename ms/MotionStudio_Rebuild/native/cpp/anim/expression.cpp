@@ -1,5 +1,6 @@
 #include "ms_expression.hpp"
 #include <cctype>
+#include <cstdint>
 #include <cmath>
 #include <cstdlib>
 #include <limits>
