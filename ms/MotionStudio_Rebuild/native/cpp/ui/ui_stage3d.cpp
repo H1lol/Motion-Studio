@@ -99,14 +99,13 @@ void layout_stage3d(App& app, DrawList& dl, const Theme& t, float w, float h, fl
     const Rect r{sx, y + (r2 - 28.f) * 0.5f, sh_w[i], 28.f};
     const bool active = app.shading_mode == i;
     if (active) {
-      dl.round_rect(r, 9.f, with_alpha(t.accent, t.dark ? 0.22f : 0.14f));
-      dl.round_rect_stroke(r, 9.f, with_alpha(t.accent, 0.6f), 1.f);
+      dl.round_rect_grad(r, 9.f, t.accent, mix(t.accent, white(), t.dark ? 0.26f : 0.10f));
     } else {
       dl.round_rect(r, 9.f, t.chip);
       dl.round_rect_stroke(r, 9.f, t.line_soft, 1.f);
     }
     dl.text(r, elide(dl, kShadeNames[i], sh_s, FontRole::Semibold, r.w - 6.f), sh_s,
-            active ? t.accent : t.text_muted, FontRole::Semibold, Align::Center,
+            active ? t.accent_fg : t.text_muted, FontRole::Semibold, Align::Center,
             TextAnchor::Middle, 1.f);
     app.hits.push_back({{r.x - 1.f, y, r.w + 2.f, r2}, ActShading, i});
     sx += sh_w[i] + sgap;
@@ -139,10 +138,43 @@ void layout_stage3d(App& app, DrawList& dl, const Theme& t, float w, float h, fl
     const float gy = horizon + (vp.bottom() - horizon) * f * f;
     dl.line(vp.x, gy, vp.right(), gy, with_alpha(t.accent, 0.10f), 1.f);
   }
-  // Axis marks.
-  dl.line(vp.cx(), vp.y + 10.f, vp.cx(), vp.y + 24.f, hex(0x34d399), 1.6f);
-  dl.line(vp.cx(), vp.y + 10.f, vp.cx() + 12.f, vp.y + 17.f, hex(0xf43f5e), 1.6f);
-  dl.line(vp.cx(), vp.y + 10.f, vp.cx() - 10.f, vp.y + 19.f, hex(0x60a5fa), 1.6f);
+  // Navigation gizmo (top right): pivot ring with three coloured axis balls.
+  {
+    const float gx = vp.right() - 32.f, gy = vp.y + 34.f;
+    const float yaw = app.orbit_yaw * 0.02f;
+    dl.ring(gx, gy, 19.f, 1.f, white(0.14f));
+    struct AxisEnd {
+      float ax, ay;
+      Colour c;
+      const char* label;
+    };
+    const AxisEnd axes[3] = {
+        {std::cos(yaw) * 15.f, -15.f, hex(0x10b981), "Y"},
+        {15.f, std::sin(yaw) * 6.f, hex(0xf43f5e), "X"},
+        {-std::cos(yaw) * 13.f, 10.f, hex(0x60a5fa), "Z"},
+    };
+    for (const AxisEnd& a : axes)
+      dl.line(gx, gy, gx + a.ax, gy + a.ay, with_alpha(a.c, 0.85f), 1.4f);
+    for (const AxisEnd& a : axes) {
+      const float ex = gx + a.ax, ey = gy + a.ay;
+      dl.circle(gx, gy, 2.2f, white(0.55f));
+      dl.circle(ex, ey, 6.4f, a.c);
+      dl.text({ex - 8.f, ey - 6.2f, 16.f, 12.4f}, a.label, fs(6.5f), hex(0x0b0f18),
+              FontRole::Bold, Align::Center, TextAnchor::Middle, 1.f);
+    }
+  }
+  // Viewport label (top left): view name and the active shading mode.
+  {
+    const std::string vlabel = std::string("User Perspective \xC2\xB7 ") +
+                               kShadeNames[std::clamp(app.shading_mode, 0, 3)];
+    const float ls = fs(8.5f);
+    const float lw = dl.text_width(vlabel, ls, FontRole::Medium);
+    const Rect lp{vp.x + 8.f, vp.y + 8.f, lw + 16.f, 20.f};
+    dl.round_rect(lp, 7.f, with_alpha(t.panel, 0.72f));
+    dl.round_rect_stroke(lp, 7.f, t.line_soft, 1.f);
+    dl.text(lp, vlabel, ls, t.text_muted, FontRole::Medium, Align::Center, TextAnchor::Middle,
+            1.f);
+  }
 
   const int nl = static_cast<int>(app.layers.size());
   if (nl == 0) {

@@ -41,6 +41,9 @@ enum class Icon : uint8_t {
   Unlink,
   Undo,
   Save,
+  Plug,
+  Sun,
+  Moon,
 };
 
 /** Draws a stroke icon centred inside `box`. `weight` is the stroke width. */
@@ -91,6 +94,8 @@ void layout_inspector(App& app, DrawList& dl, const Theme& t, float w, float h, 
                       float dock_h);
 /** Clip long-press popup (Duplicate, Split at Playhead, Ripple Delete, Delete). */
 void layout_clip_menu(App& app, DrawList& dl, const Theme& t, float w, float h);
+/** Plugins bottom sheet: built-in effect modules and installed .msp plugins. */
+void layout_plugins_sheet(App& app, DrawList& dl, const Theme& t, float w, float h);
 
 // ------------------------------------------- workspace layouts (Step 5) ----
 // Layouts live in ui_nodes.cpp, ui_stage3d.cpp, ui_color.cpp, ui_audio.cpp

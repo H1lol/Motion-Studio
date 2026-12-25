@@ -70,6 +70,8 @@ int main(int argc, char** argv) {
         app.sheet = Sheet::NewProject;
       else if (s == "settings")
         app.sheet = Sheet::Settings;
+      else if (s == "plugins")
+        app.sheet = Sheet::Plugins;
     } else if (a == "--title") {
       app.project_title = next();
     } else if (a == "--ws") {

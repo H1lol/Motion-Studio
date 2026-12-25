@@ -388,13 +388,21 @@ void layout_nodes(App& app, DrawList& dl, const Theme& t, float w, float h, floa
   const float title_w = dl.text_width("Node Graph", fs(12.5f), FontRole::Semibold);
 
   const float chip_s = fs(10.5f), chip_h = 30.f;
-  const float add_w = 9.f + 12.f + 4.f + dl.text_width("Add", chip_s, FontRole::Semibold) + 10.f;
+  const float add_tw = dl.text_width("Add", chip_s, FontRole::Semibold);
+  const float add_w = 11.f + 13.f + 5.f + add_tw + 8.f;
   const Rect add_r{w - 10.f - add_w, top + (bar_h - chip_h) * 0.5f, add_w, chip_h};
-  const float lay_w = 9.f + 12.f + 4.f + dl.text_width("Layout", chip_s, FontRole::Semibold) + 10.f;
+  const float lay_w = 9.f + 13.f + 4.f + dl.text_width("Layout", chip_s, FontRole::Semibold) + 10.f;
   const Rect lay_r{add_r.x - 6.f - lay_w, top + (bar_h - chip_h) * 0.5f, lay_w, chip_h};
-  chip_button(dl, add_r, "Add", chip_s, t, true, app.node_add_menu, static_cast<int>(Icon::Plus));
-  chip_button(dl, lay_r, "Layout", chip_s, t, false, false, static_cast<int>(Icon::Layers));
+  // Add: filled accent pill with the plus icon (open state gets a soft ring).
+  dl.round_rect_grad(add_r, 10.f, t.accent, mix(t.accent, white(), t.dark ? 0.26f : 0.10f));
+  if (app.node_add_menu)
+    dl.round_rect_stroke({add_r.x - 2.f, add_r.y - 2.f, add_r.w + 4.f, add_r.h + 4.f}, 12.f,
+                         with_alpha(t.accent, 0.45f), 1.f);
+  draw_icon(dl, Icon::Plus, {add_r.x + 11.f, add_r.cy() - 6.5f, 13.f, 13.f}, t.accent_fg, 2.2f);
+  dl.text({add_r.x + 11.f + 13.f + 5.f, add_r.y, add_tw + 6.f, add_r.h}, "Add", chip_s,
+          t.accent_fg, FontRole::Semibold, Align::Left, TextAnchor::Middle, 1.f);
   app.hits.push_back({{add_r.x - 3.f, top, add_r.w + 6.f, bar_h}, ActNodeAddMenu, 0});
+  chip_button(dl, lay_r, "Layout", chip_s, t, false, false, static_cast<int>(Icon::Layers));
   app.hits.push_back({{lay_r.x - 3.f, top, lay_r.w + 6.f, bar_h}, ActNodeAutoLayout, 0});
 
   const std::string counts =
@@ -436,13 +444,22 @@ void layout_nodes(App& app, DrawList& dl, const Theme& t, float w, float h, floa
 
   dl.rect(canvas, t.viewer_bg);
   dl.push_clip(canvas);
-  const Colour grid_c = t.dark ? white(0.035f) : with_alpha(t.border, 0.22f);
-  for (float gx = canvas.x + 28.f; gx < canvas.right(); gx += 28.f)
-    dl.line(gx, canvas.y, gx, canvas.bottom(), grid_c, 1.f);
-  for (float gy = canvas.y + 28.f; gy < canvas.bottom(); gy += 28.f)
-    dl.line(canvas.x, gy, canvas.right(), gy, grid_c, 1.f);
+  // Dot grid, like a node editor backdrop: one dot every 26 dp, larger every
+  // fourth dot in both directions.
+  {
+    const Colour dot_c = t.dark ? white(0.13f) : with_alpha(t.border_strong, 0.55f);
+    const Colour dot_c2 = t.dark ? white(0.24f) : with_alpha(t.border_strong, 0.9f);
+    int row = 0;
+    for (float gy = canvas.y + 16.f; gy < canvas.bottom(); gy += 26.f, ++row) {
+      int col = 0;
+      for (float gx = canvas.x + 16.f; gx < canvas.right(); gx += 26.f, ++col) {
+        const bool major = (row % 4 == 0) && (col % 4 == 0);
+        dl.circle(gx, gy, major ? 1.3f : 0.8f, major ? dot_c2 : dot_c);
+      }
+    }
+  }
 
-  // Edges under the cards.
+  // Edges under the cards: coloured by the source node category.
   for (const GraphEdge& e : app.edges) {
     const int fi = node_index_of(app, e.from_id);
     const int ti = node_index_of(app, e.to_id);
@@ -452,21 +469,24 @@ void layout_nodes(App& app, DrawList& dl, const Theme& t, float w, float h, floa
     const float x1 = fr.right(), y1 = fr.y + 32.f;
     const float x2 = tr.x, y2 = tr.y + 32.f + static_cast<float>(std::clamp(e.to_port, 0, 1)) * 14.f;
     const float c1x = (x1 + x2) * 0.5f;
-    const Colour ec = (app.node_link_from == fi) ? t.accent : with_alpha(t.border_strong, 0.95f);
+    const Colour src = node_colour(app.nodes[static_cast<size_t>(fi)].category);
+    const Colour ec =
+        (app.node_link_from == fi) ? t.accent : with_alpha(mix(src, white(), 0.15f), 0.9f);
     float px = x1, py = y1;
-    for (int s = 1; s <= 12; ++s) {
-      const float u = static_cast<float>(s) / 12.f;
+    for (int s = 1; s <= 14; ++s) {
+      const float u = static_cast<float>(s) / 14.f;
       const float v = 1.f - u;
       const float qx = v * v * v * x1 + 3.f * v * v * u * c1x + 3.f * v * u * u * c1x + u * u * u * x2;
       const float qy = v * v * v * y1 + 3.f * v * v * u * y1 + 3.f * v * u * u * y2 + u * u * u * y2;
-      dl.line(px, py, qx, qy, ec, 1.6f);
+      dl.line(px, py, qx, qy, ec, 2.f);
       px = qx;
       py = qy;
     }
-    dl.circle(x2, y2, 2.6f, ec);
   }
 
-  // Cards and hits.
+  // Cards and hits: coloured title band, round colour sockets, drop shadow.
+  const float head_h = 22.f;
+  const Colour sock_c = hex(0xfacc15);  // colour socket, in the style of a node editor
   for (int i = 0; i < n; ++i) {
     const GraphNode& node = app.nodes[static_cast<size_t>(i)];
     const Rect r = node_screen_rect(app, node);
@@ -474,24 +494,35 @@ void layout_nodes(App& app, DrawList& dl, const Theme& t, float w, float h, floa
     const float na = node.bypassed ? 0.55f : 1.f;
     const bool selected = i == app.selected_node;
     const Colour accent = node_colour(node.category);
-    dl.round_rect(r, 9.f, with_alpha(t.panel, na));
-    dl.round_rect({r.x, r.y, r.w, 24.f}, 9.f, with_alpha(t.panel_alt, na));
-    dl.rect({r.x, r.y + 13.f, r.w, 11.f}, with_alpha(t.panel_alt, na));
-    dl.round_rect_stroke(r, 9.f, selected ? t.accent : with_alpha(t.border_strong, na),
-                         selected ? 1.6f : 1.f);
-    dl.circle(r.x + 11.f, r.y + 12.f, 3.f, with_alpha(accent, na));
-    dl.text({r.x + 18.f, r.y, r.w - 24.f, 24.f},
-            elide(dl, node.title, fs(9.5f), FontRole::Semibold, r.w - 24.f), fs(9.5f),
-            with_alpha(t.text, na), FontRole::Semibold, Align::Left, TextAnchor::Middle, 1.f);
+    const Colour body = t.dark ? mix(t.panel, black(), 0.12f) : t.panel;
+    const Colour head_fill = mix(t.dark ? t.panel_alt : t.surface, accent, t.dark ? 0.70f : 0.62f);
+    const Colour socket_bg = with_alpha(t.dark ? hex(0x0b0f18) : hex(0xffffff), na);
+
+    dl.round_rect({r.x + 1.f, r.y + 3.f, r.w, r.h}, 10.f, black(t.dark ? 0.34f : 0.12f));
+    dl.round_rect(r, 10.f, with_alpha(body, na));
+    dl.round_rect({r.x, r.y, r.w, head_h}, 10.f, with_alpha(head_fill, na));
+    dl.rect({r.x, r.y + head_h - 9.f, r.w, 9.f}, with_alpha(head_fill, na));
+    dl.rect({r.x, r.y + head_h, r.w, 1.f}, with_alpha(black(0.35f), na));
+    dl.round_rect_stroke(r, 10.f, selected ? t.accent : with_alpha(accent, na * 0.55f),
+                         selected ? 2.f : 1.f);
+    if (selected)
+      dl.round_rect_stroke({r.x - 2.f, r.y - 2.f, r.w + 4.f, r.h + 4.f}, 12.f,
+                           with_alpha(t.accent, 0.28f), 1.f);
+    dl.circle(r.x + 10.f, r.y + head_h * 0.5f, 3.f, with_alpha(white(0.92f), na));
+    dl.text({r.x + 17.f, r.y, r.w - 22.f, head_h},
+            elide(dl, node.title, fs(9.5f), FontRole::Semibold, r.w - 22.f), fs(9.5f),
+            with_alpha(white(0.98f), na), FontRole::Semibold, Align::Left, TextAnchor::Middle,
+            1.f);
 
     const int nports = std::min(2, static_cast<int>(node.inputs.size()));
     for (int p = 0; p < nports; ++p) {
       const float py = r.y + 32.f + static_cast<float>(p) * 14.f;
       const bool conn = input_connected(app, node.id, p);
-      const Colour pc = conn ? t.accent : with_alpha(t.border_strong, na);
-      dl.circle(r.x + 5.f, py, 2.8f, conn ? t.accent : with_alpha(t.viewer_bg, na));
-      dl.ring(r.x + 5.f, py, 2.8f, 1.2f, pc);
-      dl.text({r.x + 11.f, py - 7.f, r.w - 40.f, 14.f},
+      const Colour ring_c = with_alpha(sock_c, na * (conn ? 1.f : 0.85f));
+      dl.circle(r.x + 5.f, py, 3.4f, socket_bg);
+      if (conn) dl.circle(r.x + 5.f, py, 2.9f, ring_c);
+      else dl.ring(r.x + 5.f, py, 2.9f, 1.5f, ring_c);
+      dl.text({r.x + 12.f, py - 7.f, r.w - 40.f, 14.f},
               elide(dl, node.inputs[static_cast<size_t>(p)], fs(8.f), FontRole::Mono, r.w - 40.f),
               fs(8.f), with_alpha(t.text_muted, na), FontRole::Mono, Align::Left,
               TextAnchor::Middle, 1.f);
@@ -499,14 +530,15 @@ void layout_nodes(App& app, DrawList& dl, const Theme& t, float w, float h, floa
     if (!node.outputs.empty()) {
       const float py = r.y + 32.f;
       const bool from_here = app.node_link_from == i;
-      dl.circle(r.right() - 5.f, py, 2.8f, from_here ? t.accent : with_alpha(t.text_dim, na));
-      dl.text({r.x + 8.f, py - 7.f, r.w - 22.f, 14.f}, node.outputs[0], fs(8.f),
+      dl.circle(r.right() - 5.f, py, 3.4f, socket_bg);
+      dl.circle(r.right() - 5.f, py, 2.9f, from_here ? t.accent : with_alpha(sock_c, na));
+      dl.text({r.x + 8.f, py - 7.f, r.w - 20.f, 14.f}, node.outputs[0], fs(8.f),
               with_alpha(t.text_muted, na), FontRole::Mono, Align::Right, TextAnchor::Middle,
               1.f);
     }
     if (node.bypassed) {
-      dl.round_rect({r.right() - 30.f, r.y + 6.f, 24.f, 12.f}, 6.f, with_alpha(t.viewer_bg, 0.8f));
-      dl.text({r.right() - 30.f, r.y + 6.f, 24.f, 12.f}, "OFF", fs(7.f), t.text_dim,
+      dl.round_rect({r.right() - 30.f, r.y + 6.f, 24.f, 11.f}, 5.5f, with_alpha(t.viewer_bg, 0.85f));
+      dl.text({r.right() - 30.f, r.y + 6.f, 24.f, 11.f}, "OFF", fs(6.5f), t.text_dim,
               FontRole::Mono, Align::Center, TextAnchor::Middle, 1.f);
     }
 

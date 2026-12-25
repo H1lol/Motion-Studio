@@ -501,6 +501,51 @@ commands (rounded rects, gradients, lines, rings, glows, text) and records
 - Previews: `shots/android-shell-home.png`, `shots/android-shell-edit.png`
   (shell frame at 680x1471, downscaled copies `-390.png`) (gitignored).
 
+### Step 12 — UI polish pass (2026-12-25)
+
+Visual upgrade of the native C++ UI, with node-editor and 3D-viewport
+conventions borrowed from desktop tools (Blender-style node cards, node
+dot grid, colour sockets, navigation gizmo, filled active buttons).
+
+- Icons (`ui_internal.hpp`, `ui_icons.cpp`): new stroke icons `Plug` (puzzle),
+  `Sun`, `Moon`.
+- Home (`ui_home.cpp`): a Plugins button sits left of the settings gear and
+  opens the new Plugins sheet; the New Project and Create Project buttons now
+  draw a plus icon instead of a text "+"; the primary button gets a soft
+  accent under-glow and a top highlight line.
+- Plugins sheet (`Sheet::Plugins`, `ActHomePlugins`, `ui_sheet.cpp`): lists
+  the built-in effect modules that ship in the engine grouped into 8 packs
+  (Blur & Sharpen, Color, Stylize, Keying, Distort, Screen FX, Motion & Looks,
+  Channel; 40 modules, ids matching `effects/cpu_effects*`), then installed
+  `.msp` plugins from `MspRegistry::instance().list()` (empty state when none).
+  Row height adapts to the screen height; blurbs hide on short screens.
+- Settings sheet (`ui_sheet.cpp`): theme segment has Moon / Sun icons, the
+  active half is a filled accent pill; new ABOUT card with the logo, app name
+  and `Native C++ UI · GPL-3.0`.
+- Editor top bar (`ui_editor.cpp`): new settings gear (opens the same Studio
+  settings sheet) left of Undo; Back 34 dp, logo 24 dp, icon buttons 32 dp so
+  the project title still fits on a 390 dp screen. The active workspace tab is
+  now a filled accent pill with dark ink instead of a tinted outline.
+- Timeline (`ui_timeline.cpp`): Curves chip has the curve icon; clips have a
+  rounded body, a lighter tag stripe, a top sheen line, stronger fill on the
+  selected clip, rounded trim grips, brighter keyframe diamonds; selected row
+  gets an accent edge; the playhead shows a time bubble on the ruler
+  (clamped inside the track area).
+- Node graph (`ui_nodes.cpp`): dot grid backdrop; cards have a drop shadow, a
+  category-coloured title band with white title, an accent outline plus halo
+  when selected; sockets are yellow colour sockets (filled when connected,
+  ring when open); edges are coloured by the source node category and 2 dp
+  thick; the Add button is a filled accent pill with the plus icon (ring when
+  the menu is open).
+- 3D workspace (`ui_stage3d.cpp`): navigation gizmo in the viewport corner
+  (ring, axis lines, X/Y/Z balls that tilt with the orbit), a
+  `User Perspective · <shading>` label pill top-left, and a filled accent
+  pill for the active shading chip.
+- Tool: `ms_ui_preview --sheet plugins`; `shots/ui_*.png` previews (gitignored).
+- Check: `ms_ui_test` all 618 checks pass; previews checked at 390x844 in dark
+  and light themes. No Android SDK here: the APK still needs a CI build and a
+  device look at the new screens.
+
 ### Next steps
 
 1. **Android shell, remaining work**: run the shell on a device / emulator

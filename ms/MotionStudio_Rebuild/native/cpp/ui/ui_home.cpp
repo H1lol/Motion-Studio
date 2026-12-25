@@ -29,11 +29,19 @@ void layout_home(App& app, DrawList& dl, float w, float h) {
   dl.text({logo.right() + 8.f, 0, 200.f, bar_h}, "MotionStudio", fs(13.5f), t.text,
           FontRole::Bold, Align::Left, TextAnchor::Middle, 1.f, -0.1f);
 
-  Rect gear{w - 14.f - 34.f, (bar_h - 34.f) * 0.5f, 34.f, 34.f};
-  dl.round_rect(gear, 11.f, t.chip);
-  dl.round_rect_stroke(gear, 11.f, t.line, 1.f);
-  draw_icon(dl, Icon::Gear, gear.inset(8.f), t.text, 1.5f);
+  const float top_btn = 36.f;
+  const Rect gear{w - 12.f - top_btn, (bar_h - top_btn) * 0.5f, top_btn, top_btn};
+  dl.round_rect(gear, 12.f, t.chip);
+  dl.round_rect_stroke(gear, 12.f, t.line, 1.f);
+  draw_icon(dl, Icon::Gear, gear.inset(9.f), t.text, 1.5f);
   app.hits.push_back({gear, ActHomeSettings, 0});
+
+  // Plugins button: opens the Plugins sheet (built-in modules + .msp plugins).
+  const Rect plug{gear.x - 6.f - top_btn, gear.y, top_btn, top_btn};
+  dl.round_rect(plug, 12.f, t.chip);
+  dl.round_rect_stroke(plug, 12.f, t.line, 1.f);
+  draw_icon(dl, Icon::Plug, plug.inset(9.f), t.text, 1.5f);
+  app.hits.push_back({plug, ActHomePlugins, 0});
 
   // -------------------------------------------------------------- column ---
   const float side = 12.f;
@@ -85,12 +93,24 @@ void layout_home(App& app, DrawList& dl, float w, float h) {
   dl.text({content_x, p_y, content_w, p_h}, para, p_size, t.text_muted, FontRole::Body,
           Align::Left, TextAnchor::Top, p_ls, 0.f, content_w);
 
-  // Primary action: New Project (spans the card width).
+  // Primary action: New Project (spans the card width), with a plus icon.
   const Rect new_btn{content_x, np_y, content_w, btn_h};
+  dl.round_rect({new_btn.x, new_btn.y + 4.f, new_btn.w, new_btn.h}, 13.f,
+                with_alpha(t.accent, t.dark ? 0.20f : 0.16f));
   dl.round_rect_grad(new_btn, 13.f, t.accent,
                      mix(t.accent, white(), t.dark ? 0.30f : 0.10f));
-  dl.text(new_btn, "+ New Project", fs(14.f), t.accent_fg, FontRole::Semibold, Align::Center,
-          TextAnchor::Middle, 1.f);
+  dl.round_rect_stroke({new_btn.x, new_btn.y, new_btn.w, 1.f}, 0.f,
+                       with_alpha(white(), t.dark ? 0.35f : 0.25f), 1.f);
+  {
+    const float nl_s = fs(14.f);
+    const float nl_tw = dl.text_width("New Project", nl_s, FontRole::Semibold);
+    const float ni = 16.f;
+    const float nstart = new_btn.x + (new_btn.w - (ni + 7.f + nl_tw)) * 0.5f;
+    draw_icon(dl, Icon::Plus, {nstart, new_btn.y + (btn_h - ni) * 0.5f, ni, ni}, t.accent_fg,
+              2.3f);
+    dl.text({nstart + ni + 7.f, new_btn.y, nl_tw + 8.f, btn_h}, "New Project", nl_s, t.accent_fg,
+            FontRole::Semibold, Align::Left, TextAnchor::Middle, 1.f);
+  }
   app.hits.push_back({new_btn, ActOpenNewProject, 0});
 
   // Secondary row: Open | Import Media.
@@ -196,14 +216,20 @@ void layout_home(App& app, DrawList& dl, float w, float h) {
 
   const char* l1 = "Create Project";
   const char* l2 = "Import Media";
-  const float w1 = dl.text_width(l1, fs(13.f), FontRole::Semibold) + 34.f;
+  const float l1_tw = dl.text_width(l1, fs(13.f), FontRole::Semibold);
+  const float w1 = 14.f + 6.f + l1_tw + 30.f;
   const float w2 = dl.text_width(l2, fs(13.f), FontRole::Medium) + 34.f;
   float bx = card.cx() - (w1 + 8.f + w2) * 0.5f;
   const Rect create_btn{bx, yy, w1, btn_h};
   dl.round_rect_grad(create_btn, 12.f, t.accent,
                      mix(t.accent, white(), t.dark ? 0.30f : 0.10f));
-  dl.text(create_btn, l1, fs(13.f), t.accent_fg, FontRole::Semibold, Align::Center,
-          TextAnchor::Middle, 1.f);
+  {
+    const float gx = create_btn.x + (w1 - (14.f + 6.f + l1_tw)) * 0.5f;
+    draw_icon(dl, Icon::Plus, {gx, create_btn.y + (btn_h - 14.f) * 0.5f, 14.f, 14.f},
+              t.accent_fg, 2.1f);
+    dl.text({gx + 20.f, create_btn.y, l1_tw + 6.f, btn_h}, l1, fs(13.f), t.accent_fg,
+            FontRole::Semibold, Align::Left, TextAnchor::Middle, 1.f);
+  }
   app.hits.push_back({create_btn, ActHomeCreate, 0});
   bx += w1 + 8.f;
   const Rect imp_btn{bx, yy, w2, btn_h};

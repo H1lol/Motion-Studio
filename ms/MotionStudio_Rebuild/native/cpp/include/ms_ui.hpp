@@ -190,7 +190,7 @@ void render_software(const DrawList& list, ImageBuffer& target);
 // -------------------------------------------------------------------- app ---
 
 enum class Screen : uint8_t { Home, Editor };
-enum class Sheet : uint8_t { None, NewProject, Settings };
+enum class Sheet : uint8_t { None, NewProject, Settings, Plugins };
 
 /** A file the platform layer must ask the user for with its file picker.
  *  The host sees the request, shows the picker and hands the result back with
@@ -406,6 +406,7 @@ enum Action : int {
   ActUndo,              // undo the last edit through the engine snapshot
   ActRedo,              // redo the last undone edit
   ActSave,              // save the open project to its path
+  ActHomePlugins,       // open the Plugins sheet (Home top bar)
 };
 
 /** A slider row registered by a workspace layout for drag input. */

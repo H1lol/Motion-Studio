@@ -338,14 +338,14 @@ void layout_editor(App& app, DrawList& dl, float w, float h) {
   dl.rect({0, 0, w, bar_h}, with_alpha(t.panel, 0.96f));
   dl.line(0, bar_h, w, bar_h, t.line, 1.f);
 
-  const Rect back{12.f, (bar_h - 36.f) * 0.5f, 36.f, 36.f};
+  const Rect back{12.f, (bar_h - 34.f) * 0.5f, 34.f, 34.f};
   dl.round_rect(back, 11.f, t.chip);
   dl.round_rect_stroke(back, 11.f, t.line, 1.f);
   draw_icon(dl, Icon::ArrowLeft, back.inset(8.f), t.text, 1.8f);
-  app.hits.push_back({{back.x - 4.f, (bar_h - 44.f) * 0.5f, 44.f, 44.f}, ActBackHome, 0});
+  app.hits.push_back({{back.x - 4.f, (bar_h - 44.f) * 0.5f, 42.f, 44.f}, ActBackHome, 0});
 
-  const float logo_sz = 26.f;
-  const Rect logo{back.right() + 8.f, (bar_h - logo_sz) * 0.5f, logo_sz, logo_sz};
+  const float logo_sz = 24.f;
+  const Rect logo{back.right() + 6.f, (bar_h - logo_sz) * 0.5f, logo_sz, logo_sz};
   dl.image(logo, "logo", 6.f, 1.f);
 
   const bool exporting = app.workspace == Workspace::Export;
@@ -362,25 +362,32 @@ void layout_editor(App& app, DrawList& dl, float w, float h) {
           t.accent_fg, FontRole::Semibold, Align::Left, TextAnchor::Middle, 1.f);
   app.hits.push_back({{exp_btn.x, (bar_h - 44.f) * 0.5f, exp_w, 44.f}, ActExport, 0});
 
-  // Save and Undo (state bridge): square icon buttons left of Export.
-  const float ib = 34.f, igap = 4.f;
+  // Save, Undo and Settings (state bridge): square icon buttons left of Export.
+  const float ib = 32.f, igap = 3.f;
   const float icon_y = (bar_h - ib) * 0.5f;
   const float hit_y = (bar_h - 44.f) * 0.5f;
   const Rect save_btn{exp_btn.x - 4.f - ib, icon_y, ib, ib};
   dl.round_rect(save_btn, 10.f, t.chip);
   dl.round_rect_stroke(save_btn, 10.f, t.line, 1.f);
   draw_icon(dl, Icon::Save, save_btn.inset(7.f), t.text_muted, 1.7f);
-  app.hits.push_back({{save_btn.x - 3.f, hit_y, ib + 6.f, 44.f}, ActSave, 0});
+  app.hits.push_back({{save_btn.x - 5.f, hit_y, ib + 10.f, 44.f}, ActSave, 0});
 
   const Rect undo_btn{save_btn.x - igap - ib, icon_y, ib, ib};
   const bool can_undo = app.can_undo();
   dl.round_rect(undo_btn, 10.f, t.chip);
   dl.round_rect_stroke(undo_btn, 10.f, t.line, 1.f);
   draw_icon(dl, Icon::Undo, undo_btn.inset(7.f), can_undo ? t.text : t.text_dim, 1.7f);
-  app.hits.push_back({{undo_btn.x - 3.f, hit_y, ib + 6.f, 44.f}, ActUndo, 0});
+  app.hits.push_back({{undo_btn.x - 5.f, hit_y, ib + 10.f, 44.f}, ActUndo, 0});
 
-  const float title_x = logo.right() + 8.f;
-  const float title_w = std::max(20.f, undo_btn.x - 8.f - title_x);
+  // Settings: opens the Studio settings sheet (theme and info), like Home.
+  const Rect gear_btn{undo_btn.x - igap - ib, icon_y, ib, ib};
+  dl.round_rect(gear_btn, 10.f, t.chip);
+  dl.round_rect_stroke(gear_btn, 10.f, t.line, 1.f);
+  draw_icon(dl, Icon::Gear, gear_btn.inset(7.f), t.text_muted, 1.6f);
+  app.hits.push_back({{gear_btn.x - 5.f, hit_y, ib + 10.f, 44.f}, ActHomeSettings, 0});
+
+  const float title_x = logo.right() + 6.f;
+  const float title_w = std::max(20.f, gear_btn.x - 7.f - title_x);
   // The dot marks unsaved edits.
   const std::string shown_title =
       app.project_dirty ? app.project_title + " \xE2\x80\xA2" : app.project_title;
@@ -428,13 +435,14 @@ void layout_editor(App& app, DrawList& dl, float w, float h) {
     const Rect r{geom[i].x - scroll, ws_y + 4.f, geom[i].w, 38.f};
     if (r.right() < -8.f || r.x > w + 8.f) continue;
     if (active) {
-      dl.round_rect(r, 10.f, with_alpha(t.accent, t.dark ? 0.22f : 0.14f));
-      dl.round_rect_stroke(r, 10.f, with_alpha(t.accent, 0.55f), 1.f);
+      // Active tab: filled accent pill with dark ink, like a tool header button.
+      dl.round_rect_grad(r, 11.f, t.accent,
+                         mix(t.accent, white(), t.dark ? 0.26f : 0.10f));
     }
-    const Colour fg = active ? t.text : t.text_muted;
+    const Colour fg = active ? t.accent_fg : t.text_muted;
     draw_icon(dl, kTabs[i].icon,
-              {r.x + tab_pad, r.y + (r.h - tab_icon) * 0.5f, tab_icon, tab_icon},
-              active ? mix(t.accent, t.text, 0.35f) : t.text_muted, 1.6f);
+              {r.x + tab_pad, r.y + (r.h - tab_icon) * 0.5f, tab_icon, tab_icon}, fg,
+              active ? 1.9f : 1.6f);
     dl.text({r.x + tab_pad + tab_icon + 5.f, r.y, r.w - tab_pad * 2.f - tab_icon - 5.f, r.h},
             kTabs[i].label, fs(12.f), fg, active ? FontRole::Semibold : FontRole::Medium,
             Align::Left, TextAnchor::Middle, 1.f);

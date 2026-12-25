@@ -888,6 +888,9 @@ void App::dispatch(int action, int param) {
     case ActHomeSettings:
       sheet = Sheet::Settings;
       break;
+    case ActHomePlugins:
+      sheet = Sheet::Plugins;
+      break;
     case ActTemplate: {
       const auto& tpls = starter_templates();
       if (param >= 0 && param < static_cast<int>(tpls.size())) {

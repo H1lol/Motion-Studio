@@ -277,6 +277,48 @@ void draw_icon(DrawList& dl, Icon icon, Rect box, Colour c, float weight) {
       L(4.5f, 19.5f, 19.5f, 19.5f);
       L(19.5f, 19.5f, 19.5f, 15.5f);
       break;
+    case Icon::Plug: {
+      // Puzzle piece: body with a top tab and a side tab.
+      L(4.2f, 10.4f, 4.2f, 19.6f);
+      L(4.2f, 19.6f, 19.8f, 19.6f);
+      L(19.8f, 19.6f, 19.8f, 10.4f);
+      L(4.2f, 10.4f, 9.0f, 10.4f);
+      L(15.0f, 10.4f, 19.8f, 10.4f);
+      dl.ring(X(12.f), Y(7.6f), 3.0f * s, weight, c);
+      // Inner notch on the right edge.
+      dl.ring(X(20.2f), Y(15.f), 2.2f * s, weight, c);
+      break;
+    }
+    case Icon::Sun: {
+      dl.ring(X(12), Y(12), 4.2f * s, weight, c);
+      for (int k = 0; k < 8; ++k) {
+        const float a = static_cast<float>(k) * 0.78539816f;
+        const float ca = std::cos(a), sa = std::sin(a);
+        L(12 + ca * 6.6f, 12 + sa * 6.6f, 12 + ca * 9.2f, 12 + sa * 9.2f);
+      }
+      break;
+    }
+    case Icon::Moon: {
+      // Crescent: outer arc down the left, then the inner arc back up.
+      float px = 0.f, py = 0.f;
+      for (int k = 0; k <= 22; ++k) {
+        const float a = 1.0f + static_cast<float>(k) / 22.f * 4.283f;
+        const float qx = 12.f + std::cos(a) * 7.5f;
+        const float qy = 12.f + std::sin(a) * 7.5f;
+        if (k > 0) L(px, py, qx, qy);
+        px = qx;
+        py = qy;
+      }
+      for (int k = 0; k <= 22; ++k) {
+        const float a = -1.879f - static_cast<float>(k) / 22.f * 2.525f;
+        const float qx = 18.05f + std::cos(a) * 6.61f;
+        const float qy = 12.f + std::sin(a) * 6.61f;
+        L(px, py, qx, qy);
+        px = qx;
+        py = qy;
+      }
+      break;
+    }
   }
 }
 
