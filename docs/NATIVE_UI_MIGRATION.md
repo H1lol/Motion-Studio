@@ -546,6 +546,43 @@ dot grid, colour sockets, navigation gizmo, filled active buttons).
   and light themes. No Android SDK here: the APK still needs a CI build and a
   device look at the new screens.
 
+### Step 13 — Add layer + native expression engine (2026-12-25)
+
+UI:
+
+- Timeline header: a round accent `+` button left of the Curves chip adds a
+  text layer at the playhead (`ActLayerAdd` → `App::add_layer()`). The new
+  layer sits on top, is selected, lasts up to 3 s inside the comp, and carries
+  a short rise (Y 36 → 0, ease out) and fade-in (Opacity 0 → 100) so it moves
+  like a title from the first frame. A press pushes one undo step.
+
+Engine:
+
+- New keyframe expression engine `include/ms_expression.hpp`,
+  `anim/expression.cpp` (in `ms_core`). `Expression::parse()` builds a small
+  tree once; `eval(ExprVars)` runs per frame with no allocation. Grammar:
+  numbers (decimals, exponent), variables `time`/`t`, `value`/`v`, `frame`,
+  `fps`, `seed`, `pi`, `e`; operators `+ - * / % ^` (power, right
+  associative), comparisons, `&& || !`, ternary `a ? b : c`; functions sin,
+  cos, tan, asin, acos, atan, atan2, sqrt, abs, floor, ceil, round, sign, exp,
+  log, pow, min, max (lists), clamp, lerp, linear, ease, smoothstep, pingpong,
+  radians, degrees and `wiggle(seed[, freq, amp])` (seeded, deterministic sine
+  octaves). Parse errors carry a reason (`unknown name`, `missing ')'`, wrong
+  argument count, trailing text, depth limit); a domain error gives NaN.
+- Script workspace, preset 0 (Oscillating Pulse Expression) now runs on the
+  device: it parses `100 + sin(time * 3) * 10`, samples it 8 times a second
+  over the selected layer's clip and bakes the result into Scale keys (undo
+  step pushed first). The log reads
+  `Applied pulse expression to <layer>`. Presets 1, 3 and 4 still report that
+  the Python runtime is not connected.
+- New focused test `ms_expression_test` (58 checks: precedence, power,
+  functions, wiggle determinism and bounds, comparisons, ternary, parse and
+  domain errors, the one-shot `evaluate()` helper). Registered with CTest.
+- `ms_ui_test`: the quick strip / timeline checks are unchanged; the Script
+  block now checks that preset 0 bakes scale keys that follow the expression.
+  Checks: local build OK, `ms_expression_test` 58 ok, `ms_ui_test` all checks
+  passed, previews viewed (`shots/ui_edit2.png`, `shots/ui_script.png`).
+
 ### Next steps
 
 1. **Android shell, remaining work**: run the shell on a device / emulator

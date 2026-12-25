@@ -395,6 +395,7 @@ enum Action : int {
   ActGraphAddKey,  // add / update a keyframe at the playhead
   ActGraphReverse, // reverse the values of the property's keyframes
   ActLayerSelect,       // param = layer index (quick layer strip pill)
+  ActLayerAdd,          // add a text layer at the playhead (timeline header +)
   ActLayerDuplicate,    // param = layer index or -1 for the selected layer
   ActLayerDelete,       // param = layer index or -1 for the selected layer
   ActLayerRippleDelete, // param = layer index or -1 for the selected layer
@@ -698,6 +699,9 @@ class App {
   friend bool bridge_render_viewer(App&);
 
   void open_clip_menu(int layer_index, float x, float y);
+  /** Adds a text layer at the playhead (top of the layer list) with a short
+   *  rise and fade-in. Returns its index (0). */
+  int add_layer();
   void duplicate_layer(int index);
   void delete_layer(int index, bool ripple);
   bool split_layer(int index);

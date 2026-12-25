@@ -1459,14 +1459,26 @@ int main() {
       CHECK(sc.script_error.empty() && !sc.script_logs.empty(),
             "the cinema preset run logs its line without an error");
     }
-    // Cycle round to preset 0: it needs Python, so Run shows the error banner.
+    // Cycle round to preset 0: the native expression engine bakes its keys.
     for (int k = 0; k < 3; ++k) sc.dispatch(ActScriptPreset);
     CHECK(sc.script_preset == 0, "the preset chip wraps back to the first preset");
     sc.dispatch(ActScriptRun);
     sc.layout(sdl, W, H);
-    CHECK(!sc.script_error.empty() && !sc.script_logs.empty(),
-          "a Python preset run reports that the runtime is not connected yet");
+    CHECK(sc.script_error.empty() && !sc.script_logs.empty(),
+          "the pulse preset runs on the native expression engine");
     CHECK(has_text(sdl, "Layers in comp: 3"), "the pulse preset logs the layer count");
+    CHECK(has_text(sdl, "Applied pulse expression to Title"),
+          "the pulse preset logs the layer it animates");
+    CHECK(sc.selected_layer >= 0 &&
+              sc.layers[static_cast<size_t>(sc.selected_layer)]
+                      .keys[static_cast<size_t>(Prop::Scale)]
+                      .size() >= 12,
+          "the pulse preset bakes scale keys on the selected layer");
+    CHECK(sc.selected_layer >= 0 &&
+              std::fabs(sc.eval_prop(sc.selected_layer, static_cast<int>(Prop::Scale),
+                                     sc.layers[static_cast<size_t>(sc.selected_layer)].start + 0.5f) -
+                        (100.f + std::sin(1.5f) * 10.f)) < 0.05f,
+          "the baked scale keys follow the expression");
 
     // Terminal surface.
     {

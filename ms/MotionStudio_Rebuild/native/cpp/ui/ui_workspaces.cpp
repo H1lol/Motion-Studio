@@ -1,5 +1,6 @@
 #include "ui_internal.hpp"
 #include "ui_bridge.hpp"
+#include "ms_expression.hpp"
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -436,11 +437,51 @@ void App::run_script() {
       grade.lut_intensity = 75.f;
       script_logs.push_back("Applied Teal & Orange LUT + caption cue");
       break;
-    case 0:
+    case 0: {
+      // Native expression engine: bake "100 + sin(time * 3) * 10" into scale
+      // keys on the selected layer, eight samples a second.
       script_logs.push_back("Layers in comp: " + count);
-      script_error =
-          "Python runtime is not connected yet. The CPython step runs expressions and effects.";
+      if (layers.empty()) {
+        script_error = "Add a layer before running the pulse expression.";
+        break;
+      }
+      const int idx = std::clamp(selected_layer, 0, static_cast<int>(layers.size()) - 1);
+      Layer& l = layers[static_cast<size_t>(idx)];
+      const Expression pulse = Expression::parse("100 + sin(time * 3) * 10");
+      if (!pulse.valid()) {
+        script_error = "Expression error: " + pulse.error();
+        break;
+      }
+      ExprVars vars;
+      vars.fps = static_cast<double>(std::max(1, fps));
+      const int steps = std::max(2, static_cast<int>(std::ceil(l.duration * 8.f)));
+      std::vector<Keyframe> keys;
+      bool finite = true;
+      for (int i = 0; i <= steps; ++i) {
+        const float lt = l.duration * static_cast<float>(i) / static_cast<float>(steps);
+        vars.time = lt;
+        vars.frame = lt * static_cast<float>(vars.fps);
+        const double value = pulse.eval(vars);
+        if (!std::isfinite(value)) {
+          finite = false;
+          break;
+        }
+        Keyframe k;
+        k.time = l.start + lt;
+        k.value = static_cast<float>(value);
+        k.interp = Interp::Linear;
+        keys.push_back(k);
+      }
+      if (!finite) {
+        script_error = "The pulse expression gave no finite number.";
+        break;
+      }
+      bridge_push_undo(*this);
+      l.keys[static_cast<size_t>(Prop::Scale)] = std::move(keys);
+      selected_key = -1;
+      script_logs.push_back("Applied pulse expression to " + l.name);
       break;
+    }
     case 1:
       script_logs.push_back("Layers in comp: " + count);
       script_error =

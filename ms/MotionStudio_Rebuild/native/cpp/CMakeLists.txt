@@ -33,6 +33,7 @@ set(MS_CORE_SOURCES
   comp/mask.cpp
   comp/transform_ops.cpp
   anim/animation.cpp
+  anim/expression.cpp
   media/media_probe.cpp
   media/ffmpeg_io.cpp
   media/android_decode.cpp
@@ -201,6 +202,11 @@ target_link_libraries(ms_preview_quality_test PRIVATE motionstudio_native)
 target_include_directories(ms_preview_quality_test PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/include)
 
+add_executable(ms_expression_test tools/ms_expression_test.cpp)
+target_link_libraries(ms_expression_test PRIVATE ms_core)
+target_include_directories(ms_expression_test PRIVATE
+  ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/include)
+
 add_executable(ms_hit_test tools/ms_hit_test.cpp)
 target_link_libraries(ms_hit_test PRIVATE motionstudio_native)
 target_include_directories(ms_hit_test PRIVATE
@@ -308,6 +314,7 @@ add_test(NAME ms_proxy_test COMMAND ms_proxy_test)
 add_test(NAME ms_adjustment_test COMMAND ms_adjustment_test)
 add_test(NAME ms_parent_test COMMAND ms_parent_test)
 add_test(NAME ms_preview_quality_test COMMAND ms_preview_quality_test)
+add_test(NAME ms_expression_test COMMAND ms_expression_test)
 add_test(NAME ms_hit_test COMMAND ms_hit_test)
 add_test(NAME ms_mask_test COMMAND ms_mask_test)
 add_test(NAME ms_grade_test COMMAND ms_grade_test)

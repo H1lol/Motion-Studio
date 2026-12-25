@@ -283,7 +283,18 @@ void layout_timeline(App& app, DrawList& dl, const Theme& t, float w, float h, f
   const float curve_tw = dl.text_width(curves_label, curve_s, FontRole::Semibold);
   const float curve_iw = 13.f;
   const float curve_w = 9.f + curve_iw + 5.f + curve_tw + 11.f;
-  const Rect curves_chip{w - 10.f - curve_w, top + (head_h - 28.f) * 0.5f, curve_w, 28.f};
+  const float curve_x = w - 10.f - curve_w;
+  const Rect curves_chip{curve_x, top + (head_h - 28.f) * 0.5f, curve_w, 28.f};
+
+  // Add layer: a plus button left of the Curves chip.
+  {
+    const float plus_d = 28.f;
+    const Rect plus_r{curve_x - 6.f - plus_d, top + (head_h - plus_d) * 0.5f, plus_d, plus_d};
+    dl.round_rect_grad(plus_r, 9.f, t.accent, mix(t.accent, white(), t.dark ? 0.26f : 0.10f));
+    draw_icon(dl, Icon::Plus, {plus_r.cx() - 7.f, plus_r.cy() - 7.f, 14.f, 14.f}, t.accent_fg,
+              2.3f);
+    app.hits.push_back({{plus_r.x - 6.f, top, plus_d + 12.f, head_h}, ActLayerAdd, 0});
+  }
   dl.round_rect(curves_chip, 9.f, t.chip);
   dl.round_rect_stroke(curves_chip, 9.f, t.line, 1.f);
   draw_icon(dl, Icon::Activity,

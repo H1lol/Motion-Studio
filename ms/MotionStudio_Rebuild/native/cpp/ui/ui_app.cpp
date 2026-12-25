@@ -235,6 +235,38 @@ bool App::split_layer(int layer_index) {
   return true;
 }
 
+int App::add_layer() {
+  const float dur = static_cast<float>(std::max(1, duration));
+  Layer l;
+  int n = 1;
+  for (const Layer& o : layers) {
+    if (o.name.rfind("Title", 0) == 0) ++n;
+  }
+  l.name = n == 1 ? std::string("Title") : "Title " + std::to_string(n);
+  l.tag = 0x8b7cf6;
+  l.duration = std::min(3.f, dur);
+  const float fps_f = static_cast<float>(std::max(1, fps));
+  const float start = std::clamp(std::round(current_time * fps_f) / fps_f, 0.f,
+                                 std::max(0.f, dur - l.duration));
+  l.start = start;
+  // Short rise and fade-in so the new layer already moves like a title.
+  const float rise = std::min(0.5f, l.duration * 0.4f);
+  const float fade = std::min(0.35f, l.duration * 0.3f);
+  l.keys[static_cast<size_t>(Prop::Y)] = {{start, 36.f, Interp::EaseOut},
+                                         {start + rise, 0.f, Interp::Bezier},
+                                         {start + l.duration, 0.f, Interp::Hold}};
+  l.keys[static_cast<size_t>(Prop::Opacity)] = {
+      {start, 0.f, Interp::Linear},
+      {start + fade, 100.f, Interp::Bezier},
+      {start + l.duration, 100.f, Interp::Hold}};
+  layers.insert(layers.begin(), std::move(l));
+  selected_layer = 0;
+  selected_key = -1;
+  close_clip_menu();
+  needs_frame = true;
+  return 0;
+}
+
 void App::duplicate_layer(int index) {
   if (index < 0 || index >= static_cast<int>(layers.size())) return;
   Layer copy = layers[static_cast<size_t>(index)];
@@ -1055,6 +1087,10 @@ void App::dispatch(int action, int param) {
         selected_layer = param;
         selected_key = -1;
       }
+      break;
+    case ActLayerAdd:
+      bridge_push_undo(*this);
+      add_layer();
       break;
     case ActLayerDuplicate: {
       const int li = param >= 0 ? param : selected_layer;
