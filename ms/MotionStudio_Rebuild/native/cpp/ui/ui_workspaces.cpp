@@ -419,6 +419,43 @@ void App::set_ws_slider(int id, float value) {
 
 // ----------------------------------------------------------- script run -----
 
+namespace {
+
+/** Samples `src` eight times a second over the layer's clip and writes the
+ *  keys (composition time) into `out`. False with an `error` when the
+ *  expression does not parse or gives no finite number. */
+bool bake_expression(const Layer& l, const std::string& src, int fps,
+                     std::vector<Keyframe>* out, std::string* error) {
+  out->clear();
+  const Expression e = Expression::parse(src);
+  if (!e.valid()) {
+    *error = "Expression error: " + e.error();
+    return false;
+  }
+  ExprVars vars;
+  vars.fps = static_cast<double>(std::max(1, fps));
+  const int steps = std::max(2, static_cast<int>(std::ceil(l.duration * 8.f)));
+  for (int i = 0; i <= steps; ++i) {
+    const float lt = l.duration * static_cast<float>(i) / static_cast<float>(steps);
+    vars.time = lt;
+    vars.frame = lt * static_cast<float>(vars.fps);
+    const double value = e.eval(vars);
+    if (!std::isfinite(value)) {
+      *error = "The expression gave no finite number.";
+      out->clear();
+      return false;
+    }
+    Keyframe k;
+    k.time = l.start + lt;
+    k.value = static_cast<float>(value);
+    k.interp = Interp::Linear;
+    out->push_back(k);
+  }
+  return true;
+}
+
+}  // namespace
+
 void App::run_script() {
   script_error.clear();
   script_logs.clear();
@@ -447,35 +484,8 @@ void App::run_script() {
       }
       const int idx = std::clamp(selected_layer, 0, static_cast<int>(layers.size()) - 1);
       Layer& l = layers[static_cast<size_t>(idx)];
-      const Expression pulse = Expression::parse("100 + sin(time * 3) * 10");
-      if (!pulse.valid()) {
-        script_error = "Expression error: " + pulse.error();
-        break;
-      }
-      ExprVars vars;
-      vars.fps = static_cast<double>(std::max(1, fps));
-      const int steps = std::max(2, static_cast<int>(std::ceil(l.duration * 8.f)));
       std::vector<Keyframe> keys;
-      bool finite = true;
-      for (int i = 0; i <= steps; ++i) {
-        const float lt = l.duration * static_cast<float>(i) / static_cast<float>(steps);
-        vars.time = lt;
-        vars.frame = lt * static_cast<float>(vars.fps);
-        const double value = pulse.eval(vars);
-        if (!std::isfinite(value)) {
-          finite = false;
-          break;
-        }
-        Keyframe k;
-        k.time = l.start + lt;
-        k.value = static_cast<float>(value);
-        k.interp = Interp::Linear;
-        keys.push_back(k);
-      }
-      if (!finite) {
-        script_error = "The pulse expression gave no finite number.";
-        break;
-      }
+      if (!bake_expression(l, "100 + sin(time * 3) * 10", fps, &keys, &script_error)) break;
       bridge_push_undo(*this);
       l.keys[static_cast<size_t>(Prop::Scale)] = std::move(keys);
       selected_key = -1;
@@ -510,6 +520,14 @@ void App::run_terminal_command(const std::string& command) {
   const std::string line = command.substr(a, b - a + 1);
   term_entries.push_back({1, line});
   const std::string cmd = lower_ascii(line);
+  const size_t sep = line.find_first_of(" \t");
+  const std::string word = sep == std::string::npos ? cmd : lower_ascii(line.substr(0, sep));
+  std::string arg;
+  if (sep != std::string::npos) {
+    const size_t aa = line.find_first_not_of(" \t", sep + 1);
+    const size_t bb = line.find_last_not_of(" \t");
+    if (aa != std::string::npos) arg = line.substr(aa, bb - aa + 1);
+  }
   if (cmd == "clear") {
     term_entries.clear();
     needs_frame = true;
@@ -521,6 +539,78 @@ void App::run_terminal_command(const std::string& command) {
     term_entries.push_back({2, "layers \xE2\x80\x94 list the timeline clips"});
     term_entries.push_back({2, "project \xE2\x80\x94 show the project summary"});
     term_entries.push_back({2, "grade \xE2\x80\x94 show the colour grade"});
+    term_entries.push_back({2, "expr <math> \xE2\x80\x94 evaluate at the playhead"});
+    term_entries.push_back({2, "bake <prop> <math> \xE2\x80\x94 write expression keys"});
+  } else if (word == "expr") {
+    if (arg.empty()) {
+      term_entries.push_back({3, "Usage: expr <expression>  e.g. expr 100 + sin(time * 3) * 10"});
+    } else {
+      const Expression e = Expression::parse(arg);
+      if (!e.valid()) {
+        term_entries.push_back({3, "Expression error: " + e.error()});
+      } else {
+        ExprVars v;
+        v.fps = static_cast<double>(std::max(1, fps));
+        float lt = current_time;
+        if (!layers.empty()) {
+          const Layer& l = layers[static_cast<size_t>(
+              std::clamp(selected_layer, 0, static_cast<int>(layers.size()) - 1))];
+          lt = std::clamp(current_time, l.start, l.start + l.duration) - l.start;
+        }
+        v.time = lt;
+        v.frame = lt * static_cast<float>(v.fps);
+        const double r = e.eval(v);
+        char buf[160];
+        if (std::isfinite(r)) {
+          std::snprintf(buf, sizeof(buf), "= %.6g  (time %.2f s)", r, static_cast<double>(lt));
+          term_entries.push_back({2, buf});
+        } else {
+          term_entries.push_back({3, "The expression gave no finite number."});
+        }
+      }
+    }
+  } else if (word == "bake") {
+    // bake <prop> <expression>: prop is x, y, scale, rotation or opacity.
+    const size_t psep = arg.find_first_of(" \t");
+    const std::string prop_name =
+        psep == std::string::npos ? lower_ascii(arg) : lower_ascii(arg.substr(0, psep));
+    std::string src;
+    if (psep != std::string::npos) {
+      const size_t aa = arg.find_first_not_of(" \t", psep + 1);
+      if (aa != std::string::npos) src = arg.substr(aa);
+    }
+    int prop = -1;
+    if (prop_name == "x") {
+      prop = static_cast<int>(Prop::X);
+    } else if (prop_name == "y") {
+      prop = static_cast<int>(Prop::Y);
+    } else if (prop_name == "scale") {
+      prop = static_cast<int>(Prop::Scale);
+    } else if (prop_name == "rotation" || prop_name == "rot") {
+      prop = static_cast<int>(Prop::Rotation);
+    } else if (prop_name == "opacity" || prop_name == "op") {
+      prop = static_cast<int>(Prop::Opacity);
+    }
+    if (prop < 0 || src.empty()) {
+      term_entries.push_back({3, "Usage: bake <x|y|scale|rotation|opacity> <expression>"});
+    } else if (layers.empty()) {
+      term_entries.push_back({3, "No layers to bake into."});
+    } else {
+      const int idx = std::clamp(selected_layer, 0, static_cast<int>(layers.size()) - 1);
+      Layer& l = layers[static_cast<size_t>(idx)];
+      std::vector<Keyframe> keys;
+      std::string err;
+      if (!bake_expression(l, src, fps, &keys, &err)) {
+        term_entries.push_back({3, err});
+      } else {
+        const size_t n = keys.size();
+        bridge_push_undo(*this);
+        l.keys[static_cast<size_t>(prop)] = std::move(keys);
+        if (prop == graph_prop) selected_key = -1;
+        term_entries.push_back({2, "Baked " + std::to_string(n) + " " + prop_name + " keys on " +
+                                        l.name});
+      }
+    }
   } else if (cmd == "layers") {
     if (layers.empty()) term_entries.push_back({2, "No layers."});
     for (size_t i = 0; i < layers.size(); ++i) {

@@ -575,11 +575,17 @@ Engine:
   step pushed first). The log reads
   `Applied pulse expression to <layer>`. Presets 1, 3 and 4 still report that
   the Python runtime is not connected.
+- Terminal console: new `expr <math>` (evaluates at the playhead with the
+  selected layer's clip-local `time`, prints `= 109.975  (time 0.50 s)`) and
+  `bake <prop> <math>` (prop = x, y, scale, rotation, opacity; samples 8 times
+  a second over the selected layer's clip and writes the keys, undo step
+  pushed first). Parse and domain errors print a red line; `help` lists both.
 - New focused test `ms_expression_test` (58 checks: precedence, power,
   functions, wiggle determinism and bounds, comparisons, ternary, parse and
   domain errors, the one-shot `evaluate()` helper). Registered with CTest.
 - `ms_ui_test`: the quick strip / timeline checks are unchanged; the Script
-  block now checks that preset 0 bakes scale keys that follow the expression.
+  block now checks that preset 0 bakes scale keys that follow the expression,
+  and the Terminal block checks `expr`, `bake` and their error lines.
   Checks: local build OK, `ms_expression_test` 58 ok, `ms_ui_test` all checks
   passed, previews viewed (`shots/ui_edit2.png`, `shots/ui_script.png`).
 

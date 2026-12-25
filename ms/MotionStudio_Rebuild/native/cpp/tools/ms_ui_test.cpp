@@ -1515,6 +1515,33 @@ int main() {
       for (const TerminalEntry& e : sc.term_entries)
         if (e.kind == 2 && e.text.find("Title") != std::string::npos) listed = true;
       CHECK(listed && sc.term_input.empty(), "the layers command lists the clips and clears the input");
+      sc.type_text("expr 1 + 2 * 3");
+      sc.dispatch(ActTerminalRun);
+      CHECK(sc.term_entries.back().kind == 2 && sc.term_entries.back().text.rfind("= 7", 0) == 0,
+            "the expr command evaluates an expression at the playhead");
+      sc.type_text("expr 1 +");
+      sc.dispatch(ActTerminalRun);
+      CHECK(sc.term_entries.back().kind == 3 &&
+                sc.term_entries.back().text.find("Expression error") != std::string::npos,
+            "the expr command reports a parse error");
+      sc.type_text("bake scale 100 + sin(time) * 10");
+      sc.dispatch(ActTerminalRun);
+      const int bake_layer = std::clamp(sc.selected_layer, 0, static_cast<int>(sc.layers.size()) - 1);
+      CHECK(sc.term_entries.back().kind == 2 &&
+                sc.term_entries.back().text.rfind("Baked ", 0) == 0 &&
+                sc.layers[static_cast<size_t>(bake_layer)]
+                        .keys[static_cast<size_t>(Prop::Scale)]
+                        .size() >= 12,
+            "the bake command writes expression keys on the selected layer");
+      CHECK(std::fabs(sc.eval_prop(bake_layer, static_cast<int>(Prop::Scale),
+                                   sc.layers[static_cast<size_t>(bake_layer)].start + 0.5f) -
+                        (100.f + std::sin(0.5f) * 10.f)) < 0.05f,
+            "the baked terminal keys follow their expression");
+      sc.type_text("bake nope 1");
+      sc.dispatch(ActTerminalRun);
+      CHECK(sc.term_entries.back().kind == 3 &&
+                sc.term_entries.back().text.rfind("Usage: bake", 0) == 0,
+            "the bake command rejects an unknown property");
       sc.type_text("bogus");
       sc.dispatch(ActTerminalRun);
       CHECK(sc.term_entries.back().kind == 3 &&
