@@ -816,6 +816,42 @@ int main() {
               std::fabs(ql.eval_prop(0, static_cast<int>(Prop::Opacity), 0.24f) - 100.f) < 0.5f,
           "Reset returns the transform to its default values at the playhead");
 
+    // Inspector text field: tap, type, backspace, Escape, undo, blur.
+    {
+      ql.dispatch(ActLayerSelect, 0);  // Title
+      ql.layout(qdl, W, H);
+      CHECK(ql.layers[0].text == "Title", "seeded layers show their name as text");
+      const Hit* tf = find_hit(ql, ActLayerText);
+      CHECK(tf != nullptr && tf->rect.h >= 28.f, "inspector has a text field for the layer text");
+      tap_hit(ql, tf, qdl, W, H);
+      CHECK(ql.text_focus, "tapping the text field gives it keyboard focus");
+      ql.type_text(" My Film");
+      CHECK(ql.layers[0].text == "Title My Film", "typing appends to the layer text");
+      ql.key_backspace();
+      CHECK(ql.layers[0].text == "Title My Fil",
+            "backspace removes one character of the layer text");
+      ql.layout(qdl, W, H);
+      bool in_engine = false;
+      for (const auto& trk : Engine::instance().project().tracks())
+        for (const auto& cc : trk.clips)
+          if (cc.name == "Title" && cc.text == "Title My Fil") in_engine = true;
+      CHECK(in_engine, "the engine clip text follows the edited layer text");
+      ql.key_escape();
+      CHECK(!ql.text_focus && ql.inspector_open,
+            "Escape leaves the text field before closing the inspector");
+      ql.undo();
+      CHECK(ql.layers[0].text == "Title", "undo restores the layer text from the engine snapshot");
+      // A tap outside the field drops its focus; the inspector stays open.
+      ql.layout(qdl, W, H);
+      tap_hit(ql, find_hit(ql, ActLayerText), qdl, W, H);
+      ql.type_text("A");
+      ql.layout(qdl, W, H);
+      tap(ql, ql.insp_rect.x + 20.f, ql.insp_rect.y + 12.f, qdl, W, H);
+      CHECK(!ql.text_focus && ql.inspector_open,
+            "tapping outside the text field drops its focus");
+      CHECK(ql.layers[0].text == "TitleA", "the typed text stays after the field loses focus");
+    }
+
     // Duplicate and delete from the quick strip.
     ql.layout(qdl, W, H);
     tap_hit(ql, find_hit(ql, ActLayerDuplicate), qdl, W, H);

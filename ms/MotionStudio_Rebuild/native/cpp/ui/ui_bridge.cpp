@@ -407,7 +407,7 @@ void sync_clips(App& app) {
     c.speed = 1.f;
     c.opacity = 1.f;
     c.is_text = true;
-    c.text = c.name;
+    c.text = l.text.empty() ? c.name : l.text;
     c.text_style = layer_style(l, i, b.scale);
     keys_to_curve(l, static_cast<int>(Prop::X), b.scale, 0.f, b.scale, c.motion.pos_x);
     keys_to_curve(l, static_cast<int>(Prop::Y), b.scale, 0.f, b.scale, c.motion.pos_y);
@@ -507,6 +507,7 @@ void pull_layers(App& app, float inv) {
       if (!c.is_text) continue;
       Layer l;
       l.name = c.name.empty() ? std::string("Layer") : c.name;
+      l.text = c.text;
       l.start = std::max(0.f, static_cast<float>(c.start));
       l.duration = std::max(0.05f, static_cast<float>(c.duration));
       const TextStyle& ts = c.text_style;

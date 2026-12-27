@@ -234,7 +234,8 @@ struct ClipEffect {
 
 /** One clip (layer) on the timeline. */
 struct Layer {
-  std::string name;
+  std::string name;      // layer label on the timeline
+  std::string text;      // on-screen text of the layer ("" = use the name)
   float start = 0.f;     // clip start on the composition timeline, seconds
   float duration = 2.f;  // clip length, seconds
   uint32_t tag = 0x6f6cc4;  // clip colour (0xRRGGBB)
@@ -413,6 +414,7 @@ enum Action : int {
   ActInspectorToggle,   // show / hide the inspector in the dock
   ActInspectorReset,    // reset the selected layer transform at the playhead
   ActPropKey,           // param = Prop index; toggle a keyframe at the playhead
+  ActLayerText,         // focus the inspector text field of the selected layer
   ActFxAddMenu,         // open / close the effect picker (Compositing workspace)
   ActFxAddMenuClose,    // param = 0: tap outside the effect picker
   ActFxAdd,             // param = EffectDef index; add to the selected layer
@@ -492,6 +494,7 @@ class App {
   float graph_pps = 0.f;       // curve plot pixels per second
 
   // Inspector, quick layer strip and clip long-press menu.
+  bool text_focus = false;       // inspector text field takes typed text
   bool inspector_open = false;   // inspector replaces the dock in viewer workspaces
   Rect qs_rect{};                // quick layer strip under the viewer
   Rect qs_pills_rect{};          // scrollable layer pill area inside the strip
@@ -670,6 +673,7 @@ class App {
   int pressed_param_ = -1;
   bool name_focus_ = true;
   bool name_error_ = false;
+  bool text_undo_pushed_ = false;  // undo step pushed for this text edit session
   bool ws_drag_ = false;         // finger is on the workspace strip
   bool ws_drag_active_ = false;  // finger moved enough to scroll
   float ws_down_x_ = 0.f;

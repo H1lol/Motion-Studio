@@ -133,6 +133,9 @@ int main(int argc, char** argv) {
   }
 
   DrawList list;
+  // The inspector opens before the taps, so a tap list can focus its text
+  // field and the typed text lands in the layer.
+  if (inspector) app.dispatch(ActInspectorToggle);
   app.layout(list, static_cast<float>(width), static_cast<float>(height));
   for (const auto& t : taps) {
     app.layout(list, static_cast<float>(width), static_cast<float>(height));
@@ -146,10 +149,6 @@ int main(int argc, char** argv) {
   for (int i = 0; i < undo_count; ++i) app.undo();
   if (!save_path.empty()) app.save_project(save_path);
   app.layout(list, static_cast<float>(width), static_cast<float>(height));
-  if (inspector) {
-    app.dispatch(ActInspectorToggle);
-    app.layout(list, static_cast<float>(width), static_cast<float>(height));
-  }
   // Open the clip long-press menu the same way a finger does: hold the clip
   // for half a second (tick advances the hold timer) and lift.
   if (menu_layer >= 0 && menu_layer < static_cast<int>(app.layers.size()) &&

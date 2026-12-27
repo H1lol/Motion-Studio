@@ -242,6 +242,9 @@ void seed_layers(App& app) {
     app.layers = {text, shape, bg};
   }
 
+  // Every seeded layer shows its name as its text until the user edits it.
+  for (Layer& l : app.layers) l.text = l.name;
+
   // Keep every keyframe inside its clip after a duration change.
   for (Layer& l : app.layers) {
     const float end = l.start + l.duration;

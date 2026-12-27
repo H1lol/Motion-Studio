@@ -242,8 +242,32 @@ void layout_inspector(App& app, DrawList& dl, const Theme& t, float w, float h, 
   }
   dl.line(0, top + head_h, w, top + head_h, t.line_soft, 1.f);
 
+  // ------------------------------------------------------------- text row ---
+  // On-screen text of the selected layer. Tap it to type: App::type_text()
+  // and App::key_backspace() edit Layer::text while text_focus is set.
+  float rows_top = top + head_h;
+  if (has_layer) {
+    const float field_h = 38.f;
+    const Rect trow{14.f, rows_top + 4.f, std::max(40.f, w - 28.f), 30.f};
+    dl.round_rect(trow, 9.f, t.field);
+    dl.round_rect_stroke(trow, 9.f, app.text_focus ? with_alpha(t.accent, 0.70f) : t.line, 1.f);
+    dl.text({trow.x + 10.f, trow.y, 34.f, trow.h}, "TEXT", fs(8.5f), t.text_dim,
+            FontRole::Semibold, Align::Left, TextAnchor::Middle, 1.f, 0.8f);
+    const Layer& tl = app.layers[app.selected_layer];
+    const std::string raw = tl.text.empty() ? tl.name : tl.text;
+    const float vx = trow.x + 46.f;
+    const float vw = std::max(10.f, trow.right() - 10.f - vx);
+    std::string shown = raw.empty() && !app.text_focus ? std::string("No text") : raw;
+    if (app.text_focus && shown.size() < 60) shown += "\xE2\x96\x8C";
+    dl.text({vx, trow.y, vw, trow.h},
+            elide(dl, shown, fs(11.5f), FontRole::Medium, vw), fs(11.5f),
+            raw.empty() && !app.text_focus ? t.text_dim : t.text, FontRole::Medium, Align::Left,
+            TextAnchor::Middle, 1.f);
+    app.hits.push_back({trow, ActLayerText, 0});
+    rows_top += field_h;
+  }
+
   // ----------------------------------------------------------------- rows ---
-  const float rows_top = top + head_h;
   const float row_h = std::clamp((bottom - rows_top) / 5.f, 24.f, 42.f);
   app.insp_row_y = rows_top;
   app.insp_row_h = row_h;

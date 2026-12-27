@@ -640,6 +640,27 @@ Engine:
   `fx_glow.png`, `fx_two.png`, `fx_small.png`). The Glow and Blur effects are
   visible on the preview title.
 
+### Step 16 — Edit the layer text in the inspector (2026-12-26)
+
+- `Layer::text` holds the on-screen text, apart from the timeline label
+  (`Layer::name`). Seeded layers and `+ Add` layers start with text = name;
+  Duplicate and Split copy the text as they copy the rest of the layer.
+- Inspector: a new TEXT field row above the five transform rows shows the
+  selected layer's text. Tap it to focus (accent outline and a block cursor),
+  type to append, Backspace to remove the last character. A tap elsewhere,
+  Escape, a layer change or closing the inspector drops the focus.
+- One undo step per typing session, pushed before the first change, so undo
+  brings back the text the layer had when the field was focused.
+- Engine sync (`ui/ui_bridge.cpp`): the clip text is `Layer::text` (the name
+  when the text is empty), and undo / redo / open read the text back from
+  the engine clip.
+- Action `ActLayerText`; the preview tool now opens the inspector before its
+  `--tap` list, so `--inspector --tap X,Y --type TEXT` can show the edit.
+- `ms_ui_test`: checks for the field, focus, typing, backspace, engine text
+  sync, Escape order, tap-outside blur and undo. All checks pass; previews
+  viewed (`shots/bug/insp_text.png`, `insp_type.png`, `insp_small.png`): the
+  typed text ` My Film` shows on the preview title as `TEXT MY FILM`.
+
 ### Next steps
 
 1. **Android shell, remaining work**: run the shell on a device / emulator

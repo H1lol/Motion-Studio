@@ -291,6 +291,7 @@ int App::add_layer() {
     if (o.name.rfind("Title", 0) == 0) ++n;
   }
   l.name = n == 1 ? std::string("Title") : "Title " + std::to_string(n);
+  l.text = l.name;
   l.tag = 0x8b7cf6;
   l.duration = std::min(3.f, dur);
   const float fps_f = static_cast<float>(std::max(1, fps));
@@ -446,6 +447,14 @@ bool App::pointer_down(float x, float y) {
     ps_down_y_ = y;
     ps_down_scroll_ = page_scroll;
     return true;
+  }
+  // A tap outside the inspector text field drops the keyboard focus there.
+  if (screen == Screen::Editor && text_focus) {
+    const int hi = hit_at(x, y);
+    if (hi < 0 || hits[hi].action != ActLayerText) {
+      text_focus = false;
+      text_undo_pushed_ = false;
+    }
   }
   // Workspace widgets take priority over the generic hit path.
   if (!menu_open && screen == Screen::Editor && sheet == Sheet::None) {
@@ -805,6 +814,28 @@ void App::type_text(const std::string& utf8) {
     needs_frame = true;
     return;
   }
+  if (screen == Screen::Editor && sheet == Sheet::None && text_focus) {
+    // Inspector text field: appends to the selected layer's on-screen text.
+    if (selected_layer < 0 || selected_layer >= static_cast<int>(layers.size())) return;
+    std::string next = layers[static_cast<size_t>(selected_layer)].text;
+    if (next.empty()) next = layers[static_cast<size_t>(selected_layer)].name;
+    bool changed = false;
+    for (unsigned char ch : utf8) {
+      if (ch >= 0x20 && ch != 0x7F && next.size() < 64) {
+        next.push_back(static_cast<char>(ch));
+        changed = true;
+      }
+    }
+    if (!changed) return;
+    // One undo step per editing session, taken before the first change.
+    if (!text_undo_pushed_) {
+      bridge_push_undo(*this);
+      text_undo_pushed_ = true;
+    }
+    layers[static_cast<size_t>(selected_layer)].text = next;
+    needs_frame = true;
+    return;
+  }
   if (screen != Screen::Editor || sheet != Sheet::None || workspace != Workspace::Script)
     return;
   if (script_surface == 0 && script_focus) {
@@ -835,6 +866,19 @@ void App::key_backspace() {
   };
   if (sheet == Sheet::NewProject) {
     drop_last(project_name);
+  } else if (screen == Screen::Editor && sheet == Sheet::None && text_focus) {
+    if (selected_layer >= 0 && selected_layer < static_cast<int>(layers.size())) {
+      Layer& layer = layers[static_cast<size_t>(selected_layer)];
+      std::string next = layer.text.empty() ? layer.name : layer.text;
+      if (!next.empty()) {
+        if (!text_undo_pushed_) {
+          bridge_push_undo(*this);
+          text_undo_pushed_ = true;
+        }
+        drop_last(next);
+        layer.text = next;
+      }
+    }
   } else if (screen == Screen::Editor && sheet == Sheet::None &&
              workspace == Workspace::Script) {
     if (script_surface == 0 && script_focus)
@@ -857,6 +901,10 @@ void App::key_escape() {
   } else if (screen == Screen::Editor && workspace == Workspace::Nodes && node_link_from >= 0) {
     node_link_from = -1;
     node_notice.clear();
+    needs_frame = true;
+  } else if (screen == Screen::Editor && text_focus) {
+    text_focus = false;
+    text_undo_pushed_ = false;
     needs_frame = true;
   } else if (screen == Screen::Editor && workspace == Workspace::Compositing && fx_add_menu) {
     fx_add_menu = false;
@@ -1059,6 +1107,8 @@ void App::dispatch(int action, int param) {
         page_scroll = 0.f;
         script_focus = false;
         term_focus = false;
+        text_focus = false;
+        text_undo_pushed_ = false;
       }
       break;
     case ActExport:
@@ -1161,6 +1211,8 @@ void App::dispatch(int action, int param) {
       if (param >= 0 && param < static_cast<int>(layers.size())) {
         selected_layer = param;
         selected_key = -1;
+        text_focus = false;
+        text_undo_pushed_ = false;
       }
       break;
     case ActLayerAdd:
@@ -1191,9 +1243,17 @@ void App::dispatch(int action, int param) {
       split_layer(li);
       break;
     }
+    case ActLayerText:
+      if (selected_layer >= 0 && selected_layer < static_cast<int>(layers.size())) {
+        if (!text_focus) text_undo_pushed_ = false;
+        text_focus = true;
+      }
+      break;
     case ActInspectorToggle:
       inspector_open = !inspector_open;
       insp_drag_ = false;
+      text_focus = false;
+      text_undo_pushed_ = false;
       break;
     case ActInspectorReset:
       if (selected_layer >= 0 && selected_layer < static_cast<int>(layers.size()))
@@ -1394,6 +1454,8 @@ void App::dispatch(int action, int param) {
       is_playing = false;
       page_scroll = 0.f;
       fx_add_menu = false;
+      text_focus = false;
+      text_undo_pushed_ = false;
       break;
     case ActUndo:
       undo();
