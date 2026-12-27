@@ -452,8 +452,12 @@ bool App::pointer_down(float x, float y) {
     // While the Add node menu is open it covers the canvas and the sliders:
     // a touch there closes the menu (hit path) and must not edit behind it.
     const bool node_menu = workspace == Workspace::Nodes && node_add_menu;
-    // Slider rows registered by the Nodes / 3D / Color / Audio layouts.
-    for (int i = static_cast<int>(ws_sliders.size()) - 1; i >= 0 && !node_menu; --i) {
+    // The effect picker (Compositing) covers the cards and the transport for
+    // the same reason: a touch there only closes the picker.
+    const bool fx_menu = workspace == Workspace::Compositing && fx_add_menu;
+    // Slider rows registered by the Nodes / 3D / Color / Audio / effects layouts.
+    for (int i = static_cast<int>(ws_sliders.size()) - 1; i >= 0 && !node_menu && !fx_menu;
+         --i) {
       if (ws_sliders[static_cast<size_t>(i)].hit.contains(x, y)) {
         ws_drag_slide_ = true;
         ws_drag_slider_ = i;
@@ -486,8 +490,8 @@ bool App::pointer_down(float x, float y) {
         }
       }
     }
-    // Scrollable workspace pages drag up and down.
-    if (page_scroll_max > 0.f && page_rect.contains(x, y)) {
+    // Scrollable workspace pages drag up and down (not under an open popup).
+    if (!node_menu && !fx_menu && page_scroll_max > 0.f && page_rect.contains(x, y)) {
       const int i = hit_at(x, y);
       pressed_action_ = i >= 0 ? hits[i].action : -1;
       pressed_param_ = i >= 0 ? hits[i].param : -1;
@@ -854,6 +858,9 @@ void App::key_escape() {
     node_link_from = -1;
     node_notice.clear();
     needs_frame = true;
+  } else if (screen == Screen::Editor && workspace == Workspace::Compositing && fx_add_menu) {
+    fx_add_menu = false;
+    needs_frame = true;
   } else if (screen == Screen::Editor && workspace == Workspace::Script &&
              (script_focus || term_focus)) {
     script_focus = false;
@@ -1041,6 +1048,7 @@ void App::dispatch(int action, int param) {
         clip_menu_layer = -1;
         clip_menu_rect = {};
         node_add_menu = false;
+        fx_add_menu = false;
         node_link_from = -1;
         node_notice.clear();
         node_drag_ = -1;
@@ -1199,6 +1207,43 @@ void App::dispatch(int action, int param) {
         bridge_push_undo(*this);
       toggle_prop_key(selected_layer, param);
       break;
+    case ActFxAddMenu:
+      fx_add_menu = !fx_add_menu;
+      break;
+    case ActFxAddMenuClose:
+      fx_add_menu = false;
+      break;
+    case ActFxAdd:
+      if (param >= 0 && param < effect_def_count()) {
+        bridge_push_undo(*this);
+        fx_add(param);
+        fx_add_menu = false;
+      }
+      break;
+    case ActFxToggle:
+      if (selected_layer >= 0 && selected_layer < static_cast<int>(layers.size()) &&
+          param >= 0 && param < static_cast<int>(layers[selected_layer].effects.size()))
+        bridge_push_undo(*this);
+      fx_toggle(param);
+      break;
+    case ActFxRemove:
+      if (selected_layer >= 0 && selected_layer < static_cast<int>(layers.size()) &&
+          param >= 0 && param < static_cast<int>(layers[selected_layer].effects.size()))
+        bridge_push_undo(*this);
+      fx_remove(param);
+      break;
+    case ActFxMove:
+      if (selected_layer >= 0 && selected_layer < static_cast<int>(layers.size()) &&
+          param >= 0 && (param / 2) < static_cast<int>(layers[selected_layer].effects.size()))
+        bridge_push_undo(*this);
+      fx_move(param / 2, (param % 2) == 0 ? -1 : 1);
+      break;
+    case ActFxClear:
+      if (selected_layer >= 0 && selected_layer < static_cast<int>(layers.size()) &&
+          !layers[selected_layer].effects.empty())
+        bridge_push_undo(*this);
+      fx_clear();
+      break;
     case ActClipMenuClose:
       close_clip_menu();
       break;
@@ -1348,6 +1393,7 @@ void App::dispatch(int action, int param) {
       sheet = Sheet::None;
       is_playing = false;
       page_scroll = 0.f;
+      fx_add_menu = false;
       break;
     case ActUndo:
       undo();

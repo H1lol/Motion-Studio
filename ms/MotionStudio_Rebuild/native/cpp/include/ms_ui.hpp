@@ -223,6 +223,15 @@ struct Keyframe {
   Interp interp = Interp::Bezier;
 };
 
+/** One effect in a layer's effect stack (Compositing workspace). `p0` and `p1`
+ *  hold the values of the effect's parameter definitions (see EffectDef in
+ *  ui_internal.hpp); effects with one parameter use `p0` only. */
+struct ClipEffect {
+  std::string id;  // built-in effect id, e.g. "glow"
+  bool enabled = true;
+  float p0 = 0.f, p1 = 0.f;
+};
+
 /** One clip (layer) on the timeline. */
 struct Layer {
   std::string name;
@@ -250,6 +259,7 @@ struct Layer {
   float eq_low = 0.f, eq_mid = 0.f, eq_high = 0.f;  // dB
   bool muted = false;
   bool solo = false;
+  std::vector<ClipEffect> effects;  // effect stack, applied in order
 };
 
 /** Node categories of the node graph (same names as the web editor). */
@@ -403,6 +413,13 @@ enum Action : int {
   ActInspectorToggle,   // show / hide the inspector in the dock
   ActInspectorReset,    // reset the selected layer transform at the playhead
   ActPropKey,           // param = Prop index; toggle a keyframe at the playhead
+  ActFxAddMenu,         // open / close the effect picker (Compositing workspace)
+  ActFxAddMenuClose,    // param = 0: tap outside the effect picker
+  ActFxAdd,             // param = EffectDef index; add to the selected layer
+  ActFxToggle,          // param = effect index; bypass on / off
+  ActFxRemove,          // param = effect index
+  ActFxMove,            // param = effect index * 2 + direction (0 up, 1 down)
+  ActFxClear,           // remove every effect of the selected layer
   ActClipMenuClose,     // tap outside the clip long-press menu
   ActUndo,              // undo the last edit through the engine snapshot
   ActRedo,              // redo the last undone edit
@@ -488,6 +505,10 @@ class App {
   float clip_menu_x = 0.f;       // finger position that opened the menu
   float clip_menu_y = 0.f;
   Rect clip_menu_rect{};         // popup bounds while the menu is open
+  // Compositing workspace: effect stack of the selected layer.
+  bool fx_add_menu = false;      // effect picker popup is open
+  Rect fx_dock_rect{};           // effects dock bounds while it shows
+  Rect fx_list_rect{};           // scrollable effect card area
 
   // Nodes workspace.
   std::vector<GraphNode> nodes;
@@ -607,6 +628,15 @@ class App {
   bool has_key_at_playhead(int layer_index, int prop) const;
   /** True when the playhead is strictly inside the layer (split is allowed). */
   bool can_split_layer(int layer_index) const;
+
+  // ---- Effects (Compositing workspace) ----
+  /** Adds effect definition `def_index` to the selected layer's stack. */
+  bool fx_add(int def_index);
+  void fx_remove(int effect_index);
+  void fx_toggle(int effect_index);
+  /** Moves effect `index` up (-1) or down (+1) in the selected layer's stack. */
+  void fx_move(int effect_index, int direction);
+  void fx_clear();
 
   // ---- Workspaces (Nodes, 3D, Color, Audio, Script) ----
   /** Resets the workspace state to defaults for a new project / template. */

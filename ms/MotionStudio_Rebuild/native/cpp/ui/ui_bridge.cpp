@@ -414,6 +414,20 @@ void sync_clips(App& app) {
     keys_to_curve(l, static_cast<int>(Prop::Scale), 0.01f, 0.f, b.scale, c.motion.scale);
     keys_to_curve(l, static_cast<int>(Prop::Rotation), 1.f, 0.f, b.scale, c.motion.rotation);
     keys_to_curve(l, static_cast<int>(Prop::Opacity), 0.01f, 0.f, b.scale, c.motion.opacity);
+    // Effect stack (Compositing workspace): the engine clip stack runs in
+    // order over the clip pixels before the grade and compositing.
+    for (const ClipEffect& fx : l.effects) {
+      EffectOp op;
+      op.id = fx.id;
+      op.enabled = fx.enabled;
+      const int di = effect_def_index(fx.id);
+      if (di >= 0) {
+        const EffectDef& d = effect_def(di);
+        op.params[d.p[0].key] = static_cast<double>(fx.p0);
+        if (d.params > 1) op.params[d.p[1].key] = static_cast<double>(fx.p1);
+      }
+      c.motion.effects.push_back(std::move(op));
+    }
     // Layer 3D and audio workspace fields ride in the clip document record.
     ClipUiState& u = c.ui;
     u.z = l.z;
@@ -505,6 +519,22 @@ void pull_layers(App& app, float inv) {
       curve_to_keys(c.motion.scale, l.start, 100.f, 0.f, Prop::Scale, l);
       curve_to_keys(c.motion.rotation, l.start, 1.f, 0.f, Prop::Rotation, l);
       curve_to_keys(c.motion.opacity, l.start, 100.f, 0.f, Prop::Opacity, l);
+      for (const EffectOp& op : c.motion.effects) {
+        ClipEffect fx;
+        fx.id = op.id;
+        fx.enabled = op.enabled;
+        const int di = effect_def_index(op.id);
+        if (di >= 0) {
+          const EffectDef& d = effect_def(di);
+          const auto p0 = op.params.find(d.p[0].key);
+          fx.p0 = p0 != op.params.end() ? static_cast<float>(p0->second) : d.p[0].def;
+          if (d.params > 1) {
+            const auto p1 = op.params.find(d.p[1].key);
+            fx.p1 = p1 != op.params.end() ? static_cast<float>(p1->second) : d.p[1].def;
+          }
+        }
+        l.effects.push_back(std::move(fx));
+      }
       const ClipUiState& u = c.ui;
       l.z = u.z;
       l.rot_x = u.rot_x;

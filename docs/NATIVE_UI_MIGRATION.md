@@ -610,6 +610,36 @@ Engine:
 - `ms_ui_test`: new checks for Home scroll, clip-move key shift, trim
   boundary key and the Add-menu touch guard. All checks pass.
 
+### Step 15 — Effect stack in the Compositing workspace (2026-12-26)
+
+- Compositing now has its own dock: the effect stack of the selected layer
+  (`ui/ui_effects.cpp`). The header shows `Effects · <layer>`, a Clear chip
+  when the stack has effects, and an accent `+ Add` chip.
+- Effect picker: eight built-in CPU effects that ms_core can render — Glow,
+  Blur, Bright / Contrast, Saturation, Hue Shift, Vignette, Film Grain,
+  Pixelate. Defaults are visible, not identity (Glow 0.5 / 8 px, Blur 4 px,
+  Saturation 1.4, ...). Tapping an item adds it to the selected layer, closes
+  the picker and pushes one undo step. Tapping outside or Escape closes it;
+  while it is open it blocks the sliders and scrolling behind it.
+- Each effect card has the effect name, Up / Down (stack order), an eye button
+  (bypass) and a trash button (remove), plus one slider per parameter. Card
+  lists taller than the dock scroll by drag (`page_scroll`). Stack order runs
+  top to bottom, as the engine applies it.
+- Engine sync (`ui/ui_bridge.cpp`): `Layer::effects` (`ClipEffect{id, enabled,
+  p0, p1}`) becomes the clip's `motion.effects` (`EffectOp` with the parameter
+  names the dispatcher reads), and undo / redo / open pull the stack back
+  from the engine. The document already saves clip effects, so they survive
+  save and open. Duplicate and Split copy the stack.
+- Actions: `ActFxAddMenu`, `ActFxAddMenuClose`, `ActFxAdd`, `ActFxToggle`,
+  `ActFxRemove`, `ActFxMove`, `ActFxClear`; sliders use
+  `SlFxBase + effect * 2 + param`.
+- `ms_ui_test`: new block for the effects dock (picker items, add, slider,
+  bypass, order, picker guard, undo, clear, remove, duplicate). The check that
+  Compositing keeps the timeline dock now checks the effects dock. All checks
+  pass; previews viewed (`shots/bug/fx_empty.png`, `fx_menu.png`,
+  `fx_glow.png`, `fx_two.png`, `fx_small.png`). The Glow and Blur effects are
+  visible on the preview title.
+
 ### Next steps
 
 1. **Android shell, remaining work**: run the shell on a device / emulator

@@ -713,7 +713,8 @@ int main() {
           "Timeline chip returns to the timeline dock");
     tl.dispatch(ActWorkspace, static_cast<int>(Workspace::Compositing));
     tl.layout(tdl, W, H);
-    CHECK(tl.tl_track_rect.w > 0.f, "Compositing workspace keeps the timeline dock");
+    CHECK(tl.tl_track_rect.w == 0.f && tl.fx_dock_rect.h > 100.f,
+          "Compositing workspace shows the effects dock instead of the timeline");
 
     // Small phones: timeline and graph fit the width and keep viewer space.
     for (int wi = 0; wi < 2; ++wi) {
@@ -996,6 +997,175 @@ int main() {
       CHECK(std::fabs(rp.layers[1].start) < 1e-3f,
             "ripple delete keeps clips before the removed clip in place");
     }
+  }
+
+  // ------------------------------------------ Effect stack (Compositing) ---
+  {
+    App fx;
+    DrawList fdl;
+    fx.dispatch(ActTemplate, 0);  // Title Reveal: layers Title, Accent Line, Background
+    fx.dispatch(ActWorkspace, static_cast<int>(Workspace::Compositing));
+    fx.layout(fdl, W, H);
+    CHECK(has_text(fdl, "Effects") && has_text(fdl, "No effects on Title"),
+          "the effects dock names the selected layer and its empty stack");
+    CHECK(find_hit(fx, ActFxAddMenu) != nullptr, "the effects dock has an Add chip");
+    CHECK(find_hit(fx, ActFxClear) == nullptr, "Clear is hidden when the stack is empty");
+    // At 1.5 s the Title layer is on screen, so its effect has pixels to change.
+    fx.seek(1.5f);
+    fx.layout(fdl, W, H);
+    fx.render_viewer_frame();
+    std::vector<uint8_t> plain;
+    if (auto img = ui_image("viewer")) plain = img->rgba;
+    CHECK(!plain.empty(), "the preview frame renders before an effect is added");
+
+    // Picker: eight built-in effects, outside tap closes it.
+    tap_hit(fx, find_hit(fx, ActFxAddMenu), fdl, W, H);
+    CHECK(fx.fx_add_menu, "tapping Add opens the effect picker");
+    int picker_items = 0;
+    for (const Hit& hh : fx.hits)
+      if (hh.action == ActFxAdd) ++picker_items;
+    CHECK(picker_items == effect_def_count() && picker_items >= 8,
+          "the effect picker lists the built-in effects");
+    CHECK(find_hit(fx, ActFxAddMenuClose) != nullptr, "the effect picker has an outside-tap scrim");
+    fx.key_escape();
+    CHECK(!fx.fx_add_menu && fx.screen == Screen::Editor,
+          "Escape closes the effect picker first");
+
+    // Add Glow through the picker: defaults land on the selected layer.
+    fx.layout(fdl, W, H);
+    tap_hit(fx, find_hit(fx, ActFxAddMenu), fdl, W, H);
+    {
+      const Hit* gi = find_hit(fx, ActFxAdd, 0);
+      const bool has_gi = gi != nullptr;
+      const Hit gi_hit = has_gi ? *gi : Hit{};
+      if (has_gi) tap_hit(fx, &gi_hit, fdl, W, H);
+    }
+    CHECK(fx.layers[0].effects.size() == 1 && fx.layers[0].effects[0].id == "glow" &&
+              fx.layers[0].effects[0].enabled &&
+              std::fabs(fx.layers[0].effects[0].p0 - 0.5f) < 1e-3f &&
+              std::fabs(fx.layers[0].effects[0].p1 - 8.f) < 1e-3f,
+          "adding Glow gives the layer the effect with its default values");
+    CHECK(!fx.fx_add_menu, "adding an effect closes the picker");
+    CHECK(fx.layers[1].effects.empty(), "the effect goes to the selected layer only");
+    {
+      bool has_glow = false, has_amount = false;
+      for (const DrawCmd& c : fdl.cmds) {
+        if (c.type == CmdType::Text && c.text == "Glow") has_glow = true;
+        if (c.type == CmdType::Text && c.text == "Amount") has_amount = true;
+      }
+      CHECK(has_glow && has_amount, "the effect card draws the effect name and its sliders");
+    }
+    CHECK(fx.fx_list_rect.h > 100.f, "the effects dock keeps a card list below its header");
+
+    // The engine renders the effect: the preview frame changes.
+    fx.layout(fdl, W, H);
+    fx.render_viewer_frame();
+    {
+      auto img = ui_image("viewer");
+      CHECK(img && img->rgba.size() == plain.size() && img->rgba != plain,
+            "the Glow effect changes the rendered preview frame");
+    }
+
+    // Amount slider drag writes the effect parameter.
+    CHECK(drag_slider(fx, fdl, W, H, SlFxBase + 0, 1.f),
+          "the Glow card registers its Amount slider");
+    CHECK(std::fabs(fx.layers[0].effects[0].p0 - 1.f) < 0.01f,
+          "dragging Amount to the end sets 1.0");
+    CHECK(std::fabs(fx.layers[0].effects[0].p1 - 8.f) < 1e-3f,
+          "the other parameter keeps its value while Amount drags");
+
+    // Bypass: the disabled effect is a passthrough in the preview.
+    fx.layout(fdl, W, H);
+    {
+      const Hit* th = find_hit(fx, ActFxToggle, 0);
+      const bool has_th = th != nullptr;
+      const Hit th_hit = has_th ? *th : Hit{};
+      if (has_th) tap_hit(fx, &th_hit, fdl, W, H);
+    }
+    CHECK(!fx.layers[0].effects[0].enabled, "the eye button bypasses the effect");
+    fx.layout(fdl, W, H);
+    fx.render_viewer_frame();
+    {
+      auto img = ui_image("viewer");
+      CHECK(img && img->rgba == plain, "a bypassed effect leaves the preview unchanged");
+    }
+    fx.dispatch(ActFxToggle, 0);
+    CHECK(fx.layers[0].effects[0].enabled, "the eye button enables the effect again");
+
+    // Second effect, then move it up: the stack order changes and redraws.
+    fx.dispatch(ActFxAdd, 1);  // Blur
+    CHECK(fx.layers[0].effects.size() == 2 && fx.layers[0].effects[1].id == "blur" &&
+              std::fabs(fx.layers[0].effects[1].p0 - 4.f) < 1e-3f,
+          "a second effect appends to the end of the stack");
+    fx.layout(fdl, W, H);
+    CHECK(fx.page_scroll_max > 0.f, "two effect cards scroll when the dock is short");
+    CHECK(find_hit(fx, ActFxMove, 0) == nullptr, "the top card has no Up button");
+    CHECK(find_hit(fx, ActFxMove, 3) == nullptr, "the bottom card has no Down button");
+    {
+      const Hit* mh = find_hit(fx, ActFxMove, 2);  // card 1, Up
+      const bool has_mh = mh != nullptr;
+      const Hit mh_hit = has_mh ? *mh : Hit{};
+      if (has_mh) tap_hit(fx, &mh_hit, fdl, W, H);
+    }
+    CHECK(fx.layers[0].effects.size() == 2 && fx.layers[0].effects[0].id == "blur" &&
+              fx.layers[0].effects[1].id == "glow",
+          "the Up button moves an effect up the stack");
+    fx.dispatch(ActFxMove, 0 * 2 + 1);  // Blur down again
+    CHECK(fx.layers[0].effects[0].id == "glow" && fx.layers[0].effects[1].id == "blur",
+          "the Down button moves an effect down the stack");
+    fx.dispatch(ActFxMove, 1 * 2 + 1);  // bottom card down: no change
+    CHECK(fx.layers[0].effects[1].id == "blur", "moving the last effect down does nothing");
+
+    // While the picker is open, a drag on a card behind it must not move a slider.
+    fx.layout(fdl, W, H);
+    tap_hit(fx, find_hit(fx, ActFxAddMenu), fdl, W, H);
+    CHECK(fx.fx_add_menu, "the picker opens again");
+    {
+      const SliderRegion* sp = find_slider(fx, SlFxBase + 0);
+      if (sp) {
+        const SliderRegion r = *sp;
+        const float before = fx.layers[0].effects[0].p0;
+        // Touch the label end of the slider row (left of the picker popup).
+        fx.pointer_down(r.hit.x + 8.f, r.hit.cy());
+        fx.pointer_move(r.hit.x + 48.f, r.hit.cy());
+        fx.pointer_up(r.hit.x + 48.f, r.hit.cy());
+        fx.layout(fdl, W, H);
+        CHECK(std::fabs(fx.layers[0].effects[0].p0 - before) < 1e-4f,
+              "a drag on a card under the open picker does not move its slider");
+        CHECK(!fx.fx_add_menu, "a touch beside the picker closes it");
+      } else {
+        CHECK(false, "the Glow Amount slider is present behind the picker");
+      }
+    }
+
+    // Undo restores the stack; Clear and Remove empty it.
+    fx.dispatch(ActFxMove, 1 * 2 + 0);  // blur up -> [blur, glow]
+    fx.layout(fdl, W, H);
+    fx.undo();
+    CHECK(fx.layers[0].effects.size() == 2 && fx.layers[0].effects[0].id == "glow" &&
+              fx.layers[0].effects[1].id == "blur",
+          "undo restores the effect stack order from the engine snapshot");
+    fx.layout(fdl, W, H);
+    CHECK(find_hit(fx, ActFxClear) != nullptr, "Clear shows while the stack has effects");
+    fx.dispatch(ActFxClear);
+    CHECK(fx.layers[0].effects.empty(), "Clear removes every effect of the layer");
+
+    fx.dispatch(ActFxAdd, 0);
+    fx.layout(fdl, W, H);
+    {
+      const Hit* rh = find_hit(fx, ActFxRemove, 0);
+      const bool has_rh = rh != nullptr;
+      const Hit rh_hit = has_rh ? *rh : Hit{};
+      if (has_rh) tap_hit(fx, &rh_hit, fdl, W, H);
+    }
+    CHECK(fx.layers[0].effects.empty(), "the trash button removes one effect");
+
+    // Duplicate copies the effect stack to the copy.
+    fx.dispatch(ActFxAdd, 0);
+    fx.dispatch(ActLayerDuplicate, 0);
+    CHECK(fx.layers.size() == 4 && fx.layers[1].effects.size() == 1 &&
+              fx.layers[1].effects[0].id == "glow",
+          "Duplicate copies the effect stack to the new layer");
   }
 
   // ---------------------------------------------------- Nodes workspace ---

@@ -91,6 +91,7 @@ foreach(f
     ui/ui_editor.cpp
     ui/ui_timeline.cpp
     ui/ui_inspector.cpp
+    ui/ui_effects.cpp
     ui/ui_workspaces.cpp
     ui/ui_nodes.cpp
     ui/ui_stage3d.cpp

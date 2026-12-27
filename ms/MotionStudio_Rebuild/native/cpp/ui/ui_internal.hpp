@@ -94,6 +94,9 @@ void layout_inspector(App& app, DrawList& dl, const Theme& t, float w, float h, 
                       float dock_h);
 /** Clip long-press popup (Duplicate, Split at Playhead, Ripple Delete, Delete). */
 void layout_clip_menu(App& app, DrawList& dl, const Theme& t, float w, float h);
+/** Effect stack dock (Compositing workspace): the selected layer's effects. */
+void layout_effects(App& app, DrawList& dl, const Theme& t, float w, float h, float top,
+                    float dock_h);
 /** Plugins bottom sheet: built-in effect modules and installed .msp plugins. */
 void layout_plugins_sheet(App& app, DrawList& dl, const Theme& t, float w, float h);
 
@@ -139,6 +142,30 @@ const char* script_preset_code(int index);
 int look_lut_count();
 const char* look_lut_name(int index);
 
+/** One parameter of a built-in effect (shown as a slider in the effect card). */
+struct EffectParamDef {
+  const char* key;    // engine parameter name (cpu_effect_apply)
+  const char* label;
+  float lo, hi, step, def;
+  int decimals;
+  const char* unit;
+};
+
+/** One built-in effect the Compositing workspace can add to a layer. */
+struct EffectDef {
+  const char* id;     // engine effect id
+  const char* name;
+  const char* blurb;
+  int params;         // 1 or 2
+  EffectParamDef p[2];
+};
+
+/** Table of effects the effect picker offers (ui_effects.cpp). */
+int effect_def_count();
+const EffectDef& effect_def(int index);
+/** Definition index of an engine effect id, or -1 when unknown. */
+int effect_def_index(const std::string& id);
+
 /** Slider ids shared by the workspace layouts and set_ws_slider(). */
 enum SliderId {
   SlNodeBase = 100,  // + node param field (NodeParamField)
@@ -161,6 +188,7 @@ enum SliderId {
   SlGradeLut,
   SlMasterGain = 240,
   SlTrackBase = 300,  // + layer * 10 + field (0 gain, 1 pan, 2/3 fades, 4..6 EQ L/M/H)
+  SlFxBase = 400,     // + effect index * 2 + param index (Compositing effects dock)
 };
 
 /** Node parameter fields (index into GraphNode shared fields). */

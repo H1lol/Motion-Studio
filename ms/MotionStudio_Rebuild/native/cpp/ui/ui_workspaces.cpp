@@ -232,6 +232,7 @@ void App::seed_workspaces() {
   edges.push_back({"node_in", "node_out", 0});
   selected_node = 0;
   node_add_menu = false;
+  fx_add_menu = false;
   node_link_from = -1;
   node_notice.clear();
   node_canvas_rect = {};
@@ -312,6 +313,23 @@ int App::ws_dragging_slider() const {
 }
 
 void App::set_ws_slider(int id, float value) {
+  if (id >= SlFxBase && id < SlFxBase + 64) {
+    // Effect parameter of the selected layer's stack (Compositing workspace).
+    if (selected_layer < 0 || selected_layer >= static_cast<int>(layers.size())) return;
+    const int k = id - SlFxBase;
+    const int fi = k / 2, which = k % 2;
+    Layer& layer = layers[static_cast<size_t>(selected_layer)];
+    if (fi < 0 || fi >= static_cast<int>(layer.effects.size())) return;
+    ClipEffect& fx = layer.effects[static_cast<size_t>(fi)];
+    const int di = effect_def_index(fx.id);
+    if (di < 0) return;
+    const EffectDef& d = effect_def(di);
+    if (which >= d.params) return;
+    const float v = std::clamp(value, d.p[which].lo, d.p[which].hi);
+    (which == 0 ? fx.p0 : fx.p1) = v;
+    needs_frame = true;
+    return;
+  }
   if (id >= SlNodeBase && id < SlNodeBase + NpfCount) {
     if (selected_node < 0 || selected_node >= static_cast<int>(nodes.size())) return;
     float* field = node_param_ptr(nodes[static_cast<size_t>(selected_node)], id - SlNodeBase);

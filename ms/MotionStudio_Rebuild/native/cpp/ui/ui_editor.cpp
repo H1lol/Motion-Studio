@@ -457,9 +457,9 @@ void layout_editor(App& app, DrawList& dl, float w, float h) {
   const float body_top = bar_h + ws_h;
   if (is_viewer_workspace(app.workspace)) {
     // Quick layer strip above the viewer, then the viewer, then the transport
-    // bar, then the dock at the bottom of the screen. Edit and Compositing
-    // show the timeline dock, Animation shows the graph editor, and the
-    // inspector replaces the dock while it is open.
+    // bar, then the dock at the bottom of the screen. Edit shows the timeline
+    // dock, Animation the graph editor, Compositing the effect stack of the
+    // selected layer, and the inspector replaces the dock while it is open.
     const float strip_h = 42.f;
     layout_quick_strip(app, dl, t, w, body_top);
     const float view_top = body_top + strip_h;
@@ -478,6 +478,8 @@ void layout_editor(App& app, DrawList& dl, float w, float h) {
         layout_inspector(app, dl, t, w, h, dock_top, dock_h);
       else if (app.workspace == Workspace::Animation)
         layout_graph(app, dl, t, w, h, dock_top, dock_h);
+      else if (app.workspace == Workspace::Compositing)
+        layout_effects(app, dl, t, w, h, dock_top, dock_h);
       else
         layout_timeline(app, dl, t, w, h, dock_top, dock_h);
     }
