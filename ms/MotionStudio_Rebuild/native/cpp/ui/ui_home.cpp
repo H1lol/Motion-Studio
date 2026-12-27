@@ -16,32 +16,19 @@ void layout_home(App& app, DrawList& dl, float w, float h) {
   dl.glow(-w * 0.15f, -30.f, w * 0.95f, with_alpha(t.accent, t.dark ? 0.16f : 0.10f));
   dl.glow(w * 1.05f, h * 0.14f, w * 0.75f, with_alpha(hex(0x38bdf8), t.dark ? 0.07f : 0.05f));
 
-  // ------------------------------------------------------------- top bar ---
+  // Home scrolls when the content is taller than the screen (short phones).
+  // The offset uses the scroll limit of the last frame; the limit is set again
+  // at the end, when the content height is known.
+  const float scroll = std::clamp(app.page_scroll, 0.f, std::max(0.f, app.page_scroll_max));
+  app.page_scroll = scroll;
+  app.page_scroll_max = 0.f;
+  app.page_rect = {0, 0, w, h};
+  const float oy = -scroll;
   const float bar_h = 58.f;
-  dl.rect({0, 0, w, bar_h}, with_alpha(t.panel, 0.94f));
-  dl.line(0, bar_h, w, bar_h, t.line, 1.f);
 
-  // Brand mark: the supplied Motion Studio logo image (ring + MS tile), drawn
-  // from the baked pixels. Not a drawn text badge.
-  const float logo_sz = 32.f;
-  Rect logo{12.f, (bar_h - logo_sz) * 0.5f, logo_sz, logo_sz};
-  dl.image(logo, "logo", 8.f, 1.f);
-  dl.text({logo.right() + 8.f, 0, 200.f, bar_h}, "MotionStudio", fs(13.5f), t.text,
-          FontRole::Bold, Align::Left, TextAnchor::Middle, 1.f, -0.1f);
-
-  const float top_btn = 36.f;
-  const Rect gear{w - 12.f - top_btn, (bar_h - top_btn) * 0.5f, top_btn, top_btn};
-  dl.round_rect(gear, 12.f, t.chip);
-  dl.round_rect_stroke(gear, 12.f, t.line, 1.f);
-  draw_icon(dl, Icon::Gear, gear.inset(9.f), t.text, 1.5f);
-  app.hits.push_back({gear, ActHomeSettings, 0});
-
-  // Plugins button: opens the Plugins sheet (built-in modules + .msp plugins).
-  const Rect plug{gear.x - 6.f - top_btn, gear.y, top_btn, top_btn};
-  dl.round_rect(plug, 12.f, t.chip);
-  dl.round_rect_stroke(plug, 12.f, t.line, 1.f);
-  draw_icon(dl, Icon::Plug, plug.inset(9.f), t.text, 1.5f);
-  app.hits.push_back({plug, ActHomePlugins, 0});
+  // ------------------------------------------------------------ content ---
+  // The content scrolls under the top bar, which is drawn last.
+  dl.push_clip({0, bar_h, w, std::max(0.f, h - bar_h)});
 
   // -------------------------------------------------------------- column ---
   const float side = 12.f;
@@ -49,7 +36,7 @@ void layout_home(App& app, DrawList& dl, float w, float h) {
   const float cx = (w - cw) * 0.5f;
 
   // ---------------------------------------------------------------- hero ---
-  const float hero_y = bar_h + 10.f;
+  const float hero_y = bar_h + 10.f + oy;
   const float pad = 16.f;
   const float content_x = cx + pad;
   const float content_w = cw - 2.f * pad;
@@ -238,6 +225,37 @@ void layout_home(App& app, DrawList& dl, float w, float h) {
   dl.text(imp_btn, l2, fs(13.f), t.text, FontRole::Medium, Align::Center, TextAnchor::Middle,
           1.f);
   app.hits.push_back({imp_btn, ActHomeImport, 0});
+  dl.pop_clip();
+
+  // Scroll range: the end of the empty-state card plus a small bottom margin.
+  app.page_scroll_max = std::max(0.f, cy0 + card_h + 12.f - h);
+  app.page_scroll = std::clamp(app.page_scroll, 0.f, app.page_scroll_max);
+
+  // ------------------------------------------------------------- top bar ---
+  dl.rect({0, 0, w, bar_h}, with_alpha(t.panel, 0.94f));
+  dl.line(0, bar_h, w, bar_h, t.line, 1.f);
+
+  // Brand mark: the supplied Motion Studio logo image (ring + MS tile), drawn
+  // from the baked pixels. Not a drawn text badge.
+  const float logo_sz = 32.f;
+  Rect logo{12.f, (bar_h - logo_sz) * 0.5f, logo_sz, logo_sz};
+  dl.image(logo, "logo", 8.f, 1.f);
+  dl.text({logo.right() + 8.f, 0, 200.f, bar_h}, "MotionStudio", fs(13.5f), t.text,
+          FontRole::Bold, Align::Left, TextAnchor::Middle, 1.f, -0.1f);
+
+  const float top_btn = 36.f;
+  const Rect gear{w - 12.f - top_btn, (bar_h - top_btn) * 0.5f, top_btn, top_btn};
+  dl.round_rect(gear, 12.f, t.chip);
+  dl.round_rect_stroke(gear, 12.f, t.line, 1.f);
+  draw_icon(dl, Icon::Gear, gear.inset(9.f), t.text, 1.5f);
+  app.hits.push_back({gear, ActHomeSettings, 0});
+
+  // Plugins button: opens the Plugins sheet (built-in modules + .msp plugins).
+  const Rect plug{gear.x - 6.f - top_btn, gear.y, top_btn, top_btn};
+  dl.round_rect(plug, 12.f, t.chip);
+  dl.round_rect_stroke(plug, 12.f, t.line, 1.f);
+  draw_icon(dl, Icon::Plug, plug.inset(9.f), t.text, 1.5f);
+  app.hits.push_back({plug, ActHomePlugins, 0});
 }
 
 }  // namespace ui

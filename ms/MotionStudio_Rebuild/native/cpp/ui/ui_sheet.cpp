@@ -110,9 +110,12 @@ void new_project_sheet(App& app, DrawList& dl, const Theme& t, float w, float h)
   const Rect dur_box{lx[1], y, col_w, box_h};
   dl.round_rect(dur_box, 11.f, t.field);
   dl.round_rect_stroke(dur_box, 11.f, t.line, 1.f);
-  dl.text({dur_box.x + 12.f, dur_box.y, dur_box.w - 24.f, dur_box.h},
+  dl.text({dur_box.x + 12.f, dur_box.y, dur_box.w - 36.f, dur_box.h},
           std::to_string(app.duration), fs(14.f), t.text, FontRole::Medium, Align::Left,
           TextAnchor::Middle, 1.f);
+  draw_icon(dl, Icon::ChevronDown,
+            {dur_box.right() - 12.f - 14.f, dur_box.y + (box_h - 14.f) * 0.5f, 14.f, 14.f},
+            t.text_muted, 1.8f);
   app.hits.push_back({dur_box, ActDurationStep, 0});
 
   const Rect bg_box{lx[2], y, col_w, box_h};
@@ -123,13 +126,9 @@ void new_project_sheet(App& app, DrawList& dl, const Theme& t, float w, float h)
   dl.round_rect_stroke(swatch, 8.f, with_alpha(t.border_strong, 0.9f), 1.f);
   y += box_h + 10.f;
 
-  // Color & Audio disclosure.
-  const Rect disc{inner_x - 6.f, y, inner_w + 12.f, disc_h};
-  draw_icon(dl, Icon::ChevronRight, {inner_x, y + (disc_h - 14.f) * 0.5f, 14.f, 14.f},
-            t.text_muted, 1.8f);
-  dl.text({inner_x + 20.f, y, inner_w - 24.f, disc_h}, "Color & Audio", fs(12.5f), t.text_muted,
-          FontRole::Medium, Align::Left, TextAnchor::Middle, 1.f);
-  (void)disc;
+  // Color & Audio section label (fixed project colour and audio defaults).
+  dl.text({inner_x, y + (disc_h - label_h) * 0.5f, inner_w - 24.f, label_h}, "COLOR & AUDIO",
+          label_s, t.text_muted, FontRole::Semibold, Align::Left, TextAnchor::Middle, 1.f, 1.1f);
   y += disc_h + 14.f;
 
   dl.line(inner_x, y, w - pad, y, t.line, 1.f);

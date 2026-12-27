@@ -589,6 +589,27 @@ Engine:
   Checks: local build OK, `ms_expression_test` 58 ok, `ms_ui_test` all checks
   passed, previews viewed (`shots/ui_edit2.png`, `shots/ui_script.png`).
 
+### Step 14 — UI bug fixes (2026-12-26)
+
+- Timeline header: the playhead timecode now sits left of the new `+` button
+  (it was drawn under the button on 390 dp and narrower screens).
+- Timeline clip gestures keep keyframes with the clip: moving a clip shifts
+  every key by the same time; trimming drops keys outside the new clip and
+  adds a boundary key that holds the curve value at the new edge. Before,
+  the engine ignored the out-of-range keys and undo/redo lost them.
+- Nodes: the open Add menu now blocks the canvas and the sliders behind it.
+  A touch beside the menu closes it instead of dragging the node under it.
+- Home scrolls when the content is taller than the screen (short phones): the
+  empty-state card and its Create Project / Import Media buttons are reachable.
+  The top bar stays fixed and is drawn over the scrolled content.
+- Starter templates now reset the workspace state (`seed_workspaces()`) like
+  a new project does; before, a template kept the previous project's nodes,
+  grade and script.
+- New Project sheet: the Duration field shows a chevron like FPS and Preset;
+  the dead "Color & Audio" disclosure became a plain section label.
+- `ms_ui_test`: new checks for Home scroll, clip-move key shift, trim
+  boundary key and the Add-menu touch guard. All checks pass.
+
 ### Next steps
 
 1. **Android shell, remaining work**: run the shell on a device / emulator

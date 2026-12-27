@@ -287,9 +287,10 @@ void layout_timeline(App& app, DrawList& dl, const Theme& t, float w, float h, f
   const Rect curves_chip{curve_x, top + (head_h - 28.f) * 0.5f, curve_w, 28.f};
 
   // Add layer: a plus button left of the Curves chip.
+  const float plus_d = 28.f;
+  const float plus_x = curve_x - 6.f - plus_d;
   {
-    const float plus_d = 28.f;
-    const Rect plus_r{curve_x - 6.f - plus_d, top + (head_h - plus_d) * 0.5f, plus_d, plus_d};
+    const Rect plus_r{plus_x, top + (head_h - plus_d) * 0.5f, plus_d, plus_d};
     dl.round_rect_grad(plus_r, 9.f, t.accent, mix(t.accent, white(), t.dark ? 0.26f : 0.10f));
     draw_icon(dl, Icon::Plus, {plus_r.cx() - 7.f, plus_r.cy() - 7.f, 14.f, 14.f}, t.accent_fg,
               2.3f);
@@ -306,13 +307,13 @@ void layout_timeline(App& app, DrawList& dl, const Theme& t, float w, float h, f
   app.hits.push_back({{curves_chip.x - 4.f, top, curves_chip.w + 8.f, head_h}, ActWorkspace,
                       static_cast<int>(Workspace::Animation)});
 
-  // Playhead timecode readout, right-aligned before the Curves button.
+  // Playhead timecode readout, right-aligned before the + and Curves buttons.
   {
     const std::string tc = format_timecode(app.current_time, app.fps);
     const float ts = fs(10.f);
     const float tcw = dl.text_width(tc, ts, FontRole::Mono);
-    if (curves_chip.x - 12.f - tcw > 12.f + title_w + 56.f) {
-      dl.text({curves_chip.x - 12.f - tcw, top, tcw, head_h}, tc, ts, t.text,
+    if (plus_x - 10.f - tcw > 12.f + title_w + 56.f) {
+      dl.text({plus_x - 10.f - tcw, top, tcw, head_h}, tc, ts, t.text,
               FontRole::Mono, Align::Right, TextAnchor::Middle, 1.f);
     }
   }

@@ -7,6 +7,54 @@
 namespace ms {
 namespace ui {
 
+namespace {
+
+/** Keeps a layer's keyframes with the clip after a timeline move or trim.
+ *  Move (mode 2) shifts every key by the same time. Trim (modes 3 and 4)
+ *  drops the keys outside the new clip and adds a boundary key that holds
+ *  the value of the curve at the new edge. */
+void fit_keys(Layer& layer, float old_start, int mode) {
+  const float ns = layer.start, ne = layer.start + layer.duration;
+  const float tol = 1e-4f;
+  for (auto& track : layer.keys) {
+    if (track.empty()) continue;
+    if (mode == 2) {
+      const float d = ns - old_start;
+      for (Keyframe& k : track) k.time = std::max(0.f, k.time + d);
+      continue;
+    }
+    bool cut = false;
+    for (const Keyframe& k : track)
+      if (k.time < ns - tol || k.time > ne + tol) cut = true;
+    if (!cut) continue;
+    const float edge = mode == 3 ? ns : ne;
+    const float edge_v = eval_track(track, edge, track.front().value);
+    Interp edge_i = Interp::Linear;
+    for (const Keyframe& k : track)
+      if (k.time <= edge + tol) edge_i = k.interp;
+    std::vector<Keyframe> kept;
+    kept.reserve(track.size() + 1);
+    bool has_edge = false;
+    for (const Keyframe& k : track) {
+      if (k.time < ns - tol || k.time > ne + tol) continue;
+      if (std::fabs(k.time - edge) <= tol) has_edge = true;
+      kept.push_back(k);
+    }
+    if (!has_edge) {
+      Keyframe ek;
+      ek.time = edge;
+      ek.value = edge_v;
+      ek.interp = edge_i;
+      kept.push_back(ek);
+      std::sort(kept.begin(), kept.end(),
+                [](const Keyframe& a, const Keyframe& b) { return a.time < b.time; });
+    }
+    track = std::move(kept);
+  }
+}
+
+}  // namespace
+
 const std::vector<PresetInfo>& new_project_presets() {
   static const std::vector<PresetInfo> v = {
       {"1080p Landscape (1920×1080)", 1920, 1080},
@@ -386,10 +434,26 @@ void App::layout(DrawList& list, float w, float h) {
 
 bool App::pointer_down(float x, float y) {
   const bool menu_open = clip_menu_layer >= 0;
+  // Home page: drag up and down to scroll when the content is taller than
+  // the screen. A tap still reaches the hit under the finger.
+  if (screen == Screen::Home && sheet == Sheet::None && page_scroll_max > 0.f &&
+      page_rect.contains(x, y)) {
+    const int hi = hit_at(x, y);
+    pressed_action_ = hi >= 0 ? hits[hi].action : -1;
+    pressed_param_ = hi >= 0 ? hits[hi].param : -1;
+    ps_drag_ = true;
+    ps_drag_active_ = false;
+    ps_down_y_ = y;
+    ps_down_scroll_ = page_scroll;
+    return true;
+  }
   // Workspace widgets take priority over the generic hit path.
   if (!menu_open && screen == Screen::Editor && sheet == Sheet::None) {
+    // While the Add node menu is open it covers the canvas and the sliders:
+    // a touch there closes the menu (hit path) and must not edit behind it.
+    const bool node_menu = workspace == Workspace::Nodes && node_add_menu;
     // Slider rows registered by the Nodes / 3D / Color / Audio layouts.
-    for (int i = static_cast<int>(ws_sliders.size()) - 1; i >= 0; --i) {
+    for (int i = static_cast<int>(ws_sliders.size()) - 1; i >= 0 && !node_menu; --i) {
       if (ws_sliders[static_cast<size_t>(i)].hit.contains(x, y)) {
         ws_drag_slide_ = true;
         ws_drag_slider_ = i;
@@ -406,8 +470,8 @@ bool App::pointer_down(float x, float y) {
       script_focus = false;
       term_focus = false;
     }
-    // Node cards can be dragged on the graph canvas.
-    if (workspace == Workspace::Nodes && node_canvas_rect.contains(x, y)) {
+    // Node cards can be dragged on the graph canvas (not under the Add menu).
+    if (workspace == Workspace::Nodes && !node_menu && node_canvas_rect.contains(x, y)) {
       for (int i = static_cast<int>(nodes.size()) - 1; i >= 0; --i) {
         if (node_screen_rect(*this, nodes[static_cast<size_t>(i)]).contains(x, y)) {
           node_drag_ = i;
@@ -690,6 +754,7 @@ bool App::pointer_move(float x, float y) {
     } else if (tl_drag_mode_ >= 2 && tl_drag_layer_ >= 0 &&
                tl_drag_layer_ < static_cast<int>(layers.size()) && tl_pps > 0.f) {
       Layer& layer = layers[static_cast<size_t>(tl_drag_layer_)];
+      const float old_start = layer.start;
       const float dt = dx / tl_pps;
       const float end = tl_orig_start_ + tl_orig_dur_;
       auto snap = [&](float t) { return std::round(t * fps_f) / fps_f; };
@@ -707,6 +772,7 @@ bool App::pointer_move(float x, float y) {
         layer.start = tl_orig_start_;
         layer.duration = std::max(min_len, ne - tl_orig_start_);
       }
+      fit_keys(layer, old_start, tl_drag_mode_);
     }
     (void)y;
     needs_frame = true;
@@ -954,6 +1020,7 @@ void App::dispatch(int action, int param) {
         clip_menu_layer = -1;
         clip_menu_rect = {};
         seed_layers(*this);
+        seed_workspaces();
         bridge_new_app_project(*this);
       }
       break;
@@ -1280,6 +1347,7 @@ void App::dispatch(int action, int param) {
       screen = Screen::Home;
       sheet = Sheet::None;
       is_playing = false;
+      page_scroll = 0.f;
       break;
     case ActUndo:
       undo();

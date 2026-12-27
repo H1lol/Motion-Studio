@@ -117,6 +117,23 @@ int main() {
     CHECK(!ui_image("missing"), "unknown image name returns null");
   }
 
+  // Home scrolls on short screens so the empty-state buttons stay reachable.
+  {
+    App hs;
+    DrawList hdl;
+    hs.layout(hdl, 320.f, 568.f);
+    hs.layout(hdl, 320.f, 568.f);  // the second layout picks up the scroll limit
+    CHECK(hs.page_scroll_max > 40.f, "Home content scrolls on short screens");
+    hs.pointer_down(160.f, 420.f);
+    hs.pointer_move(160.f, -1000.f);
+    hs.pointer_up(160.f, -1000.f);
+    CHECK(hs.page_scroll > 40.f, "dragging the Home page scrolls the content");
+    hs.layout(hdl, 320.f, 568.f);
+    const Hit* hc = find_hit(hs, ActHomeCreate);
+    CHECK(hc != nullptr && hc->rect.y >= 58.f && hc->rect.bottom() <= 568.f + 0.01f,
+          "Create Project scrolls into view on short screens");
+  }
+
   // --------------------------------------------------------- New Project ---
   tap_hit(app, np, dl, W, H);
   CHECK(app.sheet == Sheet::NewProject, "tapping New Project opens the sheet");
@@ -511,6 +528,12 @@ int main() {
     CHECK(std::fabs(tl.layers[1].start - (orig_start + 1.f)) < 1e-3f &&
               std::fabs(tl.layers[1].duration - orig_dur) < 1e-3f,
           "dragging a clip moves it one second and keeps its length");
+    {
+      const auto& sk = tl.layers[1].keys[static_cast<size_t>(Prop::Scale)];
+      CHECK(sk.size() == 2 && std::fabs(sk.front().time - 1.4f) < 1e-3f &&
+                std::fabs(sk.back().time - 2.3f) < 1e-3f,
+            "moving a clip moves its keyframes with it");
+    }
     // Drag far right: clamped inside the composition duration.
     tl.layout(tdl, W, H);
     cx1 = tl.tl_origin_x + (tl.layers[1].start + tl.layers[1].duration * 0.5f) * tl.tl_pps;
@@ -535,12 +558,22 @@ int main() {
     tl.layout(tdl, W, H);
     const float trimmed_end = tl.layers[1].start + tl.layers[1].duration;
     const float edge_l = tl.tl_origin_x + tl.layers[1].start * tl.tl_pps;
+    const float v_at_11 = tl.eval_prop(1, static_cast<int>(Prop::Scale), 1.1f);
     tl.pointer_down(edge_l + 2.f, row1_y);
     tl.pointer_move(edge_l + 2.f + 0.5f * tl.tl_pps, row1_y);
     tl.pointer_up(edge_l + 2.f + 0.5f * tl.tl_pps, row1_y);
     CHECK(std::fabs(tl.layers[1].start - 0.9f) < 1e-3f &&
               std::fabs(tl.layers[1].start + tl.layers[1].duration - trimmed_end) < 1e-3f,
           "dragging the left edge trims the clip start and keeps the end");
+    {
+      const auto& sk = tl.layers[1].keys[static_cast<size_t>(Prop::Scale)];
+      CHECK(!sk.empty() && sk.front().time >= tl.layers[1].start - 1e-4f &&
+                sk.back().time <= tl.layers[1].start + tl.layers[1].duration + 1e-4f,
+            "trim keeps keyframes inside the clip");
+      CHECK(!sk.empty() && std::fabs(sk.front().time - tl.layers[1].start) < 1e-3f &&
+                std::fabs(tl.eval_prop(1, static_cast<int>(Prop::Scale), 1.1f) - v_at_11) < 0.3f,
+            "trim adds a boundary key that holds the curve value");
+    }
     // Trim clamps to the minimum clip length.
     tl.dispatch(ActTemplate, 0);
     tl.layout(tdl, W, H);
@@ -996,6 +1029,27 @@ int main() {
         if (hh.action == ActNodeAdd) ++items;
       CHECK(items == 8, "node menu lists the eight addable categories");
       CHECK(find_hit(nd, ActNodeAddMenuClose) != nullptr, "node menu has an outside-tap scrim");
+      // A drag that starts on a node card beside the open menu must not move
+      // the node: the touch closes the menu instead.
+      {
+        const ui::Rect r0 = node_screen_rect(nd, nd.nodes[0]);
+        const float tx = r0.x + 8.f, ty = r0.cy();
+        const float ox = nd.nodes[0].x, oy = nd.nodes[0].y;
+        nd.pointer_down(tx, ty);
+        nd.pointer_move(tx + 30.f, ty + 20.f);
+        nd.pointer_up(tx + 30.f, ty + 20.f);
+        nd.layout(ndl, W, H);
+        CHECK(std::fabs(nd.nodes[0].x - ox) < 0.01f && std::fabs(nd.nodes[0].y - oy) < 0.01f,
+              "a touch beside the Add menu does not drag the node behind it");
+        CHECK(!nd.node_add_menu, "a touch outside the Add menu closes it");
+      }
+      if (!nd.node_add_menu) {
+        const Hit* ah2 = find_hit(nd, ActNodeAddMenu);
+        const bool has_ah2 = ah2 != nullptr;
+        const Hit ah2_hit = has_ah2 ? *ah2 : Hit{};
+        if (has_ah2) tap_hit(nd, &ah2_hit, ndl, W, H);
+      }
+      CHECK(nd.node_add_menu, "tapping Add opens the node menu again");
       const Hit* cg = find_hit(nd, ActNodeAdd, static_cast<int>(NodeCategory::Color));
       const bool has_cg = cg != nullptr;
       const Hit cg_hit = has_cg ? *cg : Hit{};
