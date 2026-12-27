@@ -814,6 +814,24 @@ void App::type_text(const std::string& utf8) {
     needs_frame = true;
     return;
   }
+  if (screen == Screen::Editor && sheet == Sheet::None && expr_focus) {
+    // Graph editor expression field. Enter runs it like the Run button.
+    bool edited = false;
+    for (unsigned char ch : utf8) {
+      if (ch == '\n' || ch == '\r') {
+        if (apply_graph_expression(expr_text)) {
+          expr_open = false;
+          expr_focus = false;
+        }
+      } else if (ch >= 0x20 && ch != 0x7F && expr_text.size() < 120) {
+        expr_text.push_back(static_cast<char>(ch));
+        edited = true;
+      }
+    }
+    if (edited) expr_error.clear();
+    needs_frame = true;
+    return;
+  }
   if (screen == Screen::Editor && sheet == Sheet::None && text_focus) {
     // Inspector text field: appends to the selected layer's on-screen text.
     if (selected_layer < 0 || selected_layer >= static_cast<int>(layers.size())) return;
@@ -866,6 +884,9 @@ void App::key_backspace() {
   };
   if (sheet == Sheet::NewProject) {
     drop_last(project_name);
+  } else if (screen == Screen::Editor && sheet == Sheet::None && expr_focus) {
+    drop_last(expr_text);
+    expr_error.clear();
   } else if (screen == Screen::Editor && sheet == Sheet::None && text_focus) {
     if (selected_layer >= 0 && selected_layer < static_cast<int>(layers.size())) {
       Layer& layer = layers[static_cast<size_t>(selected_layer)];
@@ -901,6 +922,11 @@ void App::key_escape() {
   } else if (screen == Screen::Editor && workspace == Workspace::Nodes && node_link_from >= 0) {
     node_link_from = -1;
     node_notice.clear();
+    needs_frame = true;
+  } else if (screen == Screen::Editor && expr_open) {
+    expr_open = false;
+    expr_focus = false;
+    expr_error.clear();
     needs_frame = true;
   } else if (screen == Screen::Editor && text_focus) {
     text_focus = false;
@@ -1109,6 +1135,9 @@ void App::dispatch(int action, int param) {
         term_focus = false;
         text_focus = false;
         text_undo_pushed_ = false;
+        expr_open = false;
+        expr_focus = false;
+        expr_error.clear();
       }
       break;
     case ActExport:
@@ -1243,6 +1272,26 @@ void App::dispatch(int action, int param) {
       split_layer(li);
       break;
     }
+    case ActExprMenu:
+      expr_open = !expr_open;
+      expr_focus = expr_open;
+      expr_error.clear();
+      if (expr_open && expr_text.empty()) expr_text = "100 + sin(time * 3) * 10";
+      break;
+    case ActExprClose:
+      expr_open = false;
+      expr_focus = false;
+      expr_error.clear();
+      break;
+    case ActExprFocus:
+      expr_focus = true;
+      break;
+    case ActExprRun:
+      if (apply_graph_expression(expr_text)) {
+        expr_open = false;
+        expr_focus = false;
+      }
+      break;
     case ActLayerText:
       if (selected_layer >= 0 && selected_layer < static_cast<int>(layers.size())) {
         if (!text_focus) text_undo_pushed_ = false;
@@ -1456,6 +1505,8 @@ void App::dispatch(int action, int param) {
       fx_add_menu = false;
       text_focus = false;
       text_undo_pushed_ = false;
+      expr_open = false;
+      expr_focus = false;
       break;
     case ActUndo:
       undo();

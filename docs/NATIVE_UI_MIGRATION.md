@@ -661,6 +661,31 @@ Engine:
   viewed (`shots/bug/insp_text.png`, `insp_type.png`, `insp_small.png`): the
   typed text ` My Film` shows on the preview title as `TEXT MY FILM`.
 
+### Step 17 — Expression panel in the graph editor (2026-12-26)
+
+- Animation workspace: the graph editor header now has an `Expr` chip left of
+  `+ Key`, `Reverse` and `Timeline`. The four chips measure themselves like
+  the property chips, so they fit at 320 dp without covering the title.
+- Tapping `Expr` opens a panel under the header: field (focused, block
+  cursor), `Run` button and a one-line grammar hint
+  (`time, value, frame, fps, seed; sin, cos, clamp, lerp, wiggle`). The field
+  starts with `100 + sin(time * 3) * 10`. Enter runs it too.
+- Run bakes the expression with the native `ms_expression` engine into the
+  property shown in the curve editor (8 samples a second, linear keys),
+  pushes one undo step and closes the panel. A parse or domain error keeps
+  the panel open and shows the message in red. A tap outside or Escape
+  closes the panel first.
+- `App::apply_graph_expression(src)` is the shared entry point;
+  `expr_open`, `expr_focus`, `expr_text`, `expr_error` are the panel state;
+  actions `ActExprMenu`, `ActExprClose`, `ActExprFocus`, `ActExprRun`.
+- Dense curves: a track with more than 24 keys (a baked expression holds
+  90+) draws small points and only shows a value label when its neighbours
+  are at least 46 px away, so the labels no longer pile up.
+- `ms_ui_test`: checks for the chip, open + focus, sample text, typing, bad
+  expression error, Run baking keys, curve value, undo and both close paths.
+  All checks pass; previews viewed (`shots/bug/anim_expr.png`,
+  `anim_baked.png`, `anim_expr_small.png`).
+
 ### Next steps
 
 1. **Android shell, remaining work**: run the shell on a device / emulator

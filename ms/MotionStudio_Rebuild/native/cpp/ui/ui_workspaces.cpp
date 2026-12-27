@@ -255,6 +255,10 @@ void App::seed_workspaces() {
   script_code = script_preset_code(0);
   script_focus = false;
   term_focus = false;
+  expr_open = false;
+  expr_focus = false;
+  expr_text.clear();
+  expr_error.clear();
   script_logs = {
       "ms runtime ready \xE2\x80\x94 ms.addLayer / setExpression / setGrade / addCaption / addEffect"};
   script_error.clear();
@@ -527,6 +531,28 @@ void App::run_script() {
       break;
   }
   needs_frame = true;
+}
+
+bool App::apply_graph_expression(const std::string& src) {
+  expr_error.clear();
+  needs_frame = true;
+  if (src.empty()) {
+    expr_error = "Type an expression first.";
+    return false;
+  }
+  if (selected_layer < 0 || selected_layer >= static_cast<int>(layers.size()) ||
+      graph_prop < 0 || graph_prop >= static_cast<int>(Prop::Count)) {
+    expr_error = "Select a layer and a property first.";
+    return false;
+  }
+  const Layer& layer = layers[static_cast<size_t>(selected_layer)];
+  std::vector<Keyframe> keys;
+  if (!bake_expression(layer, src, fps, &keys, &expr_error)) return false;
+  bridge_push_undo(*this);
+  layers[static_cast<size_t>(selected_layer)].keys[static_cast<size_t>(graph_prop)] =
+      std::move(keys);
+  selected_key = -1;
+  return true;
 }
 
 // -------------------------------------------------------------- terminal ----

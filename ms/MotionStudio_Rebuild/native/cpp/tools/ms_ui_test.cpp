@@ -701,6 +701,64 @@ int main() {
       CHECK(std::fabs(tl.current_time - 4.f) < 0.05f, "tapping the curve plot seeks the playhead");
     }
 
+    // Expression panel: bakes a math expression into the shown property.
+    {
+      tl.dispatch(ActTemplate, 0);  // Title: Y keys 0.24 -> 60, 1.14 -> 0, 4.84 -> 0
+      tl.dispatch(ActWorkspace, static_cast<int>(Workspace::Animation));
+      tl.layout(tdl, W, H);
+      const Hit* ex = find_hit(tl, ActExprMenu);
+      const bool has_ex = ex != nullptr;
+      const Hit ex_hit = has_ex ? *ex : Hit{};
+      CHECK(has_ex, "graph header has an Expr chip");
+      if (has_ex) tap_hit(tl, &ex_hit, tdl, W, H);
+      CHECK(tl.expr_open && tl.expr_focus,
+            "tapping Expr opens the expression panel with the field focused");
+      CHECK(tl.expr_text == "100 + sin(time * 3) * 10", "the panel starts with a sample expression");
+      while (!tl.expr_text.empty()) tl.key_backspace();
+      tl.type_text("50 + time * 10");
+      CHECK(tl.expr_text == "50 + time * 10", "typing edits the expression text");
+      // A bad expression keeps the panel open and shows the error.
+      tl.type_text(" +");
+      tl.layout(tdl, W, H);
+      {
+        const Hit* run = find_hit(tl, ActExprRun);
+        const bool has_run = run != nullptr;
+        const Hit run_hit = has_run ? *run : Hit{};
+        CHECK(has_run, "the expression panel has a Run button");
+        if (has_run) tap_hit(tl, &run_hit, tdl, W, H);
+      }
+      CHECK(tl.expr_open && !tl.expr_error.empty(),
+            "a bad expression shows an error and keeps the panel open");
+      CHECK(find_hit(tl, ActExprClose) != nullptr, "the open panel adds a close scrim");
+      // Fix the text: Run bakes keys into the shown property (Y) and closes.
+      tl.key_backspace();
+      tl.layout(tdl, W, H);
+      {
+        const Hit* run = find_hit(tl, ActExprRun);
+        const bool has_run = run != nullptr;
+        const Hit run_hit = has_run ? *run : Hit{};
+        if (has_run) tap_hit(tl, &run_hit, tdl, W, H);
+      }
+      CHECK(!tl.expr_open && tl.expr_error.empty(), "a good expression bakes and closes the panel");
+      const auto& yk = tl.layers[0].keys[static_cast<size_t>(Prop::Y)];
+      CHECK(yk.size() >= 12, "Run writes sampled keys into the shown property");
+      CHECK(std::fabs(tl.eval_prop(0, static_cast<int>(Prop::Y), 1.24f) - 60.f) < 0.6f,
+            "the baked curve follows the expression (50 + time * 10 at 1 s)");
+      tl.undo();
+      CHECK(tl.layers[0].keys[static_cast<size_t>(Prop::Y)].size() == 3,
+            "undo restores the keyframes the expression replaced");
+      // A tap outside the panel closes it; Escape does too.
+      tl.dispatch(ActExprMenu);
+      tl.layout(tdl, W, H);
+      CHECK(tl.expr_open, "Expr opens the panel again");
+      tap(tl, 60.f, 300.f, tdl, W, H);
+      CHECK(!tl.expr_open && tl.screen == Screen::Editor, "a tap outside the panel closes it");
+      tl.dispatch(ActExprMenu);
+      tl.key_escape();
+      CHECK(!tl.expr_open && tl.screen == Screen::Editor,
+            "Escape closes the expression panel before leaving the editor");
+    }
+
     // The Curves / Timeline chips switch between the two docks.
     tl.layout(tdl, W, H);
     {

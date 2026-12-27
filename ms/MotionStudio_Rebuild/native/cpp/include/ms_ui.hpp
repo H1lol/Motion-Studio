@@ -422,6 +422,10 @@ enum Action : int {
   ActFxRemove,          // param = effect index
   ActFxMove,            // param = effect index * 2 + direction (0 up, 1 down)
   ActFxClear,           // remove every effect of the selected layer
+  ActExprMenu,          // open / close the graph editor expression panel
+  ActExprClose,         // param = 0: close the expression panel
+  ActExprFocus,         // focus the expression field for typing
+  ActExprRun,           // bake the typed expression into the shown property
   ActClipMenuClose,     // tap outside the clip long-press menu
   ActUndo,              // undo the last edit through the engine snapshot
   ActRedo,              // redo the last undone edit
@@ -492,6 +496,10 @@ class App {
   Rect graph_plot_rect{};
   float graph_origin_x = 0.f;  // x of time 0 in the curve plot
   float graph_pps = 0.f;       // curve plot pixels per second
+  bool expr_open = false;      // graph editor expression panel is open
+  bool expr_focus = false;     // expression field takes typed text
+  std::string expr_text;       // typed expression
+  std::string expr_error;      // error of the last Run ("" = none)
 
   // Inspector, quick layer strip and clip long-press menu.
   bool text_focus = false;       // inspector text field takes typed text
@@ -659,6 +667,10 @@ class App {
   int ws_dragging_slider() const;
   /** Runs the active script preset. */
   void run_script();
+  /** Bakes a math expression (ms_expression grammar) into the property
+   *  shown in the graph editor of the selected layer. Pushes one undo step
+   *  when it succeeds; the error text goes to expr_error. */
+  bool apply_graph_expression(const std::string& src);
   /** Runs one line in the Script workspace terminal. */
   void run_terminal_command(const std::string& command);
 

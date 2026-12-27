@@ -563,29 +563,34 @@ void layout_graph(App& app, DrawList& dl, const Theme& t, float w, float h, floa
 
   // ---------------------------------------------------------------- header ---
   const float head_h = 44.f;
-  dl.text({14.f, top, 130.f, head_h}, "Graph Editor", fs(12.5f), t.text, FontRole::Semibold,
+  const char* gtitle = "Graph Editor";
+  dl.text({14.f, top, 130.f, head_h}, gtitle, fs(12.5f), t.text, FontRole::Semibold,
           Align::Left, TextAnchor::Middle, 1.f, -0.1f);
   struct HeadChip {
     const char* label;
     int action;
     int param;
   };
-  const HeadChip head_chips[] = {{"+ Key", ActGraphAddKey, 0},
+  const HeadChip head_chips[] = {{"Expr", ActExprMenu, 0},
+                                 {"+ Key", ActGraphAddKey, 0},
                                  {"Reverse", ActGraphReverse, 0},
                                  {"Timeline", ActWorkspace, static_cast<int>(Workspace::Edit)}};
+  constexpr int kHeadChips = 4;
   const float ct = fs(10.5f);
-  float hw[3] = {0.f, 0.f, 0.f};
-  float hx[3] = {0.f, 0.f, 0.f};
-  float cursor = w - 10.f;
-  for (int i = 2; i >= 0; --i) {
-    hw[i] = dl.text_width(head_chips[i].label, ct, FontRole::Semibold) + 18.f;
-    cursor -= hw[i];
-    hx[i] = cursor;
-    cursor -= 6.f;
-  }
-  for (int i = 0; i < 3; ++i) {
-    const Rect r{hx[i], top + (head_h - 30.f) * 0.5f, hw[i], 30.f};
-    if (i == 0) {
+  const char* hlabels[kHeadChips];
+  for (int i = 0; i < kHeadChips; ++i) hlabels[i] = head_chips[i].label;
+  const float chip_left = 14.f + dl.text_width(gtitle, fs(12.5f), FontRole::Semibold) + 10.f;
+  float hw[kHeadChips] = {0.f, 0.f, 0.f, 0.f};
+  float hpad = 9.f, hgap = 6.f;
+  measure_chips(dl, hlabels, nullptr, kHeadChips, ct, std::max(40.f, w - 10.f - chip_left), 9.f,
+                6.f, hw, hpad, hgap);
+  float total_h = hgap * static_cast<float>(kHeadChips - 1);
+  for (float hwi : hw) total_h += hwi;
+  float hx = w - 10.f - total_h;
+  for (int i = 0; i < kHeadChips; ++i) {
+    const Rect r{hx, top + (head_h - 30.f) * 0.5f, hw[i], 30.f};
+    const bool accent = i == 1 || (i == 0 && app.expr_open);
+    if (accent) {
       dl.round_rect(r, 9.f, with_alpha(t.accent, t.dark ? 0.20f : 0.14f));
       dl.round_rect_stroke(r, 9.f, with_alpha(t.accent, 0.55f), 1.f);
       dl.text(r, head_chips[i].label, ct, t.accent, FontRole::Semibold, Align::Center,
@@ -597,9 +602,11 @@ void layout_graph(App& app, DrawList& dl, const Theme& t, float w, float h, floa
               TextAnchor::Middle, 1.f);
     }
     app.hits.push_back(
-        {{r.x - 4.f, top, r.w + 8.f, head_h}, head_chips[i].action, head_chips[i].param});
+        {{r.x - 2.f, top, r.w + 4.f, head_h}, head_chips[i].action, head_chips[i].param});
+    hx += hw[i] + hgap;
   }
   dl.line(0, top + head_h, w, top + head_h, t.line_soft, 1.f);
+
 
   // ------------------------------------------------------- property chips ---
   const float prow_y = top + head_h;
@@ -779,21 +786,34 @@ void layout_graph(App& app, DrawList& dl, const Theme& t, float w, float h, floa
       const float kx = x_of(k.time);
       const float ky = y_of(k.value);
       const bool sel = i == app.selected_key;
-      const float r = sel ? 6.f : 4.5f;
+      // Dense curves (baked expressions hold 90+ keys) use small points and
+      // drop the value labels that would overlap their neighbours.
+      const bool dense = track.size() > 24;
+      const float r = sel ? (dense ? 4.6f : 6.f) : (dense ? 2.6f : 4.5f);
       dl.circle(kx, ky, r, sel ? t.playhead : (t.dark ? white(0.96f) : t.panel));
       dl.ring(kx, ky, r, 2.f, t.accent);
-      char vbuf[24];
-      if (std::fabs(k.value - std::round(k.value)) < 0.05f)
-        std::snprintf(vbuf, sizeof(vbuf), "%.0f", k.value);
-      else
-        std::snprintf(vbuf, sizeof(vbuf), "%.1f", k.value);
       const float vs = fs(8.5f);
-      if (kx + 44.f < plot.right()) {
-        dl.text({kx + 8.f, ky - 17.f, 44.f, 12.f}, vbuf, vs, sel ? t.playhead : t.text_muted,
-                FontRole::Mono, Align::Left, TextAnchor::Middle, 1.f);
-      } else {
-        dl.text({kx - 52.f, ky - 17.f, 44.f, 12.f}, vbuf, vs, sel ? t.playhead : t.text_muted,
-                FontRole::Mono, Align::Right, TextAnchor::Middle, 1.f);
+      bool room = !dense || sel;
+      if (!room) {
+        const float gap_l = i > 0 ? kx - x_of(track[static_cast<size_t>(i - 1)].time) : 1e9f;
+        const float gap_r = i + 1 < static_cast<int>(track.size())
+                                ? x_of(track[static_cast<size_t>(i + 1)].time) - kx
+                                : 1e9f;
+        room = gap_l >= 46.f && gap_r >= 46.f;
+      }
+      if (room) {
+        char vbuf[24];
+        if (std::fabs(k.value - std::round(k.value)) < 0.05f)
+          std::snprintf(vbuf, sizeof(vbuf), "%.0f", k.value);
+        else
+          std::snprintf(vbuf, sizeof(vbuf), "%.1f", k.value);
+        if (kx + 44.f < plot.right()) {
+          dl.text({kx + 8.f, ky - 17.f, 44.f, 12.f}, vbuf, vs, sel ? t.playhead : t.text_muted,
+                  FontRole::Mono, Align::Left, TextAnchor::Middle, 1.f);
+        } else {
+          dl.text({kx - 52.f, ky - 17.f, 44.f, 12.f}, vbuf, vs, sel ? t.playhead : t.text_muted,
+                  FontRole::Mono, Align::Right, TextAnchor::Middle, 1.f);
+        }
       }
       if (plot.h >= 24.f) {
         const float hx0 = std::clamp(kx - 18.f, plot.x, std::max(plot.x, plot.right() - 36.f));
@@ -803,6 +823,60 @@ void layout_graph(App& app, DrawList& dl, const Theme& t, float w, float h, floa
     }
   }
   dl.pop_clip();
+
+  // Expression panel: bakes a math expression into the property shown in the
+  // curve editor (ms_expression grammar, sampled eight times a second).
+  if (app.expr_open) {
+    const std::string pname = kPropLabels[prop];
+    const bool has_err = !app.expr_error.empty();
+    const float ph = 88.f + (has_err ? 16.f : 0.f);
+    const Rect panel{12.f, top + head_h + 4.f, w - 24.f, ph};
+    // Scrim first, so the field and Run hits added later win.
+    app.hits.push_back({{0, 0, w, h}, ActExprClose, 0});
+    dl.round_rect({panel.x + 1.5f, panel.y + 5.f, panel.w, panel.h}, 14.f,
+                  black(t.dark ? 0.42f : 0.16f));
+    dl.round_rect(panel, 14.f, t.panel_alt);
+    dl.round_rect_stroke(panel, 14.f, with_alpha(t.accent, app.expr_focus ? 0.65f : 0.30f),
+                         1.f);
+    std::string head = "EXPRESSION \xC2\xB7 " + pname;
+    if (layer) head += " \xC2\xB7 " + layer->name;
+    dl.text({panel.x + 14.f, panel.y + 8.f, panel.w - 28.f, 14.f},
+            elide(dl, head, fs(8.5f), FontRole::Semibold, panel.w - 28.f), fs(8.5f),
+            t.text_muted, FontRole::Semibold, Align::Left, TextAnchor::Middle, 1.f, 0.9f);
+    const float run_w = 62.f;
+    const float field_y = panel.y + 26.f, field_h = 34.f;
+    const Rect run_r{panel.right() - 12.f - run_w, field_y, run_w, field_h};
+    const Rect field{panel.x + 12.f, field_y,
+                     std::max(40.f, run_r.x - 8.f - (panel.x + 12.f)), field_h};
+    dl.round_rect(field, 10.f, t.field);
+    dl.round_rect_stroke(field, 10.f, app.expr_focus ? with_alpha(t.accent, 0.70f) : t.line, 1.f);
+    std::string shown = app.expr_text;
+    if (app.expr_focus && shown.size() < 110) shown += "\xE2\x96\x8C";
+    dl.text({field.x + 10.f, field.y, field.w - 20.f, field.h},
+            elide(dl, shown.empty() ? std::string("sin(time * 3) * 10") : shown, fs(11.f),
+                  FontRole::Mono, field.w - 20.f),
+            fs(11.f), shown.empty() ? t.text_dim : t.text, FontRole::Mono, Align::Left,
+            TextAnchor::Middle, 1.f);
+    dl.round_rect_grad(run_r, 10.f, t.accent, mix(t.accent, white(), t.dark ? 0.30f : 0.10f));
+    dl.text(run_r, "Run", fs(11.f), t.accent_fg, FontRole::Semibold, Align::Center,
+            TextAnchor::Middle, 1.f);
+    app.hits.push_back({field, ActExprFocus, 0});
+    app.hits.push_back({{run_r.x - 2.f, run_r.y - 2.f, run_r.w + 4.f, run_r.h + 4.f}, ActExprRun, 0});
+    const float hint_y = field_y + field_h + 5.f;
+    const char* hint = "time, value, frame, fps, seed; sin, cos, clamp, lerp, wiggle";
+    if (has_err) {
+      dl.text({panel.x + 14.f, hint_y, panel.w - 28.f, 14.f},
+              elide(dl, app.expr_error, fs(9.f), FontRole::Medium, panel.w - 28.f), fs(9.f),
+              hex(0xfb7185), FontRole::Medium, Align::Left, TextAnchor::Middle, 1.f);
+      dl.text({panel.x + 14.f, hint_y + 16.f, panel.w - 28.f, 12.f},
+              elide(dl, hint, fs(8.f), FontRole::Mono, panel.w - 28.f), fs(8.f), t.text_dim,
+              FontRole::Mono, Align::Left, TextAnchor::Middle, 1.f);
+    } else {
+      dl.text({panel.x + 14.f, hint_y, panel.w - 28.f, 12.f},
+              elide(dl, hint, fs(8.f), FontRole::Mono, panel.w - 28.f), fs(8.f), t.text_dim,
+              FontRole::Mono, Align::Left, TextAnchor::Middle, 1.f);
+    }
+  }
 }
 
 // ------------------------------------------------------- clip long press ---
