@@ -199,10 +199,18 @@ void layout_effects(App& app, DrawList& dl, const Theme& t, float w, float h, fl
             0.f, w - 32.f);
   } else if (nfx == 0) {
     const std::string line1 = "No effects on " + layer->name;
-    dl.text({16.f, list_y + std::max(8.f, list_h * 0.30f), w - 32.f, 20.f},
-            elide(dl, line1, fs(11.5f), FontRole::Semibold, w - 32.f), fs(11.5f), t.text,
+    const float br = 24.f;
+    const float gy = list_y + std::max(10.f, (list_h - (2.f * br + 86.f)) * 0.5f);
+    // Empty state: soft accent halo with an icon badge, title and hint.
+    dl.glow(w * 0.5f, gy + br, 84.f, with_alpha(t.accent, t.dark ? 0.20f : 0.10f));
+    dl.circle(w * 0.5f, gy + br, br, with_alpha(t.accent, t.dark ? 0.14f : 0.09f));
+    dl.ring(w * 0.5f, gy + br, br, 1.2f, with_alpha(t.accent, 0.45f));
+    draw_icon(dl, Icon::Sliders, {w * 0.5f - 11.f, gy + br - 11.f, 22.f, 22.f},
+              mix(t.accent, t.text, 0.25f), 1.8f);
+    dl.text({16.f, gy + 2.f * br + 12.f, w - 32.f, 20.f},
+            elide(dl, line1, fs(12.5f), FontRole::Semibold, w - 32.f), fs(12.5f), t.text,
             FontRole::Semibold, Align::Center, TextAnchor::Middle, 1.f);
-    dl.text({16.f, list_y + std::max(8.f, list_h * 0.30f) + 22.f, w - 32.f, 34.f},
+    dl.text({16.f, gy + 2.f * br + 34.f, w - 32.f, 34.f},
             "Tap + Add to apply an effect to this layer.", fs(10.5f), t.text_muted,
             FontRole::Body, Align::Center, TextAnchor::Top, 1.4f, 0.f, w - 32.f);
   } else {
@@ -220,8 +228,8 @@ void layout_effects(App& app, DrawList& dl, const Theme& t, float w, float h, fl
         y += card_h + gap;
         continue;
       }
-      dl.round_rect(card, 12.f, t.panel_alt);
-      dl.round_rect_stroke(card, 12.f, fx.enabled ? t.line : t.line_soft, 1.f);
+      ui_card(dl, t, card, 14.f, false);
+      if (!fx.enabled) dl.round_rect(card, 14.f, with_alpha(t.panel, 0.55f));
 
       // Header: status dot, effect name and the four icon buttons.
       dl.circle(card.x + 16.f, card.y + 22.f, 3.5f, fx.enabled ? t.accent : t.text_dim);
@@ -300,10 +308,7 @@ void layout_effects(App& app, DrawList& dl, const Theme& t, float w, float h, fl
     const Rect box{mx, my, mw, mh};
     // The scrim hit goes in first, so the item hits (added later) win.
     app.hits.push_back({{0, 0, w, h}, ActFxAddMenuClose, 0});
-    dl.round_rect({box.x + 1.5f, box.y + 5.f, box.w, box.h}, 14.f,
-                  black(t.dark ? 0.42f : 0.16f));
-    dl.round_rect(box, 14.f, t.panel_alt);
-    dl.round_rect_stroke(box, 14.f, t.border_strong, 1.f);
+    ui_card(dl, t, box, 16.f);
     const float hy = box.y + mpad;
     dl.text({box.x + 12.f, hy, box.w - 24.f, mhdr}, "Add effect", fs(9.5f), t.text_muted,
             FontRole::Semibold, Align::Left, TextAnchor::Middle, 1.f, 0.8f);
@@ -311,8 +316,10 @@ void layout_effects(App& app, DrawList& dl, const Theme& t, float w, float h, fl
     float ry = hy + mhdr;
     for (int i = 0; i < kFxCount; ++i) {
       const Rect r{box.x + mpad, ry + 2.f, box.w - 2.f * mpad, mrow - 4.f};
-      dl.circle(r.x + 12.f, r.cy(), 4.f, t.accent);
-      const float tx = r.x + 26.f;
+      dl.round_rect(r, 10.f, with_alpha(t.surface, t.dark ? 0.42f : 0.55f));
+      dl.circle(r.x + 14.f, r.cy(), 7.f, with_alpha(t.accent, t.dark ? 0.22f : 0.16f));
+      dl.circle(r.x + 14.f, r.cy(), 3.4f, t.accent);
+      const float tx = r.x + 28.f;
       const float tw = r.right() - 8.f - tx;
       dl.text({tx, r.y, tw, r.h},
               elide(dl, kEffects[i].name, fs(11.f), FontRole::Medium, tw), fs(11.f), t.text,

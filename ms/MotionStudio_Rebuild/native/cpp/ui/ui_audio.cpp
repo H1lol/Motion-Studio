@@ -61,15 +61,9 @@ void layout_audio(App& app, DrawList& dl, const Theme& t, float w, float h, floa
   dl.rect({0, top, w, h - top}, t.viewer_bg);
 
   // --------------------------------------------------------------- header ---
-  const float bar_h = 44.f;
-  dl.rect({0, top, w, bar_h}, t.panel);
-  dl.line(0, top + bar_h, w, top + bar_h, t.line, 1.f);
-  dl.text({14.f, top, 60.f, bar_h}, "Audio", fs(12.5f), t.text, FontRole::Semibold,
-          Align::Left, TextAnchor::Middle, 1.f, -0.1f);
-  const float title_w = dl.text_width("Audio", fs(12.5f), FontRole::Semibold);
+  const float bar_h = kWsHeaderH;
   const std::string fmt_txt = "48k \xC2\xB7 2ch";
-  dl.text({14.f + title_w + 8.f, top, 80.f, bar_h}, fmt_txt, fs(9.5f), t.text_dim, FontRole::Mono,
-          Align::Left, TextAnchor::Middle, 1.f);
+  const float sub_x = ws_header(dl, t, w, top, Icon::Activity, "Audio", fmt_txt.c_str());
 
   const float chip_s = fs(10.5f), chip_h = 30.f;
   const float tone_w = 9.f + 12.f + 4.f + dl.text_width("Tone", chip_s, FontRole::Semibold) + 10.f;
@@ -84,7 +78,7 @@ void layout_audio(App& app, DrawList& dl, const Theme& t, float w, float h, floa
   const std::string peak_txt =
       "PEAK " + std::to_string(static_cast<int>(std::lround(mpeak_db))) + " dBFS";
   const float peak_s = fs(9.f);
-  const float peak_x = 14.f + title_w + 8.f + dl.text_width(fmt_txt, fs(9.5f), FontRole::Mono) + 10.f;
+  const float peak_x = sub_x + dl.text_width(fmt_txt, fs(9.5f), FontRole::Mono) + 10.f;
   const float peak_w = std::max(10.f, tone_r.x - 8.f - peak_x);
   dl.text({peak_x, top, peak_w, bar_h},
           elide(dl, peak_txt, peak_s, FontRole::Mono, peak_w), peak_s, t.accent, FontRole::Mono,
@@ -111,8 +105,8 @@ void layout_audio(App& app, DrawList& dl, const Theme& t, float w, float h, floa
   // --------------------------------------------------------- master card ---
   {
     const Rect mc{pad, y, card_w, master_h};
-    dl.round_rect(mc, 12.f, t.panel_alt);
-    dl.round_rect_stroke(mc, 12.f, with_alpha(t.accent, 0.65f), 1.f);
+    ui_card(dl, t, mc, 14.f);
+    dl.round_rect_stroke(mc, 14.f, with_alpha(t.accent, 0.65f), 1.f);
     const float ix = mc.x + 10.f, iw = mc.w - 20.f;
     dl.text({ix, mc.y + 8.f, 80.f, 20.f}, "Master", fs(11.f), t.text, FontRole::Semibold,
             Align::Left, TextAnchor::Middle, 1.f);
@@ -151,8 +145,7 @@ void layout_audio(App& app, DrawList& dl, const Theme& t, float w, float h, floa
 
   if (nl == 0) {
     const Rect c{pad, y, card_w, 64.f};
-    dl.round_rect(c, 12.f, t.panel_alt);
-    dl.round_rect_stroke(c, 12.f, t.line_soft, 1.f);
+    ui_card(dl, t, c, 14.f, false);
     dl.text({c.x + 12.f, c.y, c.w - 24.f, c.h}, "Add layers to mix gain, pan, EQ and fades.",
             fs(10.5f), t.text_muted, FontRole::Body, Align::Left, TextAnchor::Middle, 1.45f, 0.f,
             c.w - 24.f);
@@ -161,8 +154,7 @@ void layout_audio(App& app, DrawList& dl, const Theme& t, float w, float h, floa
   for (int i = 0; i < nl; ++i) {
     const Layer& l = app.layers[static_cast<size_t>(i)];
     const Rect c{pad, y, card_w, track_h};
-    dl.round_rect(c, 12.f, t.panel_alt);
-    dl.round_rect_stroke(c, 12.f, t.line_soft, 1.f);
+    ui_card(dl, t, c, 14.f, false);
     const float cx = c.x + 10.f, cw = c.w - 20.f;
 
     // Header: tag, name, Solo and Mute.

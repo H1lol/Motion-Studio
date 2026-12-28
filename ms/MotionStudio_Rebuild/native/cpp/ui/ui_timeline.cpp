@@ -738,7 +738,8 @@ void layout_graph(App& app, DrawList& dl, const Theme& t, float w, float h, floa
     const float bh = 38.f;
     const float by = std::min(msg_y + msg_h + 10.f, plot.bottom() - bh - 10.f);
     const Rect btn{plot.cx() - bw * 0.5f, by, bw, bh};
-    dl.round_rect_grad(btn, 11.f, t.accent, mix(t.accent, white(), t.dark ? 0.30f : 0.10f));
+    dl.glow(btn.cx(), btn.cy() + 2.f, bw * 0.62f, with_alpha(t.accent, t.dark ? 0.28f : 0.16f));
+    dl.round_rect_grad_v(btn, 11.f, mix(t.accent, white(), t.dark ? 0.24f : 0.08f), t.accent);
     dl.text(btn, elide(dl, add, add_s, FontRole::Semibold, bw - 16.f), add_s, t.accent_fg,
             FontRole::Semibold, Align::Center, TextAnchor::Middle, 1.f);
     app.hits.push_back(
@@ -833,10 +834,8 @@ void layout_graph(App& app, DrawList& dl, const Theme& t, float w, float h, floa
     const Rect panel{12.f, top + head_h + 4.f, w - 24.f, ph};
     // Scrim first, so the field and Run hits added later win.
     app.hits.push_back({{0, 0, w, h}, ActExprClose, 0});
-    dl.round_rect({panel.x + 1.5f, panel.y + 5.f, panel.w, panel.h}, 14.f,
-                  black(t.dark ? 0.42f : 0.16f));
-    dl.round_rect(panel, 14.f, t.panel_alt);
-    dl.round_rect_stroke(panel, 14.f, with_alpha(t.accent, app.expr_focus ? 0.65f : 0.30f),
+    ui_card(dl, t, panel, 16.f);
+    dl.round_rect_stroke(panel, 16.f, with_alpha(t.accent, app.expr_focus ? 0.65f : 0.30f),
                          1.f);
     std::string head = "EXPRESSION \xC2\xB7 " + pname;
     if (layer) head += " \xC2\xB7 " + layer->name;
@@ -903,10 +902,7 @@ void layout_clip_menu(App& app, DrawList& dl, const Theme& t, float w, float h) 
   // item hits so hit_at() (last match wins) prefers the menu items.
   app.hits.push_back({{0, 0, w, h}, ActClipMenuClose, 0});
 
-  dl.round_rect({box.x + 1.5f, box.y + 5.f, box.w, box.h}, 14.f,
-                black(t.dark ? 0.42f : 0.16f));
-  dl.round_rect(box, 14.f, t.panel_alt);
-  dl.round_rect_stroke(box, 14.f, t.border_strong, 1.f);
+  ui_card(dl, t, box, 16.f);
 
   // Header: clip colour tag and layer name.
   const float hy = box.y + pad;

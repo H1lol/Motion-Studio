@@ -27,6 +27,11 @@ Theme theme_dark() {
   t.line_soft = with_alpha(t.border_strong, 0.35f);
   t.chip = with_alpha(t.surface, 0.85f);
   t.field = mix(t.bg, t.panel, 0.18f);
+  t.card_top = hex(0x1b2539);
+  t.card_bot = hex(0x131a2a);
+  t.recess = hex(0x0a0e17);
+  t.shadow = black(0.50f);
+  t.accent_soft = with_alpha(t.accent, 0.14f);
   return t;
 }
 
@@ -53,7 +58,78 @@ Theme theme_light() {
   t.line_soft = with_alpha(t.border_strong, 0.35f);
   t.chip = with_alpha(t.surface, 0.85f);
   t.field = mix(t.bg, t.panel, 0.18f);
+  t.card_top = hex(0xffffff);
+  t.card_bot = hex(0xf4f6fa);
+  t.recess = hex(0xe9ebf1);
+  t.shadow = hex(0x141a2b, 0.14f);
+  t.accent_soft = with_alpha(t.accent, 0.10f);
   return t;
+}
+
+// ---------------------------------------------------------- style kit ----
+
+void ui_shadow(DrawList& dl, Rect r, float radius, float alpha) {
+  if (alpha <= 0.f) return;
+  static const float kOff[4] = {1.f, 2.5f, 4.5f, 7.f};
+  static const float kGrow[4] = {0.f, 1.5f, 3.f, 5.f};
+  static const float kA[4] = {0.50f, 0.30f, 0.16f, 0.07f};
+  for (int i = 0; i < 4; ++i) {
+    const float g = kGrow[i];
+    dl.round_rect({r.x - g, r.y + kOff[i] - g * 0.25f, r.w + 2.f * g, r.h + 2.f * g},
+                  radius + g, black(alpha * kA[i]));
+  }
+}
+
+void ui_card(DrawList& dl, const Theme& t, Rect r, float radius, bool shadow) {
+  if (r.w <= 0.f || r.h <= 0.f) return;
+  if (shadow) ui_shadow(dl, r, radius, t.shadow.a);
+  dl.round_rect_grad_v(r, radius, t.card_top, t.card_bot);
+  if (t.dark) {
+    // Top highlight hairline: the light catches the top edge only.
+    dl.line(r.x + radius, r.y + 0.75f, r.right() - radius, r.y + 0.75f, white(0.09f), 1.f);
+  }
+  dl.round_rect_stroke(r, radius, t.line, 1.f);
+}
+
+void ui_well(DrawList& dl, const Theme& t, Rect r, float radius) {
+  dl.round_rect(r, radius, t.recess);
+  dl.round_rect_stroke(r, radius, t.dark ? with_alpha(white(1.f), 0.05f) : t.line_soft, 1.f);
+}
+
+void ui_glass(DrawList& dl, const Theme& t, Rect r, float radius) {
+  dl.round_rect(r, radius, with_alpha(t.panel, t.dark ? 0.80f : 0.86f));
+  dl.round_rect_stroke(r, radius, t.dark ? with_alpha(white(1.f), 0.09f) : t.line, 1.f);
+}
+
+float ws_header(DrawList& dl, const Theme& t, float w, float top, Icon icon, const char* title,
+                const char* sub) {
+  const float h = kWsHeaderH;
+  dl.round_rect_grad_v({0, top, w, h}, 0.f, mix(t.panel, t.card_top, 0.5f), t.panel);
+  dl.line(0, top + h, w, top + h, t.line, 1.f);
+  const Rect badge{12.f, top + (h - 28.f) * 0.5f, 28.f, 28.f};
+  dl.round_rect_grad_v(badge, 9.f, mix(t.accent, white(), t.dark ? 0.18f : 0.06f),
+                       t.accent_strong);
+  dl.round_rect_stroke(badge, 9.f, with_alpha(white(), 0.22f), 1.f);
+  draw_icon(dl, icon, badge.inset(7.f), t.accent_fg, 1.9f);
+  const float tx = badge.right() + 9.f;
+  const float ts = fs(13.f);
+  const float tw = dl.text_width(title, ts, FontRole::Semibold);
+  dl.text({tx, top, std::min(tw + 12.f, std::max(10.f, w - tx - 8.f)), h}, title, ts, t.text,
+          FontRole::Semibold, Align::Left, TextAnchor::Middle, 1.f, -0.1f);
+  const float sx = tx + tw + 8.f;
+  if (sub && *sub) {
+    const float ss = fs(9.5f);
+    const float sw = w - sx - 8.f;
+    if (sw > 8.f)
+      dl.text({sx, top, sw, h}, elide(dl, sub, ss, FontRole::Mono, sw), ss, t.text_dim,
+              FontRole::Mono, Align::Left, TextAnchor::Middle, 1.f);
+  }
+  return sx;
+}
+
+void ui_label(DrawList& dl, const Theme& t, Rect r, const std::string& text, Align align) {
+  dl.text(r, text, fs(10.f), t.text_muted, FontRole::Semibold, align, TextAnchor::Middle,
+          1.f, 0.9f);
 }
 
 }  // namespace ui

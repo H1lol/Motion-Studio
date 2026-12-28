@@ -72,7 +72,7 @@ void layout_quick_strip(App& app, DrawList& dl, const Theme& t, float w, float t
   const float h = 42.f;
   const Rect strip{0, top, w, h};
   app.qs_rect = strip;
-  dl.rect(strip, t.panel_alt);
+  dl.rect(strip, t.panel);
   dl.line(0, top + h, w, top + h, t.line, 1.f);
 
   const int nlayers = static_cast<int>(app.layers.size());
@@ -97,7 +97,7 @@ void layout_quick_strip(App& app, DrawList& dl, const Theme& t, float w, float t
   };
   const StripBtn buttons[3] = {
       {adj_x, Icon::Sliders, ActInspectorToggle, "Adjust inspector",
-       app.inspector_open, app.inspector_open ? t.accent : t.text_muted},
+       app.inspector_open, app.inspector_open ? t.accent_fg : t.text_muted},
       {copy_x, Icon::Copy, ActLayerDuplicate, "Duplicate layer", false,
        has_layer ? t.text_muted : t.text_dim},
       {del_x, Icon::Trash, ActLayerDelete, "Delete layer", false,
@@ -106,11 +106,11 @@ void layout_quick_strip(App& app, DrawList& dl, const Theme& t, float w, float t
   for (const StripBtn& b : buttons) {
     const Rect r{b.x, btn_y, btn, 32.f};
     if (b.active) {
-      dl.round_rect(r, 10.f, with_alpha(t.accent, t.dark ? 0.20f : 0.14f));
-      dl.round_rect_stroke(r, 10.f, with_alpha(t.accent, 0.55f), 1.f);
+      dl.round_rect_grad_v(r, 11.f, mix(t.accent, white(), t.dark ? 0.10f : 0.05f), t.accent);
+      dl.round_rect_stroke(r, 11.f, with_alpha(white(), 0.18f), 1.f);
     } else {
-      dl.round_rect(r, 10.f, t.chip);
-      dl.round_rect_stroke(r, 10.f, t.line, 1.f);
+      dl.round_rect_grad_v(r, 11.f, mix(t.surface, white(), t.dark ? 0.06f : 0.5f), t.surface);
+      dl.round_rect_stroke(r, 11.f, t.line, 1.f);
     }
     draw_icon(dl, b.icon, r.inset(9.f), b.fg, 1.6f);
     app.hits.push_back({{b.x - 3.f, top, btn + 6.f, h}, b.action, -1});

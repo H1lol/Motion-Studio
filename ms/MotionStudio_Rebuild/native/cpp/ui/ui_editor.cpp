@@ -96,10 +96,11 @@ void layout_viewer(App& app, DrawList& dl, const Theme& t, float w, float h, flo
 
   // The engine frame for the playhead (state bridge). The synthetic title
   // card is only the fallback while no frame is available.
-  dl.round_rect(canvas, 10.f, hex(0x0c0c12));
+  ui_shadow(dl, canvas, 14.f, t.shadow.a * 1.15f);
+  dl.round_rect(canvas, 14.f, hex(0x0c0c12));
   const std::shared_ptr<const UiImage> frame = ui_image("viewer");
   if (frame && frame->width > 0) {
-    dl.image(canvas, "viewer", 10.f, 1.f);
+    dl.image(canvas, "viewer", 14.f, 1.f);
   } else {
     dl.push_clip(canvas);
     dl.glow(canvas.cx(), canvas.y + ch * 0.24f, std::max(cw, ch) * 0.55f,
@@ -124,15 +125,17 @@ void layout_viewer(App& app, DrawList& dl, const Theme& t, float w, float h, flo
                     with_alpha(t.accent, 0.9f));
     dl.pop_clip();
   }
-  dl.round_rect_stroke(canvas, 10.f, with_alpha(t.border_strong, 0.7f), 1.f);
+  dl.round_rect_stroke(canvas, 14.f, with_alpha(t.border_strong, 0.6f), 1.f);
+  if (t.dark)
+    dl.line(canvas.x + 14.f, canvas.y + 0.75f, canvas.right() - 14.f, canvas.y + 0.75f,
+            white(0.10f), 1.f);
 
   // Last open / save / undo message, as a small pill at the bottom of the viewer.
   if (!app.bridge_notice.empty()) {
     const float ns = fs(10.f);
     const float nw = std::min(area.w - 24.f, dl.text_width(app.bridge_notice, ns, FontRole::Medium) + 22.f);
     const Rect nr{12.f, area.bottom() - 34.f, nw, 24.f};
-    dl.round_rect(nr, 8.f, with_alpha(t.panel, 0.86f));
-    dl.round_rect_stroke(nr, 8.f, t.line_soft, 1.f);
+    ui_glass(dl, t, nr, 10.f);
     dl.text({nr.x + 10.f, nr.y, nw - 20.f, 24.f},
             elide(dl, app.bridge_notice, ns, FontRole::Medium, nw - 20.f), ns, t.text_muted,
             FontRole::Medium, Align::Left, TextAnchor::Middle, 1.f);
@@ -145,8 +148,7 @@ void layout_viewer(App& app, DrawList& dl, const Theme& t, float w, float h, flo
   const float chip_s = fs(10.f);
   const float chip_tw = dl.text_width(chip, chip_s, FontRole::Mono);
   const Rect chip_r{12.f, area.y + 10.f, chip_tw + 18.f, 24.f};
-  dl.round_rect(chip_r, 8.f, with_alpha(t.panel, 0.78f));
-  dl.round_rect_stroke(chip_r, 8.f, t.line_soft, 1.f);
+  ui_glass(dl, t, chip_r, 10.f);
   dl.text(chip_r, chip, chip_s, t.text_muted, FontRole::Mono, Align::Center,
           TextAnchor::Middle, 1.f);
 }
@@ -159,7 +161,7 @@ constexpr float kTransportH = 46.f;
 
 void layout_transport(App& app, DrawList& dl, const Theme& t, float w, float y) {
   const float bar_h = kTransportH;
-  dl.rect({0, y, w, bar_h}, t.panel_alt);
+  dl.round_rect_grad_v({0, y, w, bar_h}, 0.f, mix(t.panel, t.card_top, 0.35f), t.panel);
   dl.line(0, y, w, y, t.line, 1.f);
 
   // Button geometry first, so the timecode only shows "/ total" when it
@@ -196,8 +198,10 @@ void layout_transport(App& app, DrawList& dl, const Theme& t, float w, float y) 
             Align::Left, TextAnchor::Middle, 1.f);
   }
 
-  // Centre: round Play / Pause, flat accent fill, plain icon.
-  dl.circle(play_r.cx(), play_r.cy(), play_d * 0.5f, t.accent);
+  // Centre: round Play / Pause with an accent glow and a soft gradient.
+  dl.glow(play_r.cx(), play_r.cy() + 2.f, play_d * 0.95f, with_alpha(t.accent, t.dark ? 0.30f : 0.20f));
+  dl.round_rect_grad(play_r, play_d * 0.5f, mix(t.accent, white(), t.dark ? 0.22f : 0.06f),
+                     t.accent);
   const float play_icon = 16.f;
   draw_icon(dl, app.is_playing ? Icon::Pause : Icon::Play,
             {play_r.cx() - play_icon * 0.5f, play_r.cy() - play_icon * 0.5f, play_icon,
@@ -205,7 +209,9 @@ void layout_transport(App& app, DrawList& dl, const Theme& t, float w, float y) 
             t.accent_fg, app.is_playing ? 2.4f : 2.0f);
   app.hits.push_back({{play_r.cx() - 24.f, hit_y, 48.f, 44.f}, ActPlayToggle, 0});
 
-  // Previous and next frame: plain icon buttons either side of Play.
+  // Previous and next frame: icon buttons on a subtle round chip.
+  dl.circle(prev_r.cx(), prev_r.cy(), step_d * 0.5f, t.chip);
+  dl.circle(next_r.cx(), next_r.cy(), step_d * 0.5f, t.chip);
   const float step_icon = 20.f;
   draw_icon(dl, Icon::StepBack,
             {prev_r.cx() - step_icon * 0.5f, prev_r.cy() - step_icon * 0.5f, step_icon, step_icon},
@@ -217,10 +223,12 @@ void layout_transport(App& app, DrawList& dl, const Theme& t, float w, float y) 
             t.text, 1.9f);
   app.hits.push_back({{next_r.x - 4.f, hit_y, step_d + 8.f, 44.f}, ActStepFrame, 1});
 
-  // Loop toggle on the right: plain icon, accent tint when it is on.
+  // Loop toggle on the right: round chip, accent tint when it is on.
   if (app.loop) {
-    dl.circle(loop_r.cx(), loop_r.cy(), step_d * 0.5f,
-              with_alpha(t.accent, t.dark ? 0.18f : 0.14f));
+    dl.circle(loop_r.cx(), loop_r.cy(), step_d * 0.5f, t.accent_soft);
+    dl.ring(loop_r.cx(), loop_r.cy(), step_d * 0.5f, 1.f, with_alpha(t.accent, 0.6f));
+  } else {
+    dl.circle(loop_r.cx(), loop_r.cy(), step_d * 0.5f, t.chip);
   }
   const float loop_icon = 18.f;
   draw_icon(dl, Icon::Loop,
@@ -335,8 +343,9 @@ void layout_editor(App& app, DrawList& dl, float w, float h) {
 
   // ------------------------------------------------------------- top bar ---
   const float bar_h = 58.f;
-  dl.rect({0, 0, w, bar_h}, with_alpha(t.panel, 0.96f));
+  dl.round_rect_grad_v({0, 0, w, bar_h}, 0.f, mix(t.panel, t.card_top, 0.55f), t.panel);
   dl.line(0, bar_h, w, bar_h, t.line, 1.f);
+  if (t.dark) dl.line(0, 0.5f, w, 0.5f, white(0.06f), 1.f);
 
   const Rect back{12.f, (bar_h - 34.f) * 0.5f, 34.f, 34.f};
   dl.round_rect(back, 11.f, t.chip);
@@ -354,7 +363,11 @@ void layout_editor(App& app, DrawList& dl, float w, float h) {
   const float exp_icon = 15.f;
   const float exp_w = 12.f + exp_icon + 6.f + exp_tw + 12.f;
   const Rect exp_btn{w - 12.f - exp_w, (bar_h - 38.f) * 0.5f, exp_w, 38.f};
-  dl.round_rect_grad(exp_btn, 12.f, t.accent, mix(t.accent, white(), t.dark ? 0.30f : 0.10f));
+  dl.glow(exp_btn.cx(), exp_btn.cy() + 4.f, exp_w * 0.72f + 6.f,
+          with_alpha(t.accent, t.dark ? 0.34f : 0.22f));
+  dl.round_rect_grad_v(exp_btn, 12.f, mix(t.accent, white(), t.dark ? 0.26f : 0.10f), t.accent);
+  dl.round_rect_stroke({exp_btn.x + 0.5f, exp_btn.y + 0.5f, exp_btn.w - 1.f, exp_btn.h - 1.f}, 11.5f,
+                       white(t.dark ? 0.22f : 0.18f), 1.f);
   const float ex0 = exp_btn.x + 12.f;
   draw_icon(dl, exporting ? Icon::ArrowLeft : Icon::Download,
             {ex0, exp_btn.y + (38.f - exp_icon) * 0.5f, exp_icon, exp_icon}, t.accent_fg, 1.9f);
@@ -399,7 +412,7 @@ void layout_editor(App& app, DrawList& dl, float w, float h) {
   const float ws_h = 46.f;
   const float ws_y = bar_h;
   app.ws_bar_rect = {0, ws_y, w, ws_h};
-  dl.rect({0, ws_y, w, ws_h}, t.panel_alt);
+  dl.rect({0, ws_y, w, ws_h}, t.recess);
   dl.line(0, ws_y + ws_h, w, ws_y + ws_h, t.line, 1.f);
 
   struct TabGeom {
@@ -435,9 +448,10 @@ void layout_editor(App& app, DrawList& dl, float w, float h) {
     const Rect r{geom[i].x - scroll, ws_y + 4.f, geom[i].w, 38.f};
     if (r.right() < -8.f || r.x > w + 8.f) continue;
     if (active) {
-      // Active tab: filled accent pill with dark ink, like a tool header button.
-      dl.round_rect_grad(r, 11.f, t.accent,
-                         mix(t.accent, white(), t.dark ? 0.26f : 0.10f));
+      // Active tab: elevated accent pill with a soft glow under it.
+      ui_shadow(dl, r, 11.f, t.shadow.a * 0.8f);
+      dl.glow(r.cx(), r.cy() + 3.f, r.w * 0.68f, with_alpha(t.accent, t.dark ? 0.26f : 0.16f));
+      dl.round_rect_grad_v(r, 11.f, mix(t.accent, white(), t.dark ? 0.24f : 0.10f), t.accent);
     }
     const Colour fg = active ? t.accent_fg : t.text_muted;
     draw_icon(dl, kTabs[i].icon,

@@ -67,13 +67,16 @@ void layout_home(App& app, DrawList& dl, float w, float h) {
   float hero_bottom = grid_y + cell_h * 2.f + gap + 16.f;
 
   const Rect hero{cx, hero_y, cw, hero_bottom - hero_y};
-  Colour hero_l = t.dark ? mix(t.panel_alt, t.accent, 0.10f) : mix(t.panel_alt, t.accent, 0.06f);
-  Colour hero_r = t.dark ? mix(t.bg, t.panel_alt, 0.30f) : mix(t.panel, t.bg, 0.15f);
-  dl.round_rect_grad(hero, 19.f, hero_l, hero_r);
+  ui_shadow(dl, hero, 20.f, t.shadow.a);
+  Colour hero_l = t.dark ? mix(t.card_top, t.accent, 0.10f) : mix(t.panel, t.accent, 0.05f);
+  Colour hero_r = t.dark ? mix(t.bg, t.panel, 0.55f) : mix(t.panel, t.bg, 0.20f);
+  dl.round_rect_grad(hero, 20.f, hero_l, hero_r);
   // Accent tint that sits toward the right, like the web hero's corner glow.
-  dl.round_rect_grad(hero, 19.f, with_alpha(t.accent, 0.f),
-                     with_alpha(t.accent, t.dark ? 0.15f : 0.08f));
-  dl.round_rect_stroke(hero, 19.f, with_alpha(t.accent, t.dark ? 0.30f : 0.35f), 1.f);
+  dl.round_rect_grad(hero, 20.f, with_alpha(t.accent, 0.f),
+                     with_alpha(t.accent, t.dark ? 0.16f : 0.08f));
+  if (t.dark)
+    dl.line(hero.x + 20.f, hero.y + 0.75f, hero.right() - 20.f, hero.y + 0.75f, white(0.10f), 1.f);
+  dl.round_rect_stroke(hero, 20.f, with_alpha(t.accent, t.dark ? 0.32f : 0.30f), 1.f);
 
   dl.text({content_x, h1_y, content_w, h1_h}, h1, h1_size, t.text, FontRole::Bold, Align::Left,
           TextAnchor::Top, h1_ls, -(h1_size * 0.035f));
@@ -82,12 +85,11 @@ void layout_home(App& app, DrawList& dl, float w, float h) {
 
   // Primary action: New Project (spans the card width), with a plus icon.
   const Rect new_btn{content_x, np_y, content_w, btn_h};
-  dl.round_rect({new_btn.x, new_btn.y + 4.f, new_btn.w, new_btn.h}, 13.f,
-                with_alpha(t.accent, t.dark ? 0.20f : 0.16f));
-  dl.round_rect_grad(new_btn, 13.f, t.accent,
-                     mix(t.accent, white(), t.dark ? 0.30f : 0.10f));
-  dl.round_rect_stroke({new_btn.x, new_btn.y, new_btn.w, 1.f}, 0.f,
-                       with_alpha(white(), t.dark ? 0.35f : 0.25f), 1.f);
+  dl.glow(new_btn.cx(), new_btn.bottom() + 2.f, new_btn.w * 0.52f, with_alpha(t.accent, t.dark ? 0.32f : 0.20f));
+  ui_shadow(dl, new_btn, 13.f, t.shadow.a * 0.8f);
+  dl.round_rect_grad_v(new_btn, 13.f, mix(t.accent, white(), t.dark ? 0.26f : 0.08f), t.accent);
+  dl.round_rect_stroke({new_btn.x + 0.5f, new_btn.y + 0.5f, new_btn.w - 1.f, new_btn.h - 1.f}, 12.5f,
+                       white(t.dark ? 0.24f : 0.18f), 1.f);
   {
     const float nl_s = fs(14.f);
     const float nl_tw = dl.text_width("New Project", nl_s, FontRole::Semibold);
@@ -105,7 +107,7 @@ void layout_home(App& app, DrawList& dl, float w, float h) {
   const Rect open_btn{content_x, row_y, col_w, btn_h};
   const Rect import_btn{content_x + col_w + gap, row_y, col_w, btn_h};
   auto secondary = [&](Rect r, Icon ic, const char* label) {
-    dl.round_rect(r, 13.f, t.chip);
+    dl.round_rect_grad_v(r, 13.f, mix(t.surface, white(), t.dark ? 0.05f : 0.6f), mix(t.surface, black(), t.dark ? 0.12f : 0.f));
     dl.round_rect_stroke(r, 13.f, t.line, 1.f);
     const float isz = 17.f;
     const float tw = dl.text_width(label, fs(13.5f), FontRole::Medium);
@@ -123,25 +125,30 @@ void layout_home(App& app, DrawList& dl, float w, float h) {
   dl.text({content_x, label_y, content_w, label_h}, "STARTER COMPOSITIONS", label_s,
           t.text_muted, FontRole::Semibold, Align::Left, TextAnchor::Top, 1.f, 1.1f);
   const auto& tpls = starter_templates();
+  // Poster tint per starter: violet, sky, rose, amber.
+  const Colour tints[4] = {hex(0x8b7cff), hex(0x2fa8e0), hex(0xe0568f), hex(0xe7913a)};
   for (int i = 0; i < 4 && i < static_cast<int>(tpls.size()); ++i) {
     const int col = i % 2, row = i / 2;
     const Rect c{content_x + col * (cell_w + gap), grid_y + row * (cell_h + gap), cell_w,
                  cell_h};
-    dl.round_rect(c, 14.f, with_alpha(t.bg, t.dark ? 0.72f : 0.60f));
-    dl.round_rect_stroke(c, 14.f, t.line_soft, 1.f);
-    const Rect badge{c.x + 8.f, c.y + (cell_h - 38.f) * 0.5f, 38.f, 38.f};
-    dl.round_rect(badge, 12.f, with_alpha(t.accent, 0.16f));
-    dl.round_rect_stroke(badge, 12.f, with_alpha(t.accent, 0.28f), 1.f);
-    dl.text(badge, tpls[i].badge, fs(9.5f), mix(t.accent, t.text, 0.42f), FontRole::Mono,
-            Align::Center, TextAnchor::Middle, 1.f, 0.1f);
-    const float tx = badge.right() + 8.f;
-    const float tw = c.right() - 8.f - tx;
-    dl.text({tx, c.y + 15.f, tw, 16.f},
+    ui_card(dl, t, c, 14.f, true);
+    // Mini poster: tinted tile with a play mark, bars and the aspect badge.
+    const Rect thumb{c.x + 8.f, c.y + (cell_h - 46.f) * 0.5f, 46.f, 46.f};
+    const Colour tint = tints[i];
+    dl.round_rect_grad_v(thumb, 11.f, mix(tint, white(), 0.24f), mix(tint, black(), 0.10f));
+    dl.round_rect_stroke(thumb, 11.f, with_alpha(white(), 0.22f), 1.f);
+    dl.round_rect({thumb.x + 9.f, thumb.y + 25.f, 28.f, 4.f}, 2.f, with_alpha(white(), 0.88f));
+    dl.round_rect({thumb.x + 9.f, thumb.y + 32.f, 17.f, 4.f}, 2.f, with_alpha(white(), 0.55f));
+    dl.text({thumb.x, thumb.y + 5.f, thumb.w - 5.f, 10.f}, tpls[i].badge, fs(7.5f),
+            with_alpha(white(), 0.92f), FontRole::Mono, Align::Right, TextAnchor::Middle, 1.f);
+    const float tx = thumb.right() + 10.f;
+    const float tw = c.right() - 10.f - tx;
+    dl.text({tx, c.y + 16.f, tw, 16.f},
             elide(dl, tpls[i].title, fs(12.5f), FontRole::Semibold, tw), fs(12.5f), t.text,
-            FontRole::Semibold, Align::Left, TextAnchor::Top, 1.f);
+            FontRole::Semibold, Align::Left, TextAnchor::Middle, 1.f);
     dl.text({tx, c.y + 34.f, tw, 14.f},
             elide(dl, tpls[i].desc, fs(10.5f), FontRole::Body, tw), fs(10.5f), t.text_muted,
-            FontRole::Body, Align::Left, TextAnchor::Top, 1.f);
+            FontRole::Body, Align::Left, TextAnchor::Middle, 1.f);
     app.hits.push_back({c, ActTemplate, i});
   }
 
@@ -161,8 +168,7 @@ void layout_home(App& app, DrawList& dl, float w, float h) {
 
   const float sy = ry + head_h + 8.f;
   const Rect search{cx, sy, cw, 40.f};
-  dl.round_rect(search, 12.f, t.field);
-  dl.round_rect_stroke(search, 12.f, t.line, 1.f);
+  ui_well(dl, t, search, 12.f);
   draw_icon(dl, Icon::Search, {search.x + 13.f, search.y + (search.h - 16.f) * 0.5f, 16.f, 16.f},
             t.text_dim, 1.6f);
   dl.text({search.x + 35.f, search.y, search.w - 45.f, search.h}, "Search projects...", fs(13.f),
@@ -185,14 +191,13 @@ void layout_home(App& app, DrawList& dl, float w, float h) {
   const float card_h = std::max(std::min(avail, 340.f), inner_need);
 
   const Rect card{cx, cy0, cw, card_h};
-  dl.round_rect(card, 16.f, with_alpha(t.panel, 0.55f));
-  dl.round_rect_stroke(card, 16.f, t.line_soft, 1.f);
+  ui_card(dl, t, card, 18.f, true);
 
   float yy = card.y + std::max(16.f, (card_h - inner_need) * 0.5f);
   const Rect ib{card.cx() - icon_box * 0.5f, yy, icon_box, icon_box};
-  dl.round_rect(ib, 13.f, with_alpha(t.panel_alt, 0.9f));
-  dl.round_rect_stroke(ib, 13.f, t.line_soft, 1.f);
-  draw_icon(dl, Icon::Film, ib.inset(10.f), t.text_dim, 1.8f);
+  dl.round_rect_grad_v(ib, 14.f, mix(t.surface, t.accent, 0.18f), mix(t.surface, black(), 0.10f));
+  dl.round_rect_stroke(ib, 14.f, with_alpha(t.accent, 0.35f), 1.f);
+  draw_icon(dl, Icon::Film, ib.inset(10.f), mix(t.accent, t.text, 0.25f), 1.8f);
   yy += icon_box + 10.f;
   dl.text({card.x + 12.f, yy, card.w - 24.f, title_s * 1.2f}, "No projects yet", title_s, t.text,
           FontRole::Semibold, Align::Center, TextAnchor::Top, 1.f, -0.2f);
@@ -208,8 +213,8 @@ void layout_home(App& app, DrawList& dl, float w, float h) {
   const float w2 = dl.text_width(l2, fs(13.f), FontRole::Medium) + 34.f;
   float bx = card.cx() - (w1 + 8.f + w2) * 0.5f;
   const Rect create_btn{bx, yy, w1, btn_h};
-  dl.round_rect_grad(create_btn, 12.f, t.accent,
-                     mix(t.accent, white(), t.dark ? 0.30f : 0.10f));
+  dl.glow(create_btn.cx(), create_btn.bottom() + 1.f, w1 * 0.6f, with_alpha(t.accent, t.dark ? 0.28f : 0.18f));
+  dl.round_rect_grad_v(create_btn, 12.f, mix(t.accent, white(), t.dark ? 0.24f : 0.08f), t.accent);
   {
     const float gx = create_btn.x + (w1 - (14.f + 6.f + l1_tw)) * 0.5f;
     draw_icon(dl, Icon::Plus, {gx, create_btn.y + (btn_h - 14.f) * 0.5f, 14.f, 14.f},
@@ -232,8 +237,9 @@ void layout_home(App& app, DrawList& dl, float w, float h) {
   app.page_scroll = std::clamp(app.page_scroll, 0.f, app.page_scroll_max);
 
   // ------------------------------------------------------------- top bar ---
-  dl.rect({0, 0, w, bar_h}, with_alpha(t.panel, 0.94f));
+  dl.round_rect_grad_v({0, 0, w, bar_h}, 0.f, mix(t.panel, t.card_top, 0.55f), t.panel);
   dl.line(0, bar_h, w, bar_h, t.line, 1.f);
+  if (t.dark) dl.line(0, 0.5f, w, 0.5f, white(0.06f), 1.f);
 
   // Brand mark: the supplied Motion Studio logo image (ring + MS tile), drawn
   // from the baked pixels. Not a drawn text badge.

@@ -686,6 +686,35 @@ Engine:
   All checks pass; previews viewed (`shots/bug/anim_expr.png`,
   `anim_baked.png`, `anim_expr_small.png`).
 
+### Step 18 — Whole-UI visual pass 1: style kit (2026-12-28)
+
+- New draw primitive `DrawList::round_rect_grad_v` (top-to-bottom gradient;
+  the soft renderer paints it).
+- Theme tokens: `card_top`, `card_bot` (elevated card gradient), `recess`
+  (sunken strips and wells), `shadow` (drop shadow), `accent_soft` (accent
+  wash), for the dark and light palettes.
+- Style kit in `ui_theme.cpp` (declared in `ui_internal.hpp`): `ui_shadow`
+  (four soft layers), `ui_card` (shadow + gradient + top highlight + border),
+  `ui_well`, `ui_glass`, `ui_label`, and `ws_header` (46 dp bar with an
+  accent icon badge, title and sub text).
+- Editor chrome: top bar gradient, accent Export button with glow, sunken tab
+  strip with elevated active pill, quick strip on `panel`, viewer canvas with
+  shadow and highlight, glass resolution pill, transport bar gradient, round
+  Play button with glow, round chips behind step and loop buttons.
+- Sliders (`slider_row`, `mini_slider`): 6 dp track, accent gradient fill,
+  soft glow and a white knob with an accent core.
+- Home: hero with shadow and gradient, glowing New Project button, starter
+  cards as elevated cards with tinted mini posters (violet, sky, rose, amber),
+  well search field, elevated empty-state card, top bar gradient.
+- Popups (clip menu, expression panel, effect picker) and effect cards use
+  `ui_card`; picker rows have a soft fill and a tinted dot. Audio cards use
+  `ui_card`. Sheet surface has a gradient and shadow; Create button has a
+  glow. Effects dock empty state has a halo badge, title and hint.
+- Nodes, 3D Stage, Color, Audio and Script headers use `ws_header`.
+- `ms_ui_test`: all checks pass. Previews viewed in `shots/ui/` (home dark,
+  light and 320 wide, edit, animation, compositing, nodes, 3D, color, audio,
+  script, inspector, sheet, picker).
+
 ### Next steps
 
 1. **Android shell, remaining work**: run the shell on a device / emulator

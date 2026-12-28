@@ -55,6 +55,25 @@ inline float fs(float css_px) { return css_px * 1.18f; }
 inline Colour white(float a = 1.f) { return {1.f, 1.f, 1.f, a}; }
 inline Colour black(float a = 1.f) { return {0.f, 0.f, 0.f, a}; }
 
+/** Soft layered drop shadow under a rounded box (alpha 0..1). */
+void ui_shadow(DrawList& dl, Rect r, float radius, float alpha);
+/** Elevated card: drop shadow, top-to-bottom gradient fill, top hairline, border. */
+void ui_card(DrawList& dl, const Theme& t, Rect r, float radius, bool shadow = true);
+/** Sunken well for fields, tab strips and code areas. */
+void ui_well(DrawList& dl, const Theme& t, Rect r, float radius);
+/** Translucent glass pill drawn over the viewer or stage. */
+void ui_glass(DrawList& dl, const Theme& t, Rect r, float radius);
+/** Tracked uppercase section heading (10 px semibold). */
+void ui_label(DrawList& dl, const Theme& t, Rect r, const std::string& text,
+              Align align = Align::Left);
+
+/** Height of a workspace header bar (see ws_header). */
+constexpr float kWsHeaderH = 46.f;
+/** Workspace header: gradient bar, accent icon badge, title and optional sub text.
+    Returns the x where the sub text starts, so callers can place more text. */
+float ws_header(DrawList& dl, const Theme& t, float w, float top, Icon icon, const char* title,
+                const char* sub = nullptr);
+
 /** Cuts `text` to `max_w` and appends an ellipsis when needed. */
 std::string elide(const DrawList& dl, const std::string& text, float size, FontRole role,
                   float max_w);

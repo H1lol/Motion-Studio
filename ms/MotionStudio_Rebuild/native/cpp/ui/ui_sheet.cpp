@@ -14,7 +14,10 @@ namespace {
 
 void sheet_surface(DrawList& dl, const Theme& t, float w, float h, float top) {
   const Rect body{0, top, w, h - top + 26.f};
-  dl.round_rect(body, 22.f, t.panel);
+  ui_shadow(dl, {0, top, w, h - top}, 22.f, t.shadow.a * 1.4f);
+  dl.round_rect_grad_v(body, 22.f, mix(t.panel, t.card_top, 0.65f), mix(t.panel, t.card_bot, 0.35f));
+  if (t.dark)
+    dl.line(22.f, top + 0.75f, w - 22.f, top + 0.75f, white(0.11f), 1.f);
   dl.round_rect_stroke(body, 22.f, t.line, 1.f);
   dl.round_rect({w * 0.5f - 18.f, top + 9.f, 36.f, 4.f}, 2.f,
                 with_alpha(t.border_strong, 0.9f));
@@ -143,7 +146,9 @@ void new_project_sheet(App& app, DrawList& dl, const Theme& t, float w, float h)
   dl.text(cancel_btn, "Cancel", fs(13.5f), t.text, FontRole::Medium, Align::Center,
           TextAnchor::Middle, 1.f);
   app.hits.push_back({cancel_btn, ActSheetCancel, 0});
-  dl.round_rect_grad(create_btn, 12.f, t.accent, mix(t.accent, white(), t.dark ? 0.30f : 0.10f));
+  dl.glow(create_btn.cx(), create_btn.cy() + 2.f, create_btn.w * 0.62f,
+          with_alpha(t.accent, t.dark ? 0.30f : 0.18f));
+  dl.round_rect_grad_v(create_btn, 12.f, mix(t.accent, white(), t.dark ? 0.24f : 0.08f), t.accent);
   dl.text(create_btn, "Create", fs(13.5f), t.accent_fg, FontRole::Semibold, Align::Center,
           TextAnchor::Middle, 1.f);
   app.hits.push_back({create_btn, ActSheetCreate, 0});

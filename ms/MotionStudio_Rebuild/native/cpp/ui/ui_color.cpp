@@ -133,11 +133,8 @@ void layout_color(App& app, DrawList& dl, const Theme& t, float w, float h, floa
   dl.rect({0, top, w, h - top}, t.viewer_bg);
 
   // --------------------------------------------------------------- header ---
-  const float bar_h = 44.f;
-  dl.rect({0, top, w, bar_h}, t.panel);
-  dl.line(0, top + bar_h, w, top + bar_h, t.line, 1.f);
-  dl.text({14.f, top, 90.f, bar_h}, "Color", fs(12.5f), t.text, FontRole::Semibold,
-          Align::Left, TextAnchor::Middle, 1.f, -0.1f);
+  const float bar_h = kWsHeaderH;
+  ws_header(dl, t, w, top, Icon::Palette, "Color");
   const float chip_s = fs(10.5f);
   const float reset_w =
       9.f + 12.f + 4.f + dl.text_width("Reset", chip_s, FontRole::Semibold) + 10.f;

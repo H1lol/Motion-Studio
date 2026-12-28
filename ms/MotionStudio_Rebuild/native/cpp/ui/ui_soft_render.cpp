@@ -75,20 +75,23 @@ void paint_rect(const DrawCmd& c, Target& tg) {
     }
 }
 
-void paint_round_rect(const DrawCmd& c, Target& tg, bool gradient) {
+// `gradient`: 0 = flat fill, 1 = left to right, 2 = top to bottom.
+void paint_round_rect(const DrawCmd& c, Target& tg, int gradient) {
   int x0, y0, x1, y1;
   tg.bounds(c.rect, x0, y0, x1, y1);
   const float hw = c.rect.w * 0.5f, hh = c.rect.h * 0.5f;
   const float cx = c.rect.cx(), cy = c.rect.cy();
   const float inv_w = c.rect.w > 0.f ? 1.f / c.rect.w : 0.f;
+  const float inv_h = c.rect.h > 0.f ? 1.f / c.rect.h : 0.f;
   for (int y = y0; y < y1; ++y) {
     for (int x = x0; x < x1; ++x) {
       if (!tg.visible(x, y)) continue;
       const float sd = sd_round_box(x + 0.5f - cx, y + 0.5f - cy, hw, hh, c.radius);
       const float cov = clamp01(0.5f - sd);
       if (cov <= 0.f) continue;
-      if (gradient) {
-        const float t = clamp01((x + 0.5f - c.rect.x) * inv_w);
+      if (gradient != 0) {
+        const float t = gradient == 1 ? clamp01((x + 0.5f - c.rect.x) * inv_w)
+                                      : clamp01((y + 0.5f - c.rect.y) * inv_h);
         blend(tg.px(x, y), c.colour.r + (c.colour2.r - c.colour.r) * t,
               c.colour.g + (c.colour2.g - c.colour.g) * t,
               c.colour.b + (c.colour2.b - c.colour.b) * t, cov * c.colour.a);
@@ -303,10 +306,13 @@ void render_software(const DrawList& list, ImageBuffer& target) {
         paint_rect(c, tg);
         break;
       case CmdType::RoundRect:
-        paint_round_rect(c, tg, false);
+        paint_round_rect(c, tg, 0);
         break;
       case CmdType::RoundRectGrad:
-        paint_round_rect(c, tg, true);
+        paint_round_rect(c, tg, 1);
+        break;
+      case CmdType::RoundRectGradV:
+        paint_round_rect(c, tg, 2);
         break;
       case CmdType::RoundRectStroke:
         paint_round_rect_stroke(c, tg);

@@ -53,6 +53,11 @@ struct Theme {
   Colour line_soft;  // --at-line-soft: border-strong at 35%
   Colour chip;       // --at-chip: surface at 85%
   Colour field;      // --at-field: bg mixed toward panel
+  Colour card_top;   // top of an elevated card gradient
+  Colour card_bot;   // bottom of an elevated card gradient
+  Colour recess;     // sunken strip / well (tab strip, fields)
+  Colour shadow;     // drop shadow colour (alpha = strength)
+  Colour accent_soft;// low-alpha accent wash
   bool dark = true;
 };
 
@@ -94,6 +99,7 @@ enum class CmdType : uint8_t {
   Rect,
   RoundRect,
   RoundRectGrad,     // horizontal gradient colour -> colour2
+  RoundRectGradV,    // vertical gradient colour (top) -> colour2 (bottom)
   RoundRectStroke,
   Circle,
   Ring,
@@ -133,6 +139,7 @@ class DrawList {
   void rect(Rect r, Colour c);
   void round_rect(Rect r, float radius, Colour c);
   void round_rect_grad(Rect r, float radius, Colour left, Colour right);
+  void round_rect_grad_v(Rect r, float radius, Colour top, Colour bottom);
   void round_rect_stroke(Rect r, float radius, Colour c, float stroke = 1.f);
   void circle(float cx, float cy, float r, Colour c);
   void ring(float cx, float cy, float r, float thickness, Colour c);

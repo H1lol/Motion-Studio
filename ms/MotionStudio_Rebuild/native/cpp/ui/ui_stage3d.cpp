@@ -71,11 +71,8 @@ void layout_stage3d(App& app, DrawList& dl, const Theme& t, float w, float h, fl
   dl.rect({0, top, w, h - top}, t.viewer_bg);
 
   // --------------------------------------------------------------- row 1 ---
-  const float r1 = 40.f;
-  dl.rect({0, top, w, r1}, t.panel);
-  draw_icon(dl, Icon::Cube, {12.f, top + 12.f, 16.f, 16.f}, t.accent, 1.6f);
-  dl.text({34.f, top, 130.f, r1}, "3D Stage", fs(12.f), t.text, FontRole::Semibold,
-          Align::Left, TextAnchor::Middle, 1.f, -0.1f);
+  const float r1 = kWsHeaderH;
+  ws_header(dl, t, w, top, Icon::Cube, "3D Stage");
   const float chip_s = fs(10.5f);
   const float reset_w =
       9.f + 12.f + 4.f + dl.text_width("Reset", chip_s, FontRole::Semibold) + 10.f;

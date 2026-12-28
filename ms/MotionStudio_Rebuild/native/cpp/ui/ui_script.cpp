@@ -39,25 +39,16 @@ void layout_script(App& app, DrawList& dl, const Theme& t, float w, float h, flo
   const bool terminal = app.script_surface == 1;
 
   // --------------------------------------------------------------- row 1 ---
-  const float r1 = 42.f;
-  dl.rect({0, top, w, r1}, t.panel);
-  draw_icon(dl, terminal ? Icon::Terminal : Icon::Code, {12.f, top + 13.f, 16.f, 16.f}, t.accent,
-            1.6f);
+  const float r1 = kWsHeaderH;
   const char* title = terminal ? "Terminal" : "Script";
-  dl.text({34.f, top, 70.f, r1}, title, fs(12.f), t.text, FontRole::Semibold, Align::Left,
-          TextAnchor::Middle, 1.f, -0.1f);
-  const float title_w = dl.text_width(title, fs(12.f), FontRole::Semibold);
-  const float sub_x = 34.f + title_w + 6.f;
+  ws_header(dl, t, w, top, terminal ? Icon::Terminal : Icon::Code, title,
+            terminal ? "editor commands" : "procedural");
 
   const float chip_s = fs(10.5f), chip_h = 30.f;
   const float term_w = dl.text_width("Terminal", chip_s, FontRole::Semibold) + 22.f;
   const float scr_w = dl.text_width("Script", chip_s, FontRole::Semibold) + 22.f;
   const Rect term_r{w - 10.f - term_w, top + (r1 - chip_h) * 0.5f, term_w, chip_h};
   const Rect scr_r{term_r.x - 4.f - scr_w, top + (r1 - chip_h) * 0.5f, scr_w, chip_h};
-  const float sub_w = std::max(10.f, scr_r.x - 6.f - sub_x);
-  dl.text({sub_x, top, sub_w, r1},
-          elide(dl, terminal ? "editor commands" : "procedural", fs(9.5f), FontRole::Mono, sub_w),
-          fs(9.5f), t.text_dim, FontRole::Mono, Align::Left, TextAnchor::Middle, 1.f);
   chip_button(dl, scr_r, "Script", chip_s, t, false, !terminal, -1);
   chip_button(dl, term_r, "Terminal", chip_s, t, false, terminal, -1);
   app.hits.push_back({{scr_r.x - 2.f, top, scr_r.w + 4.f, r1}, ActScriptSurface, 0});

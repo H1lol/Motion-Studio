@@ -40,13 +40,17 @@ void slider_row(App& app, DrawList& dl, const Theme& t, Rect row, int id, const 
   if (active) dl.round_rect(row, 8.f, with_alpha(t.accent, 0.07f));
   dl.text({row.x, row.y, std::max(10.f, label_w - 4.f), row.h}, label, fs(10.5f), t.text_muted,
           FontRole::Medium, Align::Left, TextAnchor::Middle, 1.f);
-  const Colour track_bg = t.dark ? white(0.10f) : with_alpha(t.border_strong, 0.45f);
-  dl.round_rect({track_x, cy - 2.f, track_w, 4.f}, 2.f, track_bg);
+  const Colour track_bg = t.dark ? with_alpha(black(), 0.40f) : with_alpha(t.border_strong, 0.38f);
+  dl.round_rect({track_x, cy - 3.f, track_w, 6.f}, 3.f, track_bg);
   const float frac = hi > lo ? std::clamp((value - lo) / (hi - lo), 0.f, 1.f) : 0.f;
   if (frac > 0.004f)
-    dl.round_rect({track_x, cy - 2.f, std::max(4.f, frac * track_w), 4.f}, 2.f, t.accent);
-  dl.circle(track_x + frac * track_w, cy, 6.f, t.accent);
-  dl.circle(track_x + frac * track_w, cy, 2.4f, t.panel);
+    dl.round_rect_grad({track_x, cy - 3.f, std::max(6.f, frac * track_w), 6.f}, 3.f,
+                       t.accent_strong, mix(t.accent, white(), 0.20f));
+  const float knob_x = track_x + frac * track_w;
+  dl.glow(knob_x, cy, 13.f, with_alpha(t.accent, active ? 0.50f : 0.24f));
+  dl.circle(knob_x, cy + 0.5f, 7.2f, black(t.dark ? 0.35f : 0.18f));
+  dl.circle(knob_x, cy, 7.f, white());
+  dl.circle(knob_x, cy, 3.6f, t.accent_strong);
   dl.text({row.x + row.w - value_w, row.y, value_w, row.h}, value_text, fs(10.f),
           active ? t.accent : t.text, FontRole::Mono, Align::Right, TextAnchor::Middle, 1.f);
   SliderRegion sr;
@@ -70,12 +74,15 @@ void mini_slider(App& app, DrawList& dl, const Theme& t, Rect cell, int id, cons
   const float cy = cell.y + lab_h + (cell.h - lab_h) * 0.5f;
   const float tx = cell.x + 2.f;
   const float tw = std::max(12.f, cell.w - 4.f);
-  const Colour track_bg = t.dark ? white(0.10f) : with_alpha(t.border_strong, 0.45f);
-  dl.round_rect({tx, cy - 1.5f, tw, 3.f}, 1.5f, track_bg);
+  const Colour track_bg = t.dark ? with_alpha(black(), 0.40f) : with_alpha(t.border_strong, 0.38f);
+  dl.round_rect({tx, cy - 2.f, tw, 4.f}, 2.f, track_bg);
   const float frac = hi > lo ? std::clamp((value - lo) / (hi - lo), 0.f, 1.f) : 0.f;
-  if (frac > 0.004f) dl.round_rect({tx, cy - 1.5f, std::max(3.f, frac * tw), 3.f}, 1.5f, t.accent);
-  dl.circle(tx + frac * tw, cy, 4.6f, active ? t.accent : mix(t.accent, t.panel, 0.15f));
-  dl.circle(tx + frac * tw, cy, 1.8f, t.panel);
+  if (frac > 0.004f)
+    dl.round_rect({tx, cy - 2.f, std::max(4.f, frac * tw), 4.f}, 2.f, mix(t.accent, white(), 0.10f));
+  const float kx = tx + frac * tw;
+  if (active) dl.glow(kx, cy, 11.f, with_alpha(t.accent, 0.45f));
+  dl.circle(kx, cy, 5.4f, white());
+  dl.circle(kx, cy, 2.8f, t.accent_strong);
   SliderRegion sr;
   sr.id = id;
   sr.hit = cell;

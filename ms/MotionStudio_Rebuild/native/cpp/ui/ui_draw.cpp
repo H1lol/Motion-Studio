@@ -74,6 +74,16 @@ void DrawList::round_rect_grad(Rect r, float radius, Colour left, Colour right) 
   cmds.push_back(d);
 }
 
+void DrawList::round_rect_grad_v(Rect r, float radius, Colour top, Colour bottom) {
+  DrawCmd d;
+  d.type = CmdType::RoundRectGradV;
+  d.rect = r;
+  d.radius = radius;
+  d.colour = top;
+  d.colour2 = bottom;
+  cmds.push_back(d);
+}
+
 void DrawList::round_rect_stroke(Rect r, float radius, Colour c, float stroke) {
   DrawCmd d;
   d.type = CmdType::RoundRectStroke;

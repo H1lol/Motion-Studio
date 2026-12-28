@@ -380,12 +380,10 @@ void layout_nodes(App& app, DrawList& dl, const Theme& t, float w, float h, floa
   const int ne = static_cast<int>(app.edges.size());
 
   // ------------------------------------------------------------------ bar ---
-  const float bar_h = 44.f;
-  dl.rect({0, top, w, bar_h}, t.panel);
-  dl.line(0, top + bar_h, w, top + bar_h, t.line, 1.f);
-  dl.text({12.f, top, 96.f, bar_h}, "Node Graph", fs(12.5f), t.text, FontRole::Semibold,
-          Align::Left, TextAnchor::Middle, 1.f, -0.1f);
-  const float title_w = dl.text_width("Node Graph", fs(12.5f), FontRole::Semibold);
+  const float bar_h = kWsHeaderH;
+  const std::string counts =
+      std::to_string(n) + "n \xC2\xB7 " + std::to_string(ne) + "e";
+  ws_header(dl, t, w, top, Icon::Branch, "Node Graph", counts.c_str());
 
   const float chip_s = fs(10.5f), chip_h = 30.f;
   const float add_tw = dl.text_width("Add", chip_s, FontRole::Semibold);
@@ -404,14 +402,6 @@ void layout_nodes(App& app, DrawList& dl, const Theme& t, float w, float h, floa
   app.hits.push_back({{add_r.x - 3.f, top, add_r.w + 6.f, bar_h}, ActNodeAddMenu, 0});
   chip_button(dl, lay_r, "Layout", chip_s, t, false, false, static_cast<int>(Icon::Layers));
   app.hits.push_back({{lay_r.x - 3.f, top, lay_r.w + 6.f, bar_h}, ActNodeAutoLayout, 0});
-
-  const std::string counts =
-      std::to_string(n) + "n \xC2\xB7 " + std::to_string(ne) + "e";
-  const float cs = fs(10.f);
-  const float cnt_x = 12.f + title_w + 8.f;
-  const float cnt_w = std::max(10.f, lay_r.x - 8.f - cnt_x);
-  dl.text({cnt_x, top, cnt_w, bar_h}, elide(dl, counts, cs, FontRole::Mono, cnt_w), cs,
-          t.text_muted, FontRole::Mono, Align::Left, TextAnchor::Middle, 1.f);
 
   // Notice strip (link hint or blocked cycle message).
   const bool linking = app.node_link_from >= 0 && app.node_link_from < n;
