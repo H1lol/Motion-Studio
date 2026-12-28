@@ -715,6 +715,10 @@ Engine:
   light and 320 wide, edit, animation, compositing, nodes, 3D, color, audio,
   script, inspector, sheet, picker).
 
+- _Pass 2 (same day):_ `dock_badge` gives the Timeline, Effects and Inspector dock
+  headers the same accent icon badge as the workspace headers. Starter poster
+  tiles scale down (34 dp) on narrow phones so the titles fit at 320 dp.
+
 ### Next steps
 
 1. **Android shell, remaining work**: run the shell on a device / emulator

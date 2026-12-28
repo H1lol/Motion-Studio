@@ -137,7 +137,8 @@ void layout_effects(App& app, DrawList& dl, const Theme& t, float w, float h, fl
   // --------------------------------------------------------------- header ---
   const float head_h = 44.f;
   const char* title = "Effects";
-  dl.text({14.f, top, 90.f, head_h}, title, fs(12.5f), t.text, FontRole::Semibold, Align::Left,
+  const float title_x = dock_badge(dl, t, top, head_h, Icon::Layers);
+  dl.text({title_x, top, 90.f, head_h}, title, fs(12.5f), t.text, FontRole::Semibold, Align::Left,
           TextAnchor::Middle, 1.f, -0.1f);
   const float title_w = dl.text_width(title, fs(12.5f), FontRole::Semibold);
 
@@ -167,7 +168,7 @@ void layout_effects(App& app, DrawList& dl, const Theme& t, float w, float h, fl
     sub_right = clr_r.x - 6.f;
   }
   if (has_layer) {
-    const float sub_x = 14.f + title_w + 8.f;
+    const float sub_x = title_x + title_w + 8.f;
     const float sub_w = std::max(8.f, sub_right - sub_x);
     dl.text({sub_x, top, sub_w, head_h},
             elide(dl, "\xC2\xB7 " + layer->name, fs(10.5f), FontRole::Medium, sub_w - 4.f),

@@ -101,6 +101,14 @@ void ui_glass(DrawList& dl, const Theme& t, Rect r, float radius) {
   dl.round_rect_stroke(r, radius, t.dark ? with_alpha(white(1.f), 0.09f) : t.line, 1.f);
 }
 
+float dock_badge(DrawList& dl, const Theme& t, float top, float head_h, Icon icon) {
+  const Rect b{12.f, top + (head_h - 24.f) * 0.5f, 24.f, 24.f};
+  dl.round_rect_grad_v(b, 8.f, mix(t.accent, white(), t.dark ? 0.18f : 0.06f), t.accent_strong);
+  dl.round_rect_stroke(b, 8.f, with_alpha(white(), 0.22f), 1.f);
+  draw_icon(dl, icon, b.inset(6.f), t.accent_fg, 1.8f);
+  return b.right() + 8.f;
+}
+
 float ws_header(DrawList& dl, const Theme& t, float w, float top, Icon icon, const char* title,
                 const char* sub) {
   const float h = kWsHeaderH;

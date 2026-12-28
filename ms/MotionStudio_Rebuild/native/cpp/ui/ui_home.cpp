@@ -133,16 +133,18 @@ void layout_home(App& app, DrawList& dl, float w, float h) {
                  cell_h};
     ui_card(dl, t, c, 14.f, true);
     // Mini poster: tinted tile with a play mark, bars and the aspect badge.
-    const Rect thumb{c.x + 8.f, c.y + (cell_h - 46.f) * 0.5f, 46.f, 46.f};
+    const float tn = cell_w < 150.f ? 34.f : 46.f;
+    const Rect thumb{c.x + 8.f, c.y + (cell_h - tn) * 0.5f, tn, tn};
+    const float k = tn / 46.f;
     const Colour tint = tints[i];
     dl.round_rect_grad_v(thumb, 11.f, mix(tint, white(), 0.24f), mix(tint, black(), 0.10f));
     dl.round_rect_stroke(thumb, 11.f, with_alpha(white(), 0.22f), 1.f);
-    dl.round_rect({thumb.x + 9.f, thumb.y + 25.f, 28.f, 4.f}, 2.f, with_alpha(white(), 0.88f));
-    dl.round_rect({thumb.x + 9.f, thumb.y + 32.f, 17.f, 4.f}, 2.f, with_alpha(white(), 0.55f));
-    dl.text({thumb.x, thumb.y + 5.f, thumb.w - 5.f, 10.f}, tpls[i].badge, fs(7.5f),
+    dl.round_rect({thumb.x + 9.f * k, thumb.y + 25.f * k, 28.f * k, 4.f}, 2.f, with_alpha(white(), 0.88f));
+    dl.round_rect({thumb.x + 9.f * k, thumb.y + 32.f * k, 17.f * k, 4.f}, 2.f, with_alpha(white(), 0.55f));
+    dl.text({thumb.x, thumb.y + 5.f * k, thumb.w - 5.f, 10.f}, tpls[i].badge, fs(7.5f),
             with_alpha(white(), 0.92f), FontRole::Mono, Align::Right, TextAnchor::Middle, 1.f);
-    const float tx = thumb.right() + 10.f;
-    const float tw = c.right() - 10.f - tx;
+    const float tx = thumb.right() + (cell_w < 150.f ? 7.f : 9.f);
+    const float tw = c.right() - (cell_w < 150.f ? 7.f : 9.f) - tx;
     dl.text({tx, c.y + 16.f, tw, 16.f},
             elide(dl, tpls[i].title, fs(12.5f), FontRole::Semibold, tw), fs(12.5f), t.text,
             FontRole::Semibold, Align::Left, TextAnchor::Middle, 1.f);

@@ -69,6 +69,8 @@ void ui_label(DrawList& dl, const Theme& t, Rect r, const std::string& text,
 
 /** Height of a workspace header bar (see ws_header). */
 constexpr float kWsHeaderH = 46.f;
+/** Small accent icon badge for dock headers; returns the x where the title goes. */
+float dock_badge(DrawList& dl, const Theme& t, float top, float head_h, Icon icon);
 /** Workspace header: gradient bar, accent icon badge, title and optional sub text.
     Returns the x where the sub text starts, so callers can place more text. */
 float ws_header(DrawList& dl, const Theme& t, float w, float top, Icon icon, const char* title,

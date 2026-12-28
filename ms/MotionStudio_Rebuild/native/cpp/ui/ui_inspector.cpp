@@ -206,7 +206,8 @@ void layout_inspector(App& app, DrawList& dl, const Theme& t, float w, float h, 
   // ---------------------------------------------------------------- header ---
   const float head_h = 44.f;
   const char* title = "Inspector";
-  dl.text({14.f, top, 100.f, head_h}, title, fs(12.5f), t.text, FontRole::Semibold, Align::Left,
+  const float title_x = dock_badge(dl, t, top, head_h, Icon::Sliders);
+  dl.text({title_x, top, 100.f, head_h}, title, fs(12.5f), t.text, FontRole::Semibold, Align::Left,
           TextAnchor::Middle, 1.f, -0.1f);
   const float title_w = dl.text_width(title, fs(12.5f), FontRole::Semibold);
 
@@ -233,7 +234,7 @@ void layout_inspector(App& app, DrawList& dl, const Theme& t, float w, float h, 
     app.hits.push_back({{reset_r.x - 2.f, top, reset_r.w + 4.f, head_h}, ActInspectorReset, 0});
 
   if (has_layer) {
-    const float sub_x = 14.f + title_w + 8.f;
+    const float sub_x = title_x + title_w + 8.f;
     const float sub_w = std::max(8.f, reset_r.x - 8.f - sub_x);
     const Layer& layer = app.layers[app.selected_layer];
     dl.text({sub_x, top, sub_w, head_h},

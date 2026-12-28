@@ -272,12 +272,13 @@ void layout_timeline(App& app, DrawList& dl, const Theme& t, float w, float h, f
   // ---------------------------------------------------------------- header ---
   const float head_h = 38.f;
   dl.rect({0, top, w, head_h}, t.panel);
-  dl.text({12.f, top, 120.f, head_h}, "Timeline", fs(12.f), t.text, FontRole::Semibold,
-          Align::Left, TextAnchor::Middle, 1.f, 0.1f);
-  const float title_w = dl.text_width("Timeline", fs(12.f), FontRole::Semibold);
+  const float tl_title_x = dock_badge(dl, t, top, head_h, Icon::Film);
+  dl.text({tl_title_x, top, 120.f, head_h}, "Timeline", fs(12.5f), t.text, FontRole::Semibold,
+          Align::Left, TextAnchor::Middle, 1.f, -0.1f);
+  const float title_w = dl.text_width("Timeline", fs(12.5f), FontRole::Semibold);
   const std::string sub =
       "\xC2\xB7 " + std::to_string(nlayers) + (nlayers == 1 ? " layer" : " layers");
-  dl.text({12.f + title_w + 8.f, top, 90.f, head_h}, sub, fs(10.f), t.text_dim,
+  dl.text({tl_title_x + title_w + 8.f, top, 90.f, head_h}, sub, fs(10.f), t.text_dim,
           FontRole::Medium, Align::Left, TextAnchor::Middle, 1.f);
 
   // Header chip with the curve icon: opens the graph editor dock.
@@ -315,7 +316,7 @@ void layout_timeline(App& app, DrawList& dl, const Theme& t, float w, float h, f
     const std::string tc = format_timecode(app.current_time, app.fps);
     const float ts = fs(10.f);
     const float tcw = dl.text_width(tc, ts, FontRole::Mono);
-    if (plus_x - 10.f - tcw > 12.f + title_w + 56.f) {
+    if (plus_x - 10.f - tcw > tl_title_x + title_w + 56.f) {
       dl.text({plus_x - 10.f - tcw, top, tcw, head_h}, tc, ts, t.text,
               FontRole::Mono, Align::Right, TextAnchor::Middle, 1.f);
     }
