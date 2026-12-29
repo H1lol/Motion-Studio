@@ -118,6 +118,11 @@ int main(int argc, char** argv) {
       undo_count = std::atoi(next().c_str());
     } else if (a == "--density") {
       density_cli = std::stof(next());
+    } else if (a == "--snap") {
+      app.tl_snap = next() != "off";
+    } else if (a == "--guide") {
+      app.tl_snap_time = std::stof(next());
+      app.tl_snap_active = true;
     } else if (a == "--tap") {
       const std::string s = next();
       const size_t comma = s.find(',');

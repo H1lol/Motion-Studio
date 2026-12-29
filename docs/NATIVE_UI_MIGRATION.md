@@ -686,7 +686,23 @@ Engine:
   All checks pass; previews viewed (`shots/bug/anim_expr.png`,
   `anim_baked.png`, `anim_expr_small.png`).
 
-### Step 18 — Whole-UI visual pass 1: style kit (2026-12-28)
+### Step 19
+
+**Timeline visual pass and magnetic snapping.** `layout_timeline()` now draws a
+sunken ruler, a Snap toggle chip in the ruler's left cell (magnet icon, lit in
+the accent colour when on, action `ActTlSnap`), alternating row bands, a
+selected-row accent bar, gradient clips with a colour halo when selected, a
+keyframe rail with diamonds, trim grips, a clip length readout, and a glowing
+playhead bubble. While a drag is held by a snap target, a vertical accent guide
+and a diamond marker show the target time.
+
+Magnetic snapping (`App::tl_snap`, on by default) pulls a dragged clip edge,
+a trimmed end or the scrubbed playhead to the nearest target within 10 dp:
+the composition start and end, the playhead (not for scrubbing) and the edges
+of the other clips. `App::tl_snap_active` / `tl_snap_time` carry the guide to
+layout and clear when the finger lifts.
+
+## Step 18 — Whole-UI visual pass 1: style kit (2026-12-28)
 
 - New draw primitive `DrawList::round_rect_grad_v` (top-to-bottom gradient;
   the soft renderer paints it).

@@ -357,6 +357,7 @@ void App::open_clip_menu(int layer_index, float x, float y) {
   tl_drag_mode_ = 0;
   tl_drag_layer_ = -1;
   tl_drag_moved_ = false;
+  tl_snap_active = false;
   pressed_action_ = pressed_param_ = -1;
   needs_frame = true;
 }
@@ -550,6 +551,10 @@ bool App::pointer_down(float x, float y) {
   if (!menu_open && screen == Screen::Editor) {
     const float dur = static_cast<float>(std::max(1, duration));
     // Timeline ruler: scrub the playhead.
+    if (tl_snap_active) {
+      tl_snap_active = false;
+      needs_frame = true;
+    }
     if (tl_ruler_rect.w > 0.f && tl_ruler_rect.contains(x, y) && tl_pps > 0.f) {
       tl_drag_ = true;
       tl_drag_mode_ = 1;
@@ -662,6 +667,7 @@ bool App::pointer_up(float x, float y) {
     tl_drag_layer_ = -1;
     tl_drag_moved_ = false;
     tl_press_pending_ = false;
+    tl_snap_active = false;
     (void)x;
     (void)y;
     needs_frame = true;
@@ -762,28 +768,93 @@ bool App::pointer_move(float x, float y) {
     const float fps_f = static_cast<float>(std::max(1, fps));
     const float dur = static_cast<float>(std::max(1, duration));
     const float min_len = std::max(0.1f, 2.f / fps_f);
+    // Magnetic snapping: clip edges, the playhead and the two composition
+    // ends pull a dragged edge when it is within 10 dp of one of them.
+    auto snap_target = [&](float t, int skip_layer, bool with_playhead, float* out) {
+      if (!tl_snap || tl_pps <= 0.f) return false;
+      const float tol = 10.f / tl_pps;
+      float best = tol;
+      bool hit = false;
+      auto try_t = [&](float v) {
+        const float d = std::fabs(v - t);
+        if (d <= best) {
+          best = d;
+          *out = v;
+          hit = true;
+        }
+      };
+      try_t(0.f);
+      try_t(dur);
+      if (with_playhead) try_t(current_time);
+      for (int i = 0; i < static_cast<int>(layers.size()); ++i) {
+        if (i == skip_layer) continue;
+        try_t(layers[static_cast<size_t>(i)].start);
+        try_t(layers[static_cast<size_t>(i)].start + layers[static_cast<size_t>(i)].duration);
+      }
+      return hit;
+    };
+    tl_snap_active = false;
     if (tl_drag_mode_ == 1) {
-      seek(std::clamp((x - tl_origin_x) / std::max(1e-3f, tl_pps), 0.f, dur));
+      float t = std::clamp((x - tl_origin_x) / std::max(1e-3f, tl_pps), 0.f, dur);
+      float st = 0.f;
+      if (snap_target(t, -1, false, &st)) {
+        t = st;
+        tl_snap_active = true;
+        tl_snap_time = st;
+      }
+      seek(t);
     } else if (tl_drag_mode_ >= 2 && tl_drag_layer_ >= 0 &&
                tl_drag_layer_ < static_cast<int>(layers.size()) && tl_pps > 0.f) {
       Layer& layer = layers[static_cast<size_t>(tl_drag_layer_)];
       const float old_start = layer.start;
       const float dt = dx / tl_pps;
       const float end = tl_orig_start_ + tl_orig_dur_;
-      auto snap = [&](float t) { return std::round(t * fps_f) / fps_f; };
+      auto frame_snap = [&](float t) { return std::round(t * fps_f) / fps_f; };
       if (tl_drag_mode_ == 2) {
         const float max_start = std::max(0.f, dur - tl_orig_dur_);
-        layer.start = std::clamp(snap(tl_orig_start_ + dt), 0.f, max_start);
+        const float raw = frame_snap(tl_orig_start_ + dt);
+        float ns = raw;
+        float s_hit = 0.f, e_hit = 0.f;
+        bool snapped = false;
+        const bool sh = snap_target(raw, tl_drag_layer_, true, &s_hit);
+        const bool eh = snap_target(raw + tl_orig_dur_, tl_drag_layer_, true, &e_hit);
+        if (sh && (!eh || std::fabs(s_hit - raw) <= std::fabs(e_hit - (raw + tl_orig_dur_)))) {
+          ns = s_hit;
+          snapped = true;
+          tl_snap_time = s_hit;
+        } else if (eh) {
+          ns = e_hit - tl_orig_dur_;
+          snapped = true;
+          tl_snap_time = e_hit;
+        }
+        const float want = ns;
+        ns = std::clamp(ns, 0.f, max_start);
+        layer.start = ns;
         layer.duration = tl_orig_dur_;
+        // The guide only shows when the snapped edge was not clamped away.
+        tl_snap_active = snapped && std::fabs(ns - want) < 1e-4f;
       } else if (tl_drag_mode_ == 3) {
-        const float ns = std::clamp(snap(tl_orig_start_ + dt), 0.f,
-                                    std::max(0.f, end - min_len));
+        const float raw = frame_snap(tl_orig_start_ + dt);
+        float ns = raw;
+        float hit = 0.f;
+        const bool snapped = snap_target(raw, tl_drag_layer_, true, &hit);
+        if (snapped) ns = hit;
+        ns = std::clamp(ns, 0.f, std::max(0.f, end - min_len));
         layer.start = ns;
         layer.duration = std::max(min_len, end - ns);
+        tl_snap_active = snapped && std::fabs(ns - hit) < 1e-4f;
+        if (tl_snap_active) tl_snap_time = hit;
       } else if (tl_drag_mode_ == 4) {
-        const float ne = std::clamp(snap(end + dt), tl_orig_start_ + min_len, dur);
+        const float raw = frame_snap(end + dt);
+        float ne = raw;
+        float hit = 0.f;
+        const bool snapped = snap_target(raw, tl_drag_layer_, true, &hit);
+        if (snapped) ne = hit;
+        ne = std::clamp(ne, tl_orig_start_ + min_len, dur);
         layer.start = tl_orig_start_;
         layer.duration = std::max(min_len, ne - tl_orig_start_);
+        tl_snap_active = snapped && std::fabs(ne - hit) < 1e-4f;
+        if (tl_snap_active) tl_snap_time = hit;
       }
       fit_keys(layer, old_start, tl_drag_mode_);
     }
@@ -1272,6 +1343,10 @@ void App::dispatch(int action, int param) {
       split_layer(li);
       break;
     }
+    case ActTlSnap:
+      tl_snap = !tl_snap;
+      if (!tl_snap) tl_snap_active = false;
+      break;
     case ActExprMenu:
       expr_open = !expr_open;
       expr_focus = expr_open;

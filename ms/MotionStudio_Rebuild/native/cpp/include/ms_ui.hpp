@@ -418,6 +418,7 @@ enum Action : int {
   ActLayerDelete,       // param = layer index or -1 for the selected layer
   ActLayerRippleDelete, // param = layer index or -1 for the selected layer
   ActLayerSplit,        // param = layer index or -1; split at the playhead
+  ActTlSnap,            // toggle magnetic snapping on the timeline
   ActInspectorToggle,   // show / hide the inspector in the dock
   ActInspectorReset,    // reset the selected layer transform at the playhead
   ActPropKey,           // param = Prop index; toggle a keyframe at the playhead
@@ -500,6 +501,9 @@ class App {
   float tl_row_y = 0.f;     // top of the first track row
   float tl_row_h = 42.f;
   float tl_label_w = 0.f;
+  bool tl_snap = true;          // magnetic snapping is on (clip edges, playhead, ends)
+  bool tl_snap_active = false;  // a dragged edge is held by a snap target right now
+  float tl_snap_time = 0.f;     // time of the snap target, for the guide line
   Rect graph_plot_rect{};
   float graph_origin_x = 0.f;  // x of time 0 in the curve plot
   float graph_pps = 0.f;       // curve plot pixels per second

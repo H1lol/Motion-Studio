@@ -44,6 +44,7 @@ enum class Icon : uint8_t {
   Plug,
   Sun,
   Moon,
+  Magnet,
 };
 
 /** Draws a stroke icon centred inside `box`. `weight` is the stroke width. */

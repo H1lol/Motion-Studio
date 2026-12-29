@@ -585,6 +585,66 @@ int main() {
     CHECK(std::fabs(tl.layers[2].duration - 0.1f) < 1e-3f,
           "trim clamps to the minimum clip length");
 
+    // Magnetic snapping: clip edges, playhead and composition ends pull a
+    // dragged edge; the Snap chip turns it off and on.
+    tl.dispatch(ActTemplate, 0);
+    tl.layout(tdl, W, H);
+    CHECK(tl.tl_snap, "magnetic snapping starts on");
+    {
+      const Hit* sh = find_hit(tl, ActTlSnap);
+      CHECK(sh != nullptr && sh->rect.y >= tl.tl_dock_rect.y,
+            "timeline ruler has a Snap toggle chip");
+      tap(tl, tl.tl_label_w * 0.5f, sh->rect.cy(), tdl, W, H);
+      CHECK(!tl.tl_snap, "tapping Snap turns magnetic snapping off");
+      tl.layout(tdl, W, H);
+      tap(tl, tl.tl_label_w * 0.5f, tl.tl_ruler_rect.cy(), tdl, W, H);
+      CHECK(tl.tl_snap, "tapping Snap again turns magnetic snapping on");
+    }
+    // Move a clip toward the playhead at 2 s: its start snaps to the playhead.
+    tl.seek(2.f);
+    tl.layout(tdl, W, H);
+    {
+      const float cy1 = tl.tl_row_y + 1.5f * tl.tl_row_h;
+      float cx = tl.tl_origin_x + (tl.layers[1].start + tl.layers[1].duration * 0.5f) * tl.tl_pps;
+      tl.pointer_down(cx, cy1);
+      tl.pointer_move(cx + 1.5f * tl.tl_pps, cy1);  // raw start 1.9 s
+      CHECK(std::fabs(tl.layers[1].start - 2.f) < 1e-3f && tl.tl_snap_active &&
+                std::fabs(tl.tl_snap_time - 2.f) < 1e-3f,
+            "dragging a clip near the playhead snaps its start to the playhead");
+      tl.pointer_up(cx + 1.5f * tl.tl_pps, cy1);
+      CHECK(!tl.tl_snap_active, "the snap guide clears when the finger lifts");
+    }
+    // With snapping off the same drag lands on the frame grid (1.9 s).
+    tl.dispatch(ActTemplate, 0);
+    tl.seek(2.f);
+    tl.dispatch(ActTlSnap);
+    tl.layout(tdl, W, H);
+    {
+      const float cy1 = tl.tl_row_y + 1.5f * tl.tl_row_h;
+      float cx = tl.tl_origin_x + (tl.layers[1].start + tl.layers[1].duration * 0.5f) * tl.tl_pps;
+      tl.pointer_down(cx, cy1);
+      tl.pointer_move(cx + 1.5f * tl.tl_pps, cy1);
+      CHECK(std::fabs(tl.layers[1].start - 1.9f) < 1e-3f && !tl.tl_snap_active,
+            "snapping off lets a clip land one frame grid step from the playhead");
+      tl.pointer_up(cx + 1.5f * tl.tl_pps, cy1);
+    }
+    // Trim an end near another clip's edge: it snaps to that edge.
+    tl.dispatch(ActTemplate, 0);
+    tl.dispatch(ActTlSnap);
+    tl.layout(tdl, W, H);
+    {
+      const float cy1 = tl.tl_row_y + 1.5f * tl.tl_row_h;
+      const float end = tl.layers[1].start + tl.layers[1].duration;  // 2.8 s
+      const float tgt = tl.layers[0].start + tl.layers[0].duration;  // 4.84 s
+      const float ex = tl.tl_origin_x + end * tl.tl_pps;
+      tl.pointer_down(ex - 2.f, cy1);
+      tl.pointer_move(ex - 2.f + (tgt - 0.14f - end) * tl.tl_pps, cy1);
+      CHECK(std::fabs((tl.layers[1].start + tl.layers[1].duration) - tgt) < 1e-3f &&
+                tl.tl_snap_active,
+            "trimming a clip end near another clip edge snaps to that edge");
+      tl.pointer_up(ex - 2.f + (tgt - 0.14f - end) * tl.tl_pps, cy1);
+    }
+
     // Graph editor in the Animation workspace.
     tl.dispatch(ActTemplate, 0);
     tl.dispatch(ActWorkspace, static_cast<int>(Workspace::Animation));

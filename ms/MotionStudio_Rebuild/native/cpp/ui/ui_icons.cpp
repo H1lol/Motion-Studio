@@ -298,6 +298,28 @@ void draw_icon(DrawList& dl, Icon icon, Rect box, Colour c, float weight) {
       }
       break;
     }
+    case Icon::Magnet: {
+      // Horseshoe magnet: two legs, an arc over the top and banded poles.
+      L(6.5f, 19, 6.5f, 9.2f);
+      L(17.5f, 19, 17.5f, 9.2f);
+      float px = 0.f, py = 0.f;
+      for (int k = 0; k <= 14; ++k) {
+        const float a = 3.14159265f + static_cast<float>(k) / 14.f * 3.14159265f;
+        const float qx = 12.f + std::cos(a) * 5.5f;
+        const float qy = 9.2f + std::sin(a) * 5.5f;
+        if (k > 0) L(px, py, qx, qy);
+        px = qx;
+        py = qy;
+      }
+      // Pole bands and closed tips at the open bottom.
+      L(6.5f, 15.f, 10.2f, 15.f);
+      L(6.5f, 19.f, 10.2f, 19.f);
+      L(13.8f, 15.f, 17.5f, 15.f);
+      L(13.8f, 19.f, 17.5f, 19.f);
+      L(10.2f, 15.f, 10.2f, 19.f);
+      L(13.8f, 15.f, 13.8f, 19.f);
+      break;
+    }
     case Icon::Moon: {
       // Crescent: outer arc down the left, then the inner arc back up.
       float px = 0.f, py = 0.f;
