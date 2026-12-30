@@ -496,10 +496,13 @@ Error TimelineAudioPlayback::clip_peaks(const ClipInfo& clip, int bins, std::vec
   const int src_ch = pcm.channels > 0 ? pcm.channels : 2;
   const int src_rate = pcm.sample_rate > 0 ? pcm.sample_rate : 48000;
   const double duration = clip.duration > 0.01 ? clip.duration : 0.01;
+  // A retimed clip reads `speed` source seconds per timeline second, so the
+  // waveform must span the same source slice the player plays.
+  const double speed = clip.speed > 0.01f ? static_cast<double>(clip.speed) : 1.0;
 
   for (int b = 0; b < bins; ++b) {
-    const double t0 = clip.source_in + duration * static_cast<double>(b) / bins;
-    const double t1 = clip.source_in + duration * static_cast<double>(b + 1) / bins;
+    const double t0 = clip.source_in + duration * speed * static_cast<double>(b) / bins;
+    const double t1 = clip.source_in + duration * speed * static_cast<double>(b + 1) / bins;
     size_t s0 = static_cast<size_t>(std::max(0.0, t0) * src_rate);
     size_t s1 = static_cast<size_t>(std::max(0.0, t1) * src_rate);
     if (s1 <= s0) s1 = s0 + 1;

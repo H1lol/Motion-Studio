@@ -59,11 +59,14 @@ Error roll_edit(ProjectSession& session, TrackId track, ClipId left, ClipId righ
   TimeSec new_r_start = R->start + delta;
   TimeSec new_r_dur = R->duration - delta;
   if (new_r_dur < 0.01) return Error::make(ErrorCode::InvalidArgument, "roll too far");
+  // Retimed clips consume source at `speed` per timeline second, so the source
+  // points move by the timeline delta once more through the clip's speed.
   L->duration = new_dur;
-  L->source_out = L->source_in + new_dur;
+  L->source_out = L->source_in + new_dur * static_cast<double>(L->speed);
   R->start = new_r_start;
   R->duration = new_r_dur;
-  R->source_in += delta;
+  R->source_in += delta * static_cast<double>(R->speed);
+  R->source_out = R->source_in + new_r_dur * static_cast<double>(R->speed);
   session.mark_dirty();
   return Error::success();
 }

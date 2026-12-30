@@ -201,6 +201,31 @@ std::vector<std::string> array_objects(const std::string& j, const std::string& 
   return out;
 }
 
+/**
+ * Moves an animation curve by -dt seconds for the right half of a split clip.
+ * The value at the cut becomes the new first key, so the animation continues
+ * where the left half stopped instead of restarting at local time 0.
+ */
+void shift_curve(AnimCurve& c, double dt) {
+  if (c.empty() || c.seeded() || dt <= 1e-9) return;
+  const std::vector<AnimKeyframe> old = c.keys();
+  const double at_cut = c.eval(dt);
+  bool exact = false;
+  for (const auto& k : old)
+    if (std::fabs(k.time - dt) <= 1e-9) exact = true;
+  c.clear();
+  if (!exact) {
+    CurveInterp ci = CurveInterp::Linear;
+    for (const auto& k : old)
+      if (k.time <= dt + 1e-9) ci = k.interp;
+    c.add(0.0, at_cut, ci);
+  }
+  for (const auto& k : old) {
+    if (k.time < dt - 1e-9) continue;
+    c.add(std::max(0.0, k.time - dt), k.value, k.interp);
+  }
+}
+
 } // namespace
 
 struct ProjectSession::Impl {
@@ -666,11 +691,23 @@ Error ProjectSession::load_from_json(const std::string& json) {
     TrackInfo t;
     t.id=(TrackId)extract_number(obj,"id"); if(!t.id)t.id=impl_->next_track++; else impl_->next_track=std::max(impl_->next_track,t.id+1);
     t.name=extract_string(obj,"name"); t.type=(int)extract_number(obj,"type");
-    t.muted=obj.find("\"muted\": true")!=std::string::npos; t.locked=obj.find("\"locked\": true")!=std::string::npos; t.visible=obj.find("\"visible\": false")==std::string::npos; t.gain=(float)extract_number(obj,"gain",1); t.solo=obj.find("\"solo\": true")!=std::string::npos;
+    // Track flags come from the track header only. The clips below carry their
+    // own "mute"/"solo" keys in layer_ui, so scanning the whole track object
+    // let one muted or soloed layer flag the whole track after a reload.
+    const size_t clips_at = obj.find("\"clips\"");
+    const std::string head = clips_at == std::string::npos ? obj : obj.substr(0, clips_at);
+    t.muted=head.find("\"muted\": true")!=std::string::npos; t.locked=head.find("\"locked\": true")!=std::string::npos; t.visible=head.find("\"visible\": false")==std::string::npos; t.gain=(float)extract_number(head,"gain",1); t.solo=head.find("\"solo\": true")!=std::string::npos;
     for (const auto& co : array_objects(obj, "clips")) {
       ClipInfo c; c.id=(ClipId)extract_number(co,"id"); c.media_id=(MediaId)extract_number(co,"media_id"); c.name=extract_string(co,"name");
       c.start=extract_number(co,"start"); c.duration=extract_number(co,"duration"); c.source_in=extract_number(co,"source_in"); c.source_out=extract_number(co,"source_out");
-      c.speed=(float)extract_number(co,"speed",1); c.opacity=(float)extract_number(co,"opacity",1); c.gain=(float)extract_number(co,"gain",1); c.pan=(float)extract_number(co,"pan",0);       c.mute=co.find("\"mute\": true")!=std::string::npos;
+      c.speed=(float)extract_number(co,"speed",1); c.opacity=(float)extract_number(co,"opacity",1); c.gain=(float)extract_number(co,"gain",1); c.pan=(float)extract_number(co,"pan",0);
+      {
+        // The clip's own mute flag sits before layer_ui; that block has its
+        // own mixer "mute" for the mobile UI and must not set the clip's.
+        const size_t ui_at = co.find("\"layer_ui\"");
+        const std::string own = ui_at == std::string::npos ? co : co.substr(0, ui_at);
+        c.mute = own.find("\"mute\": true") != std::string::npos;
+      }
       c.is_adjustment = co.find("\"adj\": true") != std::string::npos;
       c.is_null = co.find("\"null\": true") != std::string::npos;
       c.parent_id = static_cast<ClipId>(extract_number(co, "parent", 0));
@@ -1003,13 +1040,14 @@ MediaId ProjectSession::import_media(const std::string& path) {
 bool ProjectSession::remove_media(MediaId id) {
   std::string snap = to_json();
   std::lock_guard<std::mutex> lock(impl_->mutex);
+  auto& v = impl_->media_list;
+  const bool present = std::any_of(v.begin(), v.end(), [id](const MediaInfo& m) { return m.id == id; });
+  if (!present) return false;
   impl_->snapshot_to(impl_->undo_stack, snap);
   impl_->redo_stack.clear();
-  auto& v = impl_->media_list;
-  auto n = v.size();
   v.erase(std::remove_if(v.begin(), v.end(), [id](const MediaInfo& m) { return m.id == id; }), v.end());
-  if (v.size() != n) { impl_->dirty = true; return true; }
-  return false;
+  impl_->dirty = true;
+  return true;
 }
 
 const std::vector<MediaInfo>& ProjectSession::media() const { return impl_->media_list; }
@@ -1036,12 +1074,14 @@ TrackId ProjectSession::add_track(const std::string& name, int type) {
 bool ProjectSession::remove_track(TrackId id) {
   std::string snap = to_json();
   std::lock_guard<std::mutex> lock(impl_->mutex);
-  impl_->snapshot_to(impl_->undo_stack, snap);
   auto& v = impl_->track_list;
-  auto n = v.size();
+  const bool present = std::any_of(v.begin(), v.end(), [id](const TrackInfo& t) { return t.id == id; });
+  if (!present) return false;
+  impl_->snapshot_to(impl_->undo_stack, snap);
+  impl_->redo_stack.clear();
   v.erase(std::remove_if(v.begin(), v.end(), [id](const TrackInfo& t) { return t.id == id; }), v.end());
-  if (v.size() != n) { impl_->dirty = true; return true; }
-  return false;
+  impl_->dirty = true;
+  return true;
 }
 
 const std::vector<TrackInfo>& ProjectSession::tracks() const { return impl_->track_list; }
@@ -1053,10 +1093,12 @@ TrackInfo* ProjectSession::find_track(TrackId id) {
 ClipId ProjectSession::add_clip(TrackId track, const ClipInfo& clip_in) {
   std::string snap = to_json();
   std::lock_guard<std::mutex> lock(impl_->mutex);
+  TrackInfo* t = impl_->track_mut(track);
+  // Validate before taking the snapshot: a refused edit must not leave an
+  // empty undo step that makes Undo look broken.
+  if (!t || t->locked) return 0;
   impl_->snapshot_to(impl_->undo_stack, snap);
   impl_->redo_stack.clear();
-  TrackInfo* t = impl_->track_mut(track);
-  if (!t || t->locked) return 0;
   ClipInfo c = clip_in;
   if (c.id == 0) c.id = impl_->next_clip++;
   else if (c.id >= impl_->next_clip) impl_->next_clip = c.id + 1;
@@ -1070,25 +1112,31 @@ ClipId ProjectSession::add_clip(TrackId track, const ClipInfo& clip_in) {
 bool ProjectSession::remove_clip(TrackId track, ClipId clip) {
   std::string snap = to_json();
   std::lock_guard<std::mutex> lock(impl_->mutex);
-  impl_->snapshot_to(impl_->undo_stack, snap);
   TrackInfo* t = impl_->track_mut(track);
   if (!t || t->locked) return false;
-  auto n = t->clips.size();
+  const bool present = std::any_of(t->clips.begin(), t->clips.end(),
+                                   [clip](const ClipInfo& c) { return c.id == clip; });
+  if (!present) return false;
+  impl_->snapshot_to(impl_->undo_stack, snap);
+  impl_->redo_stack.clear();
   t->clips.erase(std::remove_if(t->clips.begin(), t->clips.end(),
                  [clip](const ClipInfo& c) { return c.id == clip; }), t->clips.end());
-  if (t->clips.size() != n) { impl_->dirty = true; return true; }
-  return false;
+  impl_->dirty = true;
+  return true;
 }
 
 bool ProjectSession::move_clip(TrackId track, ClipId clip, TimeSec new_start) {
   std::string snap = to_json();
   std::lock_guard<std::mutex> lock(impl_->mutex);
-  impl_->snapshot_to(impl_->undo_stack, snap);
   TrackInfo* t = impl_->track_mut(track);
   if (!t || t->locked) return false;
   for (auto& c : t->clips) {
     if (c.id == clip) {
+      impl_->snapshot_to(impl_->undo_stack, snap);
+      impl_->redo_stack.clear();
       c.start = std::max(0.0, new_start);
+      std::stable_sort(t->clips.begin(), t->clips.end(),
+                       [](const ClipInfo& a, const ClipInfo& b) { return a.start < b.start; });
       impl_->dirty = true;
       return true;
     }
@@ -1099,17 +1147,36 @@ bool ProjectSession::move_clip(TrackId track, ClipId clip, TimeSec new_start) {
 bool ProjectSession::trim_clip(TrackId track, ClipId clip, TimeSec new_start, TimeSec new_duration) {
   std::string snap = to_json();
   std::lock_guard<std::mutex> lock(impl_->mutex);
-  impl_->snapshot_to(impl_->undo_stack, snap);
   TrackInfo* t = impl_->track_mut(track);
   if (!t || t->locked) return false;
   for (auto& c : t->clips) {
-    if (c.id == clip) {
-      c.start = std::max(0.0, new_start);
-      c.duration = std::max(0.01, new_duration);
-      c.source_out = c.source_in + c.duration * c.speed;
-      impl_->dirty = true;
-      return true;
+    if (c.id != clip) continue;
+    impl_->snapshot_to(impl_->undo_stack, snap);
+    impl_->redo_stack.clear();
+    const double speed = c.speed > 1e-4f ? c.speed : 1.0;
+    double ns = std::max(0.0, new_start);
+    double nd = std::max(0.01, new_duration);
+    double delta = ns - c.start;
+    // Trimming the left edge moves the in-point: the clip must keep showing the
+    // same source slice, not restart from source_in. Pulling the edge further
+    // left than the source start allows stops at the source's first frame.
+    if (delta < 0.0 && c.source_in + delta * speed < 0.0) {
+      const double allowed = -c.source_in / speed;
+      // Keep the right edge where it was: a shorter leftward move means the
+      // clip has to lose the same amount of length on its right.
+      nd = std::max(0.01, nd - (allowed - delta));
+      delta = allowed;
+      ns = std::max(0.0, c.start + delta);
+      delta = ns - c.start;
     }
+    c.start = ns;
+    c.duration = nd;
+    c.source_in = std::max(0.0, c.source_in + delta * speed);
+    c.source_out = c.source_in + c.duration * speed;
+    std::stable_sort(t->clips.begin(), t->clips.end(),
+                     [](const ClipInfo& a, const ClipInfo& b) { return a.start < b.start; });
+    impl_->dirty = true;
+    return true;
   }
   return false;
 }
@@ -1117,13 +1184,14 @@ bool ProjectSession::trim_clip(TrackId track, ClipId clip, TimeSec new_start, Ti
 bool ProjectSession::split_clip(TrackId track, ClipId clip, TimeSec at_time) {
   std::string snap = to_json();
   std::lock_guard<std::mutex> lock(impl_->mutex);
-  impl_->snapshot_to(impl_->undo_stack, snap);
   TrackInfo* t = impl_->track_mut(track);
   if (!t || t->locked) return false;
   for (size_t i = 0; i < t->clips.size(); ++i) {
     ClipInfo& c = t->clips[i];
     if (c.id != clip) continue;
     if (at_time <= c.start + 1e-6 || at_time >= c.start + c.duration - 1e-6) return false;
+    impl_->snapshot_to(impl_->undo_stack, snap);
+    impl_->redo_stack.clear();
     double left = at_time - c.start;
     double right = c.duration - left;
     ClipInfo b = c;
@@ -1131,6 +1199,24 @@ bool ProjectSession::split_clip(TrackId track, ClipId clip, TimeSec at_time) {
     b.start = at_time;
     b.duration = right;
     b.source_in = c.source_in + left * c.speed;
+    // Curves are clip-local: the right half moves them by the cut time so its
+    // animation picks up where the left half stopped.
+    shift_curve(b.motion.opacity, left);
+    shift_curve(b.motion.scale, left);
+    shift_curve(b.motion.pos_x, left);
+    shift_curve(b.motion.pos_y, left);
+    shift_curve(b.motion.rotation, left);
+    shift_curve(b.gain_curve, left);
+    shift_curve(b.pan_curve, left);
+    for (auto& fx : b.motion.effects)
+      for (auto& kv : fx.curves) shift_curve(kv.second, left);
+    for (auto& m : b.masks) {
+      shift_curve(m.x_curve, left);
+      shift_curve(m.y_curve, left);
+      shift_curve(m.w_curve, left);
+      shift_curve(m.h_curve, left);
+      shift_curve(m.feather_curve, left);
+    }
     c.duration = left;
     c.source_out = c.source_in + c.duration * c.speed;
     t->clips.insert(t->clips.begin() + static_cast<long>(i) + 1, b);

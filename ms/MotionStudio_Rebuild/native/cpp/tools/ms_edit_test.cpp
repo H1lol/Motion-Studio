@@ -714,6 +714,110 @@ int main() {
               "curve: clear removed every key");
     }
 
+    // Retiming a key past a neighbour keeps the interpolation on the key that
+    // moved, not on the slot it left behind.
+    {
+        const ClipId kc = e.project().add_clip(track, ClipInfo{});
+        check(kc != 0, "interp: clip added");
+        check(e.add_keyframe(track, kc, 1, 0.0, 1.0), "interp: key 0");
+        check(e.add_keyframe(track, kc, 1, 1.0, 2.0), "interp: key 1");
+        check(e.add_keyframe(track, kc, 1, 2.0, 3.0), "interp: key 2");
+        check(e.set_keyframe(track, kc, 1, 0, 3.0, 4.0, 1), "interp: key 0 moved past the rest");
+        int i0 = -1, i1 = -1, i2 = -1;
+        double kv = 0.0;
+        check(e.keyframe_at(track, kc, 1, 0, nullptr, &kv, &i0) && std::fabs(kv - 2.0) < 1e-9 && i0 == 0,
+              "interp: keys re-sorted by time");
+        check(e.keyframe_at(track, kc, 1, 1, nullptr, nullptr, &i1) && i1 == 0,
+              "interp: middle key untouched");
+        check(e.keyframe_at(track, kc, 1, 2, nullptr, &kv, &i2) && std::fabs(kv - 4.0) < 1e-9 && i2 == 1,
+              "interp: hold followed the moved key");
+        check(e.remove_clip(track, kc), "interp: clip removed");
+    }
+
+    // Trimming the left edge moves the in-point, so the clip keeps showing the
+    // same source slice instead of restarting from source_in.
+    {
+        ClipInfo tc;
+        tc.name = "Trim me";
+        tc.start = 2.0;
+        tc.duration = 4.0;
+        tc.source_in = 1.0;
+        tc.source_out = 5.0;
+        tc.speed = 2.0f;
+        const ClipId tclip = e.project().add_clip(track, tc);
+        check(tclip != 0, "trim: clip added");
+        check(e.trim_clip(track, tclip, 2.5, 3.5), "trim: left edge in");
+        const ClipInfo* got = e.project().find_clip(track, tclip);
+        check(got && std::fabs(got->source_in - 2.0) < 1e-6, "trim: in-point advanced by delta * speed");
+        check(got && std::fabs(got->source_out - 9.0) < 1e-6, "trim: out-point follows");
+        // Pulling the edge left stops at the source's first frame.
+        check(e.trim_clip(track, tclip, 0.0, 6.0), "trim: extend left past source start");
+        got = e.project().find_clip(track, tclip);
+        check(got && std::fabs(got->start - 1.5) < 1e-6, "trim: start clamps at source start");
+        check(got && std::fabs(got->source_in) < 1e-6, "trim: in-point stops at zero");
+        check(got && std::fabs(got->duration - 4.5) < 1e-6, "trim: duration shrinks with the clamp");
+        check(e.remove_clip(track, tclip), "trim: clip removed");
+    }
+
+    // A clip's layer_ui mute/solo flags must not change the clip's own mute or
+    // the track's solo flag when the document is loaded again.
+    {
+        ClipInfo mci;
+        mci.name = "UiMuted";
+        const ClipId mc = e.project().add_clip(track, mci);
+        check(mc != 0, "ui mute: clip added");
+        for (auto& t : const_cast<std::vector<TrackInfo>&>(e.project().tracks())) {
+            if (t.id != track) continue;
+            for (auto& c : t.clips) {
+                if (c.id != mc) continue;
+                c.ui.muted = true;
+                c.ui.solo = true;
+            }
+        }
+        e.set_track_flags(track, false, false, true, false);
+        const std::string mj = e.project_to_json();
+        check(e.load_project_json(mj), "ui mute: reload");
+        const TrackInfo& mt = e.project().tracks()[0];
+        check(!mt.solo, "ui mute: a soloed layer does not solo the track");
+        const ClipInfo* loaded = nullptr;
+        for (const auto& rc : mt.clips)
+            if (rc.name == "UiMuted") loaded = &rc;
+        check(loaded && !loaded->mute, "ui mute: layer mute stays in layer_ui only");
+        check(loaded && loaded->ui.muted && loaded->ui.solo,
+              "ui mute: layer_ui flags still load");
+    }
+
+    // Splitting an animated clip keeps the animation continuous: the right
+    // half's curves start at the value the cut had, not at local time 0 of
+    // the original clip.
+    {
+        ClipInfo sc;
+        sc.name = "SplitAnim";
+        sc.start = 0.0;
+        sc.duration = 4.0;
+        sc.source_in = 0.0;
+        sc.source_out = 4.0;
+        const ClipId sclip = e.project().add_clip(track, sc);
+        check(sclip != 0, "split anim: clip added");
+        check(e.add_keyframe(track, sclip, 1, 0.0, 1.0), "split anim: key 0");
+        check(e.add_keyframe(track, sclip, 1, 4.0, 5.0), "split anim: key 1");
+        check(e.project().split_clip(track, sclip, 2.0), "split anim: cut at 2s");
+        ClipId right = 0;
+        for (const auto& c : e.project().tracks()[0].clips)
+            if (c.name == "SplitAnim" && std::fabs(c.start - 2.0) < 1e-6) right = c.id;
+        check(right != 0, "split anim: right half exists");
+        double kt = -1.0, kv = -1.0;
+        check(e.keyframe_at(track, right, 1, 0, &kt, &kv, nullptr) &&
+                  std::fabs(kt) < 1e-9 && std::fabs(kv - 3.0) < 1e-6,
+              "split anim: right half starts at the cut value");
+        float mid[3] = {0, 0, 0};
+        check(e.sample_keyframe(track, right, 1, 0.0, 2.0, mid, 3) &&
+                  std::fabs(mid[1] - 4.0f) < 1e-3f && std::fabs(mid[2] - 5.0f) < 1e-3f,
+              "split anim: right half keeps the rest of the curve");
+        check(e.remove_clip(track, right), "split anim: right removed");
+        check(e.remove_clip(track, sclip), "split anim: left removed");
+    }
+
     // Tracks
     const TrackId audio = e.add_track("A1", 1);
     check(audio != 0, "audio track added");

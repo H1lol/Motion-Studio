@@ -59,11 +59,26 @@ public:
 
   /** Retimes/retargets one key. Keys stay sorted by time, so indices can move. */
   bool set_key(size_t index, double time, double value) {
-    if (index >= keys_.size()) return false;
+    return set_key_index(index, time, value) >= 0;
+  }
+
+  /**
+   * Same as set_key(), but returns the key's index after the re-sort, or -1.
+   * Callers that also set the interpolation must use this index: writing it to
+   * the old slot after a key crossed a neighbour changed the wrong key.
+   */
+  int set_key_index(size_t index, double time, double value) {
+    if (index >= keys_.size()) return -1;
     keys_[index].time = std::max(0.0, time);
     keys_[index].value = value;
+    const AnimKeyframe moved = keys_[index];
     sort_keys();
-    return true;
+    for (size_t i = 0; i < keys_.size(); ++i) {
+      if (keys_[i].time == moved.time && keys_[i].value == moved.value &&
+          keys_[i].interp == moved.interp)
+        return static_cast<int>(i);
+    }
+    return -1;
   }
 
   /** Slope in value per second at `i`, used by the smooth (bezier) segment. */

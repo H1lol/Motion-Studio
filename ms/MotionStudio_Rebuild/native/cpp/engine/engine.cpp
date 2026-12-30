@@ -75,7 +75,9 @@ bool Engine::new_project(const std::string& name, int width, int height, float f
     impl_->playing = false;
     impl_->last_tick = std::chrono::steady_clock::now();
     impl_->initialized = true;
-    frame_cache_->clear();
+    // A new project must change the render signature even when the playhead is
+    // still at frame 0, or a host polling the signature keeps the old picture.
+    invalidate_frames();
     perf_.set_backend("native-cpu");
     return true;
 }
@@ -124,7 +126,8 @@ bool Engine::load_project_json(const std::string& json) {
     // `initialized` is false, which left the preview black after a load.
     impl_->last_tick = std::chrono::steady_clock::now();
     impl_->initialized = true;
-    frame_cache_->clear();
+    // Same as new_project(): the opened document is a new picture even at frame 0.
+    invalidate_frames();
     perf_.set_backend("native-cpu");
     return prep.ok();
 }
@@ -393,19 +396,27 @@ unsigned long long Engine::render_signature() const {
 
 void Engine::resize(int width, int height) {
     std::lock_guard<std::mutex> lock(impl_->mutex);
+    const int before_w = impl_->width;
+    const int before_h = impl_->height;
     if (width > 0) impl_->width = width;
     if (height > 0) impl_->height = height;
+    if (impl_->width == before_w && impl_->height == before_h) return;
     project_->meta().width = impl_->width;
     project_->meta().height = impl_->height;
+    // A cached frame at the old canvas size must not be served at the new one.
+    frame_cache_->clear();
+    impl_->revision++;
 }
 
 bool Engine::add_effect_to_clip(ClipId clip, const std::string& base_id) {
     // Locate the clip and attach a CPU effect to its motion stack.
     for (auto& track : const_cast<std::vector<TrackInfo>&>(project_->tracks())) {
         for (auto& c : track.clips) if (c.id == clip) {
+            project_->push_undo();
             c.motion.ensure_defaults();
             c.motion.effects.push_back({base_id, {}, true});
             project_->mark_dirty();
+            invalidate_frames();
             return true;
         }
     }
@@ -757,8 +768,9 @@ bool Engine::set_audio_keyframe(TrackId track, ClipId clip, int prop, int key, d
         AnimCurve* curve = audio_curve_for(c, prop);
         if (!curve) return false;
         project_->push_undo();
-        if (!curve->set_key(static_cast<size_t>(key), time, value)) return false;
-        curve->set_interp(static_cast<size_t>(key), static_cast<CurveInterp>(interp));
+        const int moved = curve->set_key_index(static_cast<size_t>(key), time, value);
+        if (moved < 0) return false;
+        curve->set_interp(static_cast<size_t>(moved), static_cast<CurveInterp>(interp));
         project_->mark_dirty();
         return true;
     }
@@ -880,13 +892,14 @@ bool Engine::remove_transition(TrackId track, uint64_t id) {
     if (!project_) return false;
     TrackInfo* t = project_->find_track(track);
     if (!t) return false;
-    const auto before = t->transitions.size();
+    const bool present = std::any_of(t->transitions.begin(), t->transitions.end(),
+                                     [id](const TimelineTransition& x) { return x.id == id; });
+    if (!present) return false;
     project_->push_undo();
     t->transitions.erase(
         std::remove_if(t->transitions.begin(), t->transitions.end(),
                        [id](const TimelineTransition& x) { return x.id == id; }),
         t->transitions.end());
-    if (t->transitions.size() == before) return false;
     project_->mark_dirty();
     invalidate_frames();
     return true;
@@ -970,10 +983,13 @@ bool Engine::set_keyframe(TrackId track, ClipId clip, int prop, int index, doubl
   for (auto& c : t->clips) {
     if (c.id != clip) continue;
     AnimCurve* curve = curve_for(c, prop);
-    if (!curve) return false;
+    if (!curve || !curve->at(static_cast<size_t>(index))) return false;
     project_->push_undo();
-    if (!curve->set_key(static_cast<size_t>(index), time, value)) return false;
-    curve->set_interp(static_cast<size_t>(index), static_cast<CurveInterp>(interp));
+    // The key may have crossed a neighbour and changed slot: the interpolation
+    // belongs to the moved key, not to the index it used to hold.
+    const int moved = curve->set_key_index(static_cast<size_t>(index), time, value);
+    if (moved < 0) return false;
+    curve->set_interp(static_cast<size_t>(moved), static_cast<CurveInterp>(interp));
     project_->mark_dirty();
     invalidate_frames();
     return true;
@@ -988,7 +1004,7 @@ bool Engine::set_keyframe_interp(TrackId track, ClipId clip, int prop, int index
   for (auto& c : t->clips) {
     if (c.id != clip) continue;
     AnimCurve* curve = curve_for(c, prop);
-    if (!curve) return false;
+    if (!curve || !curve->at(static_cast<size_t>(index))) return false;
     project_->push_undo();
     if (!curve->set_interp(static_cast<size_t>(index), static_cast<CurveInterp>(interp)))
       return false;
@@ -1334,8 +1350,9 @@ bool Engine::set_mask_keyframe(TrackId track, ClipId clip, int mask, int prop, i
         AnimCurve* curve = mask_curve_for(c.masks[static_cast<size_t>(mask)], prop);
         if (!curve) return false;
         project_->push_undo();
-        if (!curve->set_key(static_cast<size_t>(key), time, value)) return false;
-        curve->set_interp(static_cast<size_t>(key), static_cast<CurveInterp>(interp));
+        const int moved = curve->set_key_index(static_cast<size_t>(key), time, value);
+        if (moved < 0) return false;
+        curve->set_interp(static_cast<size_t>(moved), static_cast<CurveInterp>(interp));
         project_->mark_dirty();
         invalidate_frames();
         return true;
@@ -2133,8 +2150,9 @@ bool Engine::set_effect_keyframe(TrackId track, ClipId clip, int index,
   if (it == fx->curves.end() || static_cast<size_t>(key) >= it->second.keys().size())
     return false;
   project_->push_undo();
-  it->second.set_key(static_cast<size_t>(key), time, value);
-  it->second.set_interp(static_cast<size_t>(key), static_cast<CurveInterp>(std::clamp(interp, 0, 5)));
+  const int moved = it->second.set_key_index(static_cast<size_t>(key), time, value);
+  if (moved < 0) return false;
+  it->second.set_interp(static_cast<size_t>(moved), static_cast<CurveInterp>(std::clamp(interp, 0, 5)));
   project_->mark_dirty();
   invalidate_frames();
   return true;
