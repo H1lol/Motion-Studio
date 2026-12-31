@@ -37,6 +37,9 @@ set(MS_CORE_SOURCES
   media/media_probe.cpp
   media/ffmpeg_io.cpp
   media/android_decode.cpp
+  media/image_io.cpp
+  media/bg_remove.cpp
+  media/voice_separator.cpp
   media/timeline_player.cpp
   media/export_engine.cpp
   media/mlt_timeline.cpp
@@ -327,6 +330,11 @@ add_test(NAME ms_effects_looks_test COMMAND ms_effects_looks_test)
 add_test(NAME ms_loudness_test COMMAND ms_loudness_test)
 add_test(NAME ms_render_golden_test COMMAND ms_render_golden_test)
 add_test(NAME ms_composite_render_test COMMAND ms_composite_render_test)
+
+# Media tools: image cutout (background removal) and voice / music stem split.
+add_executable(ms_media_ai_test tools/ms_media_ai_test.cpp)
+target_link_libraries(ms_media_ai_test PRIVATE ms_core)
+add_test(NAME ms_media_ai_test COMMAND ms_media_ai_test)
 
 # Native C++ phone UI: navigation, layout, hit targets and software render.
 add_executable(ms_ui_test tools/ms_ui_test.cpp)

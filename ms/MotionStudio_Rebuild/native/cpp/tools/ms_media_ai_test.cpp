@@ -1,0 +1,233 @@
+// Regression tests for the media tools: image file I/O, background removal
+// (cutout) and voice / music stem separation.
+#include "ms_bg_remove.hpp"
+#include "ms_image_io.hpp"
+#include "ms_voice_separator.hpp"
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+#include <vector>
+
+using namespace ms;
+
+static int g_failures = 0;
+#define CHECK(cond, msg)                                        \
+  do {                                                          \
+    if (!(cond)) {                                              \
+      std::printf("FAIL: %s (%s:%d)\n", msg, __FILE__, __LINE__); \
+      ++g_failures;                                             \
+    }                                                           \
+  } while (0)
+
+static std::string temp_path(const char* name) {
+  const char* dir = std::getenv("TMPDIR");
+  std::string base = (dir && *dir) ? dir : "/tmp";
+  if (!base.empty() && base.back() == '/') base.pop_back();
+  return base + "/ms_media_ai_" + name;
+}
+
+static std::vector<float> g_c, g_m;  // references for the separation test
+
+static double correlation(const std::vector<float>& a, const std::vector<float>& b) {
+  double ab = 0, aa = 0, bb = 0;
+  const size_t n = std::min(a.size(), b.size());
+  for (size_t i = 0; i < n; ++i) {
+    ab += static_cast<double>(a[i]) * b[i];
+    aa += static_cast<double>(a[i]) * a[i];
+    bb += static_cast<double>(b[i]) * b[i];
+  }
+  return (aa > 1e-12 && bb > 1e-12) ? ab / std::sqrt(aa * bb) : 0.0;
+}
+
+static std::vector<float> channel(const StemAudio& a, int ch) {
+  std::vector<float> out(a.samples.size() / static_cast<size_t>(a.channels));
+  for (size_t i = 0; i < out.size(); ++i)
+    out[i] = a.samples[i * static_cast<size_t>(a.channels) + static_cast<size_t>(ch)];
+  return out;
+}
+
+static void test_cutout() {
+  const int W = 96, H = 72;
+  ImageBuffer img(W, H, PixelFormat::RGBA8, ColorSpace::sRGB);
+  CHECK(img.valid(), "image allocated");
+  const int bg[3] = {204, 209, 217};
+  const int fg[3] = {200, 45, 30};
+  const double cx = W * 0.5, cy = H * 0.5, radius = 20.0;
+  for (int y = 0; y < H; ++y) {
+    uint8_t* row = img.data() + static_cast<size_t>(y) * img.stride();
+    for (int x = 0; x < W; ++x) {
+      const double dx = x + 0.5 - cx, dy = y + 0.5 - cy;
+      const bool inside = dx * dx + dy * dy <= radius * radius;
+      const int noise = ((x * 7 + y * 13) % 7) - 3;  // small deterministic texture
+      for (int c = 0; c < 3; ++c) {
+        const int base = inside ? fg[c] : bg[c];
+        row[x * 4 + c] = static_cast<uint8_t>(std::max(0, std::min(255, base + (inside ? 0 : noise))));
+      }
+      row[x * 4 + 3] = 255;
+    }
+  }
+  // A background-coloured square in the middle of the subject: it is not
+  // connected to the border, so it must stay opaque.
+  for (int y = H / 2 - 3; y < H / 2 + 3; ++y)
+    for (int x = W / 2 - 3; x < W / 2 + 3; ++x) {
+      uint8_t* p = img.data() + static_cast<size_t>(y) * img.stride() + x * 4;
+      p[0] = static_cast<uint8_t>(bg[0]);
+      p[1] = static_cast<uint8_t>(bg[1]);
+      p[2] = static_cast<uint8_t>(bg[2]);
+    }
+
+  ImageBuffer cut;
+  Error e = remove_background(img, cut);
+  CHECK(e.ok(), "remove_background succeeds");
+  if (!e.ok()) return;
+  CHECK(cut.width() == W && cut.height() == H, "cutout keeps the size");
+  auto alpha_at = [&](int x, int y) {
+    return cut.data()[static_cast<size_t>(y) * cut.stride() + static_cast<size_t>(x) * 4 + 3];
+  };
+  CHECK(alpha_at(0, 0) == 0, "corner background is transparent");
+  CHECK(alpha_at(W - 1, H - 1) == 0, "far corner background is transparent");
+  CHECK(alpha_at(W / 2, H / 2) == 255, "subject centre stays opaque");
+  CHECK(alpha_at(static_cast<int>(cx) + 12, static_cast<int>(cy)) == 255,
+        "subject pixel stays opaque");
+  {
+    // The inner background-coloured square is still part of the subject.
+    const uint8_t a = cut.data()[static_cast<size_t>(H / 2) * cut.stride() +
+                                 static_cast<size_t>(W / 2 - 5) * 4 + 3];
+    CHECK(a == 255, "unconnected background colour inside the subject is kept");
+  }
+  {
+    // Subject colour survives untouched.
+    const uint8_t* p = cut.data() + static_cast<size_t>(H / 2) * cut.stride() +
+                       static_cast<size_t>(W / 2 - 12) * 4;
+    CHECK(p[0] == fg[0] && p[1] == fg[1] && p[2] == fg[2], "subject colour is unchanged");
+  }
+
+  // PNG round trip keeps the alpha channel.
+  const std::string png = temp_path("cutout.png");
+  CHECK(save_png_file(png, cut).ok(), "save cutout PNG");
+  ImageBuffer back;
+  CHECK(load_image_file(png, back).ok(), "load cutout PNG");
+  if (back.valid()) {
+    CHECK(back.width() == W && back.height() == H, "PNG size round trip");
+    CHECK(back.data()[3] == 0, "PNG keeps transparent alpha");
+    CHECK(back.data()[static_cast<size_t>(H / 2) * back.stride() +
+                       static_cast<size_t>(W / 2) * 4 + 3] == 255,
+          "PNG keeps opaque alpha");
+  }
+  std::remove(png.c_str());
+
+  // An empty buffer is rejected, not crashed on.
+  ImageBuffer empty, out;
+  CHECK(!remove_background(empty, out).ok(), "empty image is rejected");
+}
+
+static void test_separation() {
+  const int sr = 32000;
+  const size_t n = 32000;
+  g_c.resize(n);
+  g_m.resize(n);
+  StemAudio mix;
+  mix.sample_rate = sr;
+  mix.channels = 2;
+  mix.samples.resize(n * 2);
+  const double two_pi = 6.28318530717958647692;
+  for (size_t i = 0; i < n; ++i) {
+    const double t = static_cast<double>(i) / sr;
+    g_c[i] = static_cast<float>(0.40 * std::sin(two_pi * 440.0 * t) +
+                                0.18 * std::sin(two_pi * 880.0 * t));
+    g_m[i] = static_cast<float>(0.30 * std::sin(two_pi * 220.0 * t) +
+                                0.20 * std::sin(two_pi * 330.0 * t));
+    mix.samples[i * 2] = g_c[i] + g_m[i];
+    mix.samples[i * 2 + 1] = g_c[i] - g_m[i];
+  }
+
+  StemAudio vocals, instrumental;
+  StemSeparationOptions opt;
+  Error e = separate_stems(mix, vocals, instrumental, opt);
+  CHECK(e.ok(), "separate_stems succeeds");
+  if (!e.ok()) return;
+  CHECK(vocals.channels == 2 && instrumental.channels == 2, "stems keep stereo");
+
+  const std::vector<float> vl = channel(vocals, 0), vr = channel(vocals, 1);
+  const std::vector<float> il = channel(instrumental, 0), ir = channel(instrumental, 1);
+  const double vc = correlation(vl, g_c), vm = correlation(vl, g_m);
+  const double im = correlation(il, g_m), ic = correlation(il, g_c);
+  std::printf("stems: vocal~center %.3f vocal~music %.3f inst~music %.3f inst~center %.3f\n",
+              vc, vm, im, ic);
+  CHECK(vc > 0.85, "vocals stem follows the centre source");
+  CHECK(std::fabs(vm) < 0.15, "vocals stem rejects the side-panned music");
+  CHECK(im > 0.85, "instrumental stem follows the side-panned music");
+  CHECK(std::fabs(ic) < 0.15, "instrumental stem rejects the centre source");
+  CHECK(correlation(vl, vr) > 0.99, "centre source stays centred in the vocals stem");
+
+  // The two stems add back to the input (perfect reconstruction).
+  double worst = 0.0;
+  for (size_t i = 0; i < mix.samples.size(); ++i)
+    worst = std::max(worst, std::fabs(static_cast<double>(vocals.samples[i]) +
+                                      instrumental.samples[i] - mix.samples[i]));
+  CHECK(worst < 1e-4, "vocals + instrumental reconstruct the input");
+
+  // Mono: no stereo cue, split must still be finite and add back to the input.
+  StemAudio mono;
+  mono.sample_rate = sr;
+  mono.channels = 1;
+  mono.samples.resize(n);
+  for (size_t i = 0; i < n; ++i) mono.samples[i] = g_c[i] + g_m[i];
+  StemAudio mv, mi;
+  CHECK(separate_stems(mono, mv, mi, opt).ok(), "mono separation succeeds");
+  if (mv.samples.size() == n && mi.samples.size() == n) {
+    double energy = 0, voc_energy = 0;
+    worst = 0.0;
+    for (size_t i = 0; i < n; ++i) {
+      CHECK(std::isfinite(mv.samples[i]) && std::isfinite(mi.samples[i]), "mono stem is finite");
+      energy += static_cast<double>(mono.samples[i]) * mono.samples[i];
+      voc_energy += static_cast<double>(mv.samples[i]) * mv.samples[i];
+      worst = std::max(worst, std::fabs(static_cast<double>(mv.samples[i] + mi.samples[i] -
+                                                           mono.samples[i])));
+    }
+    CHECK(worst < 1e-4, "mono stems reconstruct the input");
+    CHECK(voc_energy > energy * 0.05 && voc_energy < energy * 1.20,
+          "mono harmonic mask keeps a sensible share of the energy");
+  }
+
+  // WAV round trip + file wrapper writes both stems next to the input.
+  const std::string wav = temp_path("mix.wav");
+  CHECK(write_wav_file(wav, mix).ok(), "write mix WAV");
+  StemAudio reread;
+  CHECK(read_wav_file(wav, reread).ok(), "read mix WAV");
+  CHECK(reread.sample_rate == sr && reread.channels == 2 && reread.samples.size() == mix.samples.size(),
+        "WAV round trip shape");
+  double werr = 0.0;
+  for (size_t i = 0; i < std::min(reread.samples.size(), mix.samples.size()); ++i)
+    werr = std::max(werr, std::fabs(static_cast<double>(reread.samples[i]) - mix.samples[i]));
+  CHECK(werr < 2e-4, "WAV round trip samples");
+
+  StemSeparationResult res;
+  CHECK(separate_voice_file(wav, "", &res).ok(), "separate_voice_file succeeds");
+  CHECK(res.channels == 2 && res.sample_rate == sr, "file result format");
+  CHECK(std::fabs(res.seconds - 1.0) < 1e-3, "file result duration");
+  CHECK(res.vocals_path.size() > 7 &&
+            res.vocals_path.substr(res.vocals_path.size() - 11) == "_vocals.wav",
+        "vocals stem name");
+  CHECK(res.instrumental_path.size() > 17 &&
+            res.instrumental_path.substr(res.instrumental_path.size() - 17) == "_instrumental.wav",
+        "instrumental stem name");
+  StemAudio fv, fi;
+  CHECK(read_wav_file(res.vocals_path, fv).ok(), "vocals stem file is readable");
+  CHECK(read_wav_file(res.instrumental_path, fi).ok(), "instrumental stem file is readable");
+  std::remove(wav.c_str());
+  std::remove(res.vocals_path.c_str());
+  std::remove(res.instrumental_path.c_str());
+}
+
+int main() {
+  test_cutout();
+  test_separation();
+  if (g_failures == 0) {
+    std::printf("ms_media_ai_test: all checks passed\n");
+    return 0;
+  }
+  std::printf("ms_media_ai_test: %d check(s) failed\n", g_failures);
+  return 1;
+}

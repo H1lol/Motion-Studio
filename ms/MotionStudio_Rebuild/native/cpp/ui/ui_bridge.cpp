@@ -1,6 +1,9 @@
 #include "ui_bridge.hpp"
+#include "ms_bg_remove.hpp"
 #include "ms_clip_motion.hpp"
+#include "ms_image_io.hpp"
 #include "ms_interop.hpp"
+#include "ms_voice_separator.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -407,7 +410,10 @@ void sync_clips(App& app) {
     c.speed = 1.f;
     c.opacity = 1.f;
     c.is_text = true;
-    c.text = l.text.empty() ? c.name : l.text;
+    // Image and audio layers ride through the engine as blank text clips (an
+    // empty text renders nothing): the timeline, undo and the document keep one
+    // clip per App layer, and the UI draws the cutout / runs the audio tools.
+    c.text = l.kind == 0 ? (l.text.empty() ? c.name : l.text) : std::string();
     c.text_style = layer_style(l, i, b.scale);
     keys_to_curve(l, static_cast<int>(Prop::X), b.scale, 0.f, b.scale, c.motion.pos_x);
     keys_to_curve(l, static_cast<int>(Prop::Y), b.scale, 0.f, b.scale, c.motion.pos_y);
@@ -452,6 +458,8 @@ void sync_clips(App& app) {
     u.eq_high = l.eq_high;
     u.muted = l.muted;
     u.solo = l.solo;
+    u.kind = std::clamp(l.kind, 0, 2);
+    u.media_path = l.media_path;
     track->clips.push_back(std::move(c));
   }
   ps.mark_dirty();
@@ -559,6 +567,8 @@ void pull_layers(App& app, float inv) {
       l.eq_high = u.eq_high;
       l.muted = u.muted;
       l.solo = u.solo;
+      l.kind = std::clamp(u.kind, 0, 2);
+      l.media_path = u.media_path;
       out.push_back(std::move(l));
     }
   }
@@ -914,6 +924,139 @@ bool bridge_render_viewer(App& app) {
   img->rgba.resize(bytes);
   if (!e.copy_last_frame(img->rgba.data(), bytes)) return false;
   set_ui_image("viewer", std::move(img));
+  return true;
+}
+
+bool bridge_import_image(App& app, const std::string& path) {
+  ImageBuffer src, cut;
+  Error e = load_image_file(path, src);
+  if (!e.ok()) {
+    app.bridge_notice = "Could not read image " + base_name(path);
+    app.needs_frame = true;
+    return false;
+  }
+  e = remove_background(src, cut);
+  if (!e.ok()) {
+    app.bridge_notice = "Background removal failed: " + base_name(path);
+    app.needs_frame = true;
+    return false;
+  }
+  // The cutout stays next to the picked source (app storage on Android).
+  const std::string dir =
+      path.find_last_of("/\\") == std::string::npos ? std::string() : path.substr(0, path.find_last_of("/\\"));
+  const std::string cut_path =
+      (dir.empty() ? std::string() : dir + "/") + file_stem(path) + "_cutout.png";
+  e = save_png_file(cut_path, cut);
+  if (!e.ok()) {
+    app.bridge_notice = "Could not save the cutout PNG";
+    app.needs_frame = true;
+    return false;
+  }
+  if (!app.bridge()->ready) bridge_new_app_project(app);
+  // Snapshot first, so undo removes the new layer through the engine stack.
+  bridge_push_undo(app);
+  Layer l;
+  l.name = file_stem(path);
+  l.kind = 1;
+  l.media_path = cut_path;
+  l.start = 0.f;
+  l.duration = static_cast<float>(std::max(1, app.duration));
+  l.tag = 0x22c55e;
+  app.layers.insert(app.layers.begin(), std::move(l));
+  app.selected_layer = 0;
+  app.selected_key = -1;
+  app.inspector_open = false;
+  app.clip_menu_layer = -1;
+  app.clip_menu_rect = {};
+  app.page_scroll = 0.f;
+  app.workspace = app.last_workspace = Workspace::Edit;
+  app.ws_show_active = true;
+  app.screen = Screen::Editor;
+  app.sheet = Sheet::None;
+  app.open_path.clear();
+  bridge_sync(app);
+  app.project_dirty = true;
+  app.bridge_notice = "Cutout saved: " + base_name(cut_path);
+  app.needs_frame = true;
+  return true;
+}
+
+bool bridge_import_audio(App& app, const std::string& path) {
+  if (!app.bridge()->ready) bridge_new_app_project(app);
+  // No audio path reaches the engine, so import_media() is not called; the
+  // file lives in the layer record and the Audio workspace reads it.
+  float seconds = 0.f;
+  {
+    StemAudio probe;
+    if (read_wav_file(path, probe).ok() && probe.sample_rate > 0 && probe.channels > 0) {
+      const size_t frames = probe.samples.size() / static_cast<size_t>(probe.channels);
+      seconds = static_cast<float>(frames) / static_cast<float>(probe.sample_rate);
+    }
+  }
+  bridge_push_undo(app);
+  Layer l;
+  l.name = file_stem(path);
+  l.kind = 2;
+  l.media_path = path;
+  l.start = 0.f;
+  l.duration = seconds > 0.05f ? std::min(seconds, 600.f)
+                               : static_cast<float>(std::max(1, app.duration));
+  l.tag = 0x38bdf8;
+  app.layers.insert(app.layers.begin(), std::move(l));
+  app.selected_layer = 0;
+  app.selected_key = -1;
+  app.inspector_open = false;
+  app.clip_menu_layer = -1;
+  app.clip_menu_rect = {};
+  app.page_scroll = 0.f;
+  app.workspace = app.last_workspace = Workspace::Audio;
+  app.ws_show_active = true;
+  app.screen = Screen::Editor;
+  app.sheet = Sheet::None;
+  app.open_path.clear();
+  bridge_sync(app);
+  app.project_dirty = true;
+  app.bridge_notice = "Imported audio \xC2\xB7 tap Split Vocals to separate stems";
+  app.needs_frame = true;
+  return true;
+}
+
+bool bridge_split_vocals(App& app, int layer_index) {
+  if (layer_index < 0 || layer_index >= static_cast<int>(app.layers.size())) return false;
+  if (app.layers[static_cast<size_t>(layer_index)].kind != 2) return false;
+  const Layer base = app.layers[static_cast<size_t>(layer_index)];
+  if (base.media_path.empty()) {
+    app.bridge_notice = "This audio layer has no file.";
+    app.needs_frame = true;
+    return false;
+  }
+  StemSeparationResult res;
+  Error e = separate_voice_file(base.media_path, "", &res);
+  if (!e.ok()) {
+    const std::string why = !e.detail.empty() ? e.detail : e.message;
+    app.bridge_notice = "Split failed: " + (why.empty() ? base_name(base.media_path) : why);
+    app.needs_frame = true;
+    return false;
+  }
+  bridge_push_undo(app);
+  Layer voc = base;
+  voc.name = base.name + " \xC2\xB7 Vocals";
+  voc.media_path = res.vocals_path;
+  voc.tag = 0xa78bfa;
+  Layer inst = base;
+  inst.name = base.name + " \xC2\xB7 Instrumental";
+  inst.media_path = res.instrumental_path;
+  inst.tag = 0x2dd4bf;
+  app.layers[static_cast<size_t>(layer_index)] = std::move(voc);
+  app.layers.insert(app.layers.begin() + layer_index + 1, std::move(inst));
+  app.selected_layer = layer_index;
+  app.selected_key = -1;
+  app.clip_menu_layer = -1;
+  app.clip_menu_rect = {};
+  bridge_sync(app);
+  app.project_dirty = true;
+  app.bridge_notice = "Saved " + base_name(res.vocals_path) + " + " + base_name(res.instrumental_path);
+  app.needs_frame = true;
   return true;
 }
 

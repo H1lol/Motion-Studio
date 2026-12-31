@@ -95,7 +95,12 @@ void layout_audio(App& app, DrawList& dl, const Theme& t, float w, float h, floa
   const float master_h = 128.f;
   const float cell_h = 34.f;
   const float track_h = 8.f + 28.f + 6.f + 6.f + 3.f * (cell_h + 4.f) + 8.f;
-  const float total_h = 8.f + master_h + 8.f + (nl == 0 ? 64.f : nl * (track_h + 8.f)) + 8.f;
+  // Audio layers carry a Split Vocals button under their sliders.
+  const float split_extra = 40.f;
+  float cards_h = 0.f;
+  for (const Layer& l : app.layers)
+    cards_h += track_h + (l.kind == 2 ? split_extra : 0.f) + 8.f;
+  const float total_h = 8.f + master_h + 8.f + (nl == 0 ? 64.f : cards_h) + 8.f;
   app.page_scroll_max = std::max(0.f, total_h - content_h);
   app.page_scroll = std::clamp(app.page_scroll, 0.f, app.page_scroll_max);
 
@@ -153,7 +158,9 @@ void layout_audio(App& app, DrawList& dl, const Theme& t, float w, float h, floa
 
   for (int i = 0; i < nl; ++i) {
     const Layer& l = app.layers[static_cast<size_t>(i)];
-    const Rect c{pad, y, card_w, track_h};
+    const bool is_audio = l.kind == 2;
+    const float card_h = track_h + (is_audio ? split_extra : 0.f);
+    const Rect c{pad, y, card_w, card_h};
     ui_card(dl, t, c, 14.f, false);
     const float cx = c.x + 10.f, cw = c.w - 20.f;
 
@@ -218,7 +225,15 @@ void layout_audio(App& app, DrawList& dl, const Theme& t, float w, float h, floa
     mini_slider(app, dl, t, {cx + 2.f * (three_w + 8.f), r2y, three_w, cell_h},
                 static_cast<int>(base) + 6, "H", eq_text(l.eq_high), -12.f, 12.f, 1.f,
                 l.eq_high);
-    y += track_h + 8.f;
+    if (is_audio) {
+      const Rect sr{cx, r2y + cell_h + 8.f, cw, 30.f};
+      dl.round_rect(sr, 9.f, with_alpha(t.accent, t.dark ? 0.20f : 0.12f));
+      dl.round_rect_stroke(sr, 9.f, with_alpha(t.accent, 0.65f), 1.f);
+      dl.text(sr, "Split Vocals + Music", fs(10.f), t.accent, FontRole::Semibold, Align::Center,
+              TextAnchor::Middle, 1.f);
+      app.hits.push_back({sr, ActAudioSplit, i});
+    }
+    y += card_h + 8.f;
   }
   (void)kTrackFields;
   dl.pop_clip();

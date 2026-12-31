@@ -2,6 +2,7 @@
 #include "ui_bridge.hpp"
 #include "ms_interop.hpp"
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 
 namespace ms {
@@ -106,8 +107,21 @@ bool App::import_file(const std::string& path) {
     return ok;
   }
   const size_t dot = path.find_last_of('.');
-  const std::string ext = dot == std::string::npos ? std::string() : path.substr(dot);
+  std::string ext = dot == std::string::npos ? std::string() : path.substr(dot);
+  for (char& c : ext) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
   if (ext == ".msproj") return open_project(path);
+  // Still images go straight through background removal and arrive as a cutout
+  // layer; audio files arrive as an Audio workspace layer with a Split button.
+  if (ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".bmp" || ext == ".tga" ||
+      ext == ".webp") {
+    return bridge_import_image(*this, path);
+  }
+  if (ext == ".wav") return bridge_import_audio(*this, path);
+  if (ext == ".mp3" || ext == ".m4a" || ext == ".aac" || ext == ".flac" || ext == ".ogg") {
+    bridge_notice = "Stem split reads WAV audio today. Convert this clip to WAV first.";
+    needs_frame = true;
+    return false;
+  }
   bridge_notice = "Unsupported file: " + path;
   needs_frame = true;
   return false;
@@ -1532,6 +1546,9 @@ void App::dispatch(int action, int param) {
         bridge_push_undo(*this);
         layers[static_cast<size_t>(param)].muted = !layers[static_cast<size_t>(param)].muted;
       }
+      break;
+    case ActAudioSplit:
+      bridge_split_vocals(*this, param);
       break;
     case ActScriptSurface:
       script_surface = std::clamp(param, 0, 1);

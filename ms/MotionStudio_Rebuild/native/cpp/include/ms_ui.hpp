@@ -17,6 +17,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace ms {
@@ -246,6 +247,10 @@ struct Layer {
   float start = 0.f;     // clip start on the composition timeline, seconds
   float duration = 2.f;  // clip length, seconds
   uint32_t tag = 0x6f6cc4;  // clip colour (0xRRGGBB)
+  // Media layer: 0 = text / title, 1 = image cutout (background removed),
+  // 2 = audio clip. `media_path` is the cutout PNG or the audio file.
+  int kind = 0;
+  std::string media_path;
   std::array<std::vector<Keyframe>, static_cast<size_t>(Prop::Count)> keys;
   // 3D stage properties (3D workspace).
   float z = 0.f;         // depth, px
@@ -377,6 +382,7 @@ enum Action : int {
   ActAudioTone,        // toggle the test tone
   ActAudioSolo,        // param = layer index
   ActAudioMute,        // param = layer index
+  ActAudioSplit,       // param = layer index; split an audio layer into vocals + instrumental
   ActScriptSurface,    // param = 0 script editor, 1 terminal
   ActScriptPreset,     // cycle the sample script preset
   ActScriptReset,      // restore the preset code
@@ -488,6 +494,8 @@ class App {
 
   // Timeline / graph editor state.
   std::vector<Layer> layers;
+  // Decoded image cutout layers for the viewer (path -> image; nullptr = failed).
+  std::unordered_map<std::string, std::shared_ptr<const UiImage>> layer_images;
   int selected_layer = 0;
   int graph_prop = static_cast<int>(Prop::Y);  // property shown in the curve editor
   int selected_key = -1;  // index in layers[selected_layer].keys[graph_prop]

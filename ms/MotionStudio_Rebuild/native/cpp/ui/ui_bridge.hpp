@@ -43,6 +43,13 @@ bool bridge_open(App& app, const std::string& path);
 bool bridge_import_kdenlive(App& app, const std::string& path);
 /** Imports a Blender mesh (.obj, .stl, .glb, .gltf) as a 3D layer. */
 bool bridge_import_mesh(App& app, const std::string& path);
+/** Imports an image, removes its background and adds the cutout PNG as a layer. */
+bool bridge_import_image(App& app, const std::string& path);
+/** Imports an audio file as an Audio workspace layer. */
+bool bridge_import_audio(App& app, const std::string& path);
+/** Splits audio layer `layer_index` into vocals + instrumental WAV stems, which
+ *  replace the layer. */
+bool bridge_split_vocals(App& app, int layer_index);
 /** Saves the App as a .msproj file (document units) through the engine. */
 bool bridge_save(App& app, const std::string& path);
 /** Snapshots the current engine state on the undo stack before a UI edit. */

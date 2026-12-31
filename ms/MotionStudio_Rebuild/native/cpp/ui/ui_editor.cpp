@@ -1,8 +1,10 @@
 #include "ui_internal.hpp"
 #include "ui_bridge.hpp"
+#include "ms_image_io.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 
 namespace ms {
 namespace ui {
@@ -69,6 +71,60 @@ float canvas_aspect(const App& app) {
   return static_cast<float>(rw) / static_cast<float>(rh);
 }
 
+/** Decodes a cutout layer image once and publishes it as a named UI image. */
+std::shared_ptr<const UiImage> layer_image(App& app, const std::string& path) {
+  const auto it = app.layer_images.find(path);
+  if (it != app.layer_images.end()) return it->second;
+  std::shared_ptr<const UiImage> img;
+  ImageBuffer buf;
+  if (load_image_file(path, buf).ok() && buf.valid()) {
+    auto u = std::make_shared<UiImage>();
+    u->width = buf.width();
+    u->height = buf.height();
+    const size_t row = static_cast<size_t>(u->width) * 4;
+    u->rgba.resize(row * static_cast<size_t>(u->height));
+    for (int y = 0; y < u->height; ++y)
+      std::memcpy(u->rgba.data() + static_cast<size_t>(y) * row,
+                  buf.data() + static_cast<size_t>(y) * buf.stride(), row);
+    set_ui_image(path, u);
+    img = u;
+  }
+  app.layer_images[path] = img;
+  return img;
+}
+
+/** Draws the image cutout layers that are live at the playhead over the frame. */
+void draw_image_layers(App& app, DrawList& dl, const Rect& canvas) {
+  const float t = app.current_time;
+  int dw = 1920, dh = 1080;
+  doc_dims(app, &dw, &dh);
+  const float px = dw > 0 ? canvas.w / static_cast<float>(dw) : 1.f;
+  for (int i = 0; i < static_cast<int>(app.layers.size()); ++i) {
+    const Layer& l = app.layers[static_cast<size_t>(i)];
+    if (l.kind != 1 || l.media_path.empty()) continue;
+    if (t < l.start - 1e-4f || t > l.start + l.duration + 1e-4f) continue;
+    const auto img = layer_image(app, l.media_path);
+    if (!img || img->width <= 0 || img->height <= 0) continue;
+    const float op = std::clamp(app.eval_prop(i, static_cast<int>(Prop::Opacity), t) / 100.f, 0.f, 1.f);
+    if (op <= 0.004f) continue;
+    const float sc = std::clamp(app.eval_prop(i, static_cast<int>(Prop::Scale), t) / 100.f, 0.01f, 10.f);
+    const float dx = app.eval_prop(i, static_cast<int>(Prop::X), t) * px;
+    const float dy = app.eval_prop(i, static_cast<int>(Prop::Y), t) * px;
+    const float aspect = static_cast<float>(img->width) / static_cast<float>(img->height);
+    float iw = canvas.w, ih = canvas.w / aspect;
+    if (ih > canvas.h) {
+      ih = canvas.h;
+      iw = canvas.h * aspect;
+    }
+    iw *= sc;
+    ih *= sc;
+    const Rect r{canvas.cx() + dx - iw * 0.5f, canvas.cy() + dy - ih * 0.5f, iw, ih};
+    dl.push_clip(canvas);
+    dl.image(r, l.media_path, 0.f, op);
+    dl.pop_clip();
+  }
+}
+
 void layout_viewer(App& app, DrawList& dl, const Theme& t, float w, float h, float top,
                    float body_bottom) {
   (void)h;
@@ -125,6 +181,7 @@ void layout_viewer(App& app, DrawList& dl, const Theme& t, float w, float h, flo
                     with_alpha(t.accent, 0.9f));
     dl.pop_clip();
   }
+  draw_image_layers(app, dl, canvas);
   dl.round_rect_stroke(canvas, 14.f, with_alpha(t.border_strong, 0.6f), 1.f);
   if (t.dark)
     dl.line(canvas.x + 14.f, canvas.y + 0.75f, canvas.right() - 14.f, canvas.y + 0.75f,
@@ -268,6 +325,7 @@ void layout_mini_viewer(App& app, DrawList& dl, const Theme& t, float w, float t
     dl.text(canvas, "Preview", fs(10.f), t.text_muted, FontRole::Medium, Align::Center,
             TextAnchor::Middle, 1.f);
   }
+  draw_image_layers(app, dl, canvas);
   dl.round_rect_stroke(canvas, 8.f, with_alpha(t.border_strong, 0.7f), 1.f);
 
   const float tx = canvas.right() + 12.f;

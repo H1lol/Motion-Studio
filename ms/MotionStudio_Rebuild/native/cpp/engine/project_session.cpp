@@ -553,6 +553,8 @@ std::string ProjectSession::to_json() const {
            << ", \"eqh\": " << u.eq_high
            << ", \"mute\": " << (u.muted ? "true" : "false")
            << ", \"solo\": " << (u.solo ? "true" : "false");
+        if (u.kind != 0 || !u.media_path.empty())
+          ss << ", \"kind\": " << u.kind << ", \"media\": \"" << esc(u.media_path) << "\"";
         if (!u.mesh_path.empty())
           ss << ", \"mesh\": {\"path\": \"" << esc(u.mesh_path) << "\", \"verts\": " << u.mesh_vertices
              << ", \"faces\": " << u.mesh_faces << ", \"min\": [" << u.mesh_min[0] << ", "
@@ -846,6 +848,8 @@ Error ProjectSession::load_from_json(const std::string& json) {
           u.eq_high = static_cast<float>(extract_number(uio, "eqh", u.eq_high));
           u.muted = uio.find("\"mute\": true") != std::string::npos;
           u.solo = uio.find("\"solo\": true") != std::string::npos;
+          u.kind = static_cast<int>(extract_number(uio, "kind", u.kind));
+          u.media_path = extract_string(uio, "media");
           const std::string mo = extract_object(uio, "mesh");
           if (!mo.empty()) {
             u.mesh_path = extract_string(mo, "path");

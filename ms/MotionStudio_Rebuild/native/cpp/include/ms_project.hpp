@@ -45,6 +45,9 @@ struct ClipUiState {
   float fade_in = 0.f, fade_out = 0.f;
   float eq_low = 0.f, eq_mid = 0.f, eq_high = 0.f;  // dB
   bool muted = false, solo = false;
+  // Media layer kind (0 text, 1 image cutout, 2 audio) and its source file.
+  int kind = 0;
+  std::string media_path;
 };
 
 struct ClipInfo {

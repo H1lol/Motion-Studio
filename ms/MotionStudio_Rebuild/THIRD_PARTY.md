@@ -18,6 +18,7 @@ Motion Studio is licensed under **GPL-3.0-or-later** (see `LICENSE`). This table
 | Inter 4.1 | SIL OFL 1.1 | Static TTFs (`inter_regular/medium/semibold/bold`) + license | **Bundled and used** by the Kotlin/Compose UI as the interface typeface. See `third_party/fonts/README.md`. |
 | JetBrains Mono 2.304 | SIL OFL 1.1 | Static TTFs (`jbmono_regular/medium/bold`) + license | **Bundled and used** for timecode, ruler and numeric readouts. See `third_party/fonts/README.md`. |
 | stb_truetype 1.21 | Public domain (MIT alternative) | `native/cpp/third_party/stb_truetype.h` | **Bundled and used** by `text/text_render.cpp` to rasterise titles. Copied from the vendored appleseed source tree, which only wraps it. |
+| stb_image / stb_image_write | Public domain (MIT alternative) | `native/cpp/third_party/stb_image.h`, `stb_image_write.h` | **Bundled and used** by `media/image_io.cpp` to decode imported still images (PNG, JPEG, BMP, TGA, WebP) and write cutout PNG files. |
 | Anton, Bebas Neue, Archivo Black, Oswald, Playfair Display, Lobster | SIL OFL 1.1 | `android/app/src/main/assets/text/*.ttf` + licences in `third_party/fonts/titles/` | **Bundled and used** as the title typefaces. Variable files (Oswald, Playfair) are used at their default instance. No font data was modified. |
 | `.cube` looks | GPL-3.0-or-later (Motion Studio) | Six 17³ LUTs baked by `scripts/gen_looks.py` | Project-authored: no third-party LUT data is redistributed. Applied by `native/cpp/color/lut.cpp`. |
 
