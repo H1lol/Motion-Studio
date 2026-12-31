@@ -943,6 +943,94 @@ bool bridge_render_viewer(App& app) {
   return true;
 }
 
+bool bridge_export_begin(App& app) {
+  StateBridge& b = *app.bridge();
+  if (!b.ready) return false;
+  ensure_text_fonts();
+  Engine& e = eng();
+  const int pw = std::max(1, b.project_w);
+  int ew = 1920, eh = 1080;
+  export_dims(app, &ew, &eh);
+  b.export_active = true;
+  b.export_prev_w = b.preview_w;
+  b.export_prev_h = b.preview_h;
+  b.export_prev_scale = b.scale;
+  // Render the delivery frames at the export size: the clip styles and
+  // motion keys are in engine pixels, so the clips are synced again.
+  e.set_preview_scale(static_cast<float>(ew) / static_cast<float>(pw));
+  int fw = 0, fh = 0;
+  e.preview_frame_size(&fw, &fh);
+  b.preview_w = fw;
+  b.preview_h = fh;
+  b.scale = fw > 0 ? static_cast<float>(fw) / static_cast<float>(pw) : 1.f;
+  app.export_w = fw;
+  app.export_h = fh;
+  sync_clips(app);
+  sync_grade(app);
+  return fw > 0 && fh > 0;
+}
+
+bool bridge_export_frame(App& app, int frame, void* rgba, size_t bytes) {
+  StateBridge& b = *app.bridge();
+  if (!b.ready || !b.export_active || rgba == nullptr) return false;
+  const int w = app.export_w, h = app.export_h;
+  if (w <= 0 || h <= 0) return false;
+  const size_t need = static_cast<size_t>(w) * static_cast<size_t>(h) * 4;
+  if (bytes < need) return false;
+  const int fps = std::max(1, app.fps);
+  const double t = static_cast<double>(frame) / static_cast<double>(fps);
+  Engine& e = eng();
+  e.seek(t);
+  if (!e.render_frame()) return false;
+  if (e.last_frame_bytes() != need) return false;
+  if (!e.copy_last_frame(rgba, need)) return false;
+  // Cutout image layers are drawn by the UI over the engine frame: paint them
+  // on a transparent layer at the export size and composite it on top.
+  DrawList cut;
+  draw_export_image_layers(app, cut, static_cast<float>(t), w, h);
+  if (!cut.cmds.empty()) {
+    ImageBuffer layer;
+    if (layer.allocate(w, h, PixelFormat::RGBA8)) {
+      layer.clear(0.f, 0.f, 0.f, 0.f);
+      render_software(cut, layer);
+      uint8_t* dst = static_cast<uint8_t*>(rgba);
+      const uint8_t* src = layer.data();
+      const size_t stride = layer.stride();
+      for (int y = 0; y < h; ++y) {
+        const uint8_t* srow = src + static_cast<size_t>(y) * stride;
+        uint8_t* drow = dst + static_cast<size_t>(y) * static_cast<size_t>(w) * 4;
+        for (int x = 0; x < w; ++x) {
+          const uint8_t a8 = srow[static_cast<size_t>(x) * 4 + 3];
+          if (a8 == 0) continue;
+          const float a = static_cast<float>(a8) / 255.f;
+          const float inv = 1.f - a;
+          for (int k = 0; k < 3; ++k) {
+            const size_t i = static_cast<size_t>(x) * 4 + static_cast<size_t>(k);
+            const float v = srow[i] * a + drow[i] * inv;
+            drow[i] = static_cast<uint8_t>(std::lround(std::clamp(v, 0.f, 255.f)));
+          }
+          drow[static_cast<size_t>(x) * 4 + 3] = 255;
+        }
+      }
+    }
+  }
+  return true;
+}
+
+void bridge_export_end(App& app) {
+  StateBridge& b = *app.bridge();
+  if (!b.export_active) return;
+  b.export_active = false;
+  if (!b.ready) return;
+  Engine& e = eng();
+  set_preview(e, b);
+  sync_clips(app);
+  sync_grade(app);
+  e.invalidate_frames();
+  e.seek(app.current_time);
+  app.needs_frame = true;
+}
+
 bool bridge_import_image(App& app, const std::string& path) {
   ImageBuffer src, cut;
   Error e = load_image_file(path, src);

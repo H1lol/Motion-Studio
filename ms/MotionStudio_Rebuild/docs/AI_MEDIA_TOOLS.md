@@ -120,6 +120,31 @@ without shipping a neural model.
   built with the Smooth easing.
 - Home shows six starter tiles (three rows, two columns).
 
+## Video export (Export panel)
+
+- Open the **Export** button in the editor top bar. The card shows MP4 / H.264,
+  the frame size (document size, long side capped at 1920 px, even numbers),
+  the frame rate and the duration.
+- Tap **Export video**. The C++ shell renders every composition frame at full
+  export size through the engine (`bridge_export_frame`: engine frame plus the
+  cutout image layers with their crop, rotation and effects), and the Android
+  side (`NativeUiExporter.kt`) turns each frame into NV12, encodes it with the
+  device H.264 encoder (`MediaCodec`) and writes the MP4 with `MediaMuxer`.
+- While it runs the panel shows a progress bar, the frame count and the
+  percent, plus a **Cancel export** button. Back also cancels. Edits and
+  workspace switches are locked during the job; the preview scale is restored
+  when it ends.
+- The file is saved on the phone in the app's Movies folder:
+  `Android/data/com.motionstudio.app/files/Movies/<Project>_<date>_<time>.mp4`
+  (falls back to app storage `exports/`). The panel then shows the file name,
+  size and full path.
+- One job per tap; after a finished, failed or cancelled job the button reads
+  **Export video** / **Export again**. The encoder thread is polled by the UI
+  timer; progress and the result reach the panel through `shell_export_status`.
+- Limits: **video only, no audio track yet**. Audio layers are not mixed into
+  the MP4. The encoder requires a device H.264 encoder; the pipe is checked by
+  the native test and CI compile, not yet on a phone here.
+
 ## Not yet done
 
 - No Android device run yet: the phone build and smoke test only run in CI.
@@ -131,3 +156,7 @@ without shipping a neural model.
   text-clip timeline does not rotate these layers itself.
 - Beat marking uses the selected audio layer; there is no beat grid per clip
   yet, and no tempo field for effects.
+- The exported MP4 has no audio track; `NativeUiExporter.kt` (MediaCodec +
+  MediaMuxer) has not been run on a device here. Only one encoder choice
+  (H.264) and the fixed capped resolution are offered; no bitrate or fps picker
+  in the panel yet.

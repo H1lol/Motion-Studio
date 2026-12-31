@@ -100,6 +100,13 @@ void prop_range(int prop, float& lo, float& hi);
 /** Fills App::layers with starter clips for the new project / template. */
 void seed_layers(App& app);
 
+/** Pixel size of an exported video frame: the document size with the long side
+ *  capped at 1920 px, even width and height. */
+void export_dims(const App& app, int* w, int* h);
+/** Draws the cutout image layers live at time `t` into a w x h pixel canvas
+ *  (export frame compositing, no viewer scaling). */
+void draw_export_image_layers(App& app, DrawList& dl, float t, int w, int h);
+
 void layout_home(App& app, DrawList& dl, float w, float h);
 void layout_sheet(App& app, DrawList& dl, float w, float h);
 void layout_editor(App& app, DrawList& dl, float w, float h);

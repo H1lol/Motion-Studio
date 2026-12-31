@@ -271,9 +271,8 @@ std::string fx_image_name(App& app, const Layer& l) {
   return out;
 }
 
-/** Draws the image cutout layers that are live at the playhead over the frame. */
-void draw_image_layers(App& app, DrawList& dl, const Rect& canvas) {
-  const float t = app.current_time;
+/** Draws the image cutout layers that are live at time `t` over the frame. */
+void draw_image_layers(App& app, DrawList& dl, const Rect& canvas, float t) {
   int dw = 1920, dh = 1080;
   doc_dims(app, &dw, &dh);
   const float px = dw > 0 ? canvas.w / static_cast<float>(dw) : 1.f;
@@ -367,7 +366,7 @@ void layout_viewer(App& app, DrawList& dl, const Theme& t, float w, float h, flo
                     with_alpha(t.accent, 0.9f));
     dl.pop_clip();
   }
-  draw_image_layers(app, dl, canvas);
+  draw_image_layers(app, dl, canvas, app.current_time);
   dl.round_rect_stroke(canvas, 14.f, with_alpha(t.border_strong, 0.6f), 1.f);
   if (t.dark)
     dl.line(canvas.x + 14.f, canvas.y + 0.75f, canvas.right() - 14.f, canvas.y + 0.75f,
@@ -511,7 +510,7 @@ void layout_mini_viewer(App& app, DrawList& dl, const Theme& t, float w, float t
     dl.text(canvas, "Preview", fs(10.f), t.text_muted, FontRole::Medium, Align::Center,
             TextAnchor::Middle, 1.f);
   }
-  draw_image_layers(app, dl, canvas);
+  draw_image_layers(app, dl, canvas, app.current_time);
   dl.round_rect_stroke(canvas, 8.f, with_alpha(t.border_strong, 0.7f), 1.f);
 
   const float tx = canvas.right() + 12.f;
@@ -537,7 +536,7 @@ void layout_export(App& app, DrawList& dl, const Theme& t, float w, float h, flo
   const float cw = std::min(w - 24.f, 360.f);
   const float cx = (w - cw) * 0.5f;
   int rw = 1920, rh = 1080;
-  doc_dims(app, &rw, &rh);
+  export_dims(app, &rw, &rh);
 
   const float pad = 16.f;
   const float row_h = 42.f;
@@ -548,12 +547,42 @@ void layout_export(App& app, DrawList& dl, const Theme& t, float w, float h, flo
       std::to_string(app.fps) + " fps",
       std::to_string(app.duration) + " s",
   };
-  const std::string note = "The render queue connects to the engine in a later step.";
-  const float note_s = fs(11.5f), note_ls = 1.45f;
-  const float note_w = cw - 2.f * pad;
-  const float note_h = dl.text_height(note, note_s, note_w, FontRole::Body, note_ls);
+  const int st = app.export_state;
+  const bool running = st == static_cast<int>(ExportState::Running);
+  const int total = std::max(1, app.export_frames_total);
+  const int done = std::clamp(app.export_frames_done, 0, total);
+  float progress = std::clamp(app.export_progress, 0.f, 1.f);
+  if (running) progress = static_cast<float>(done) / static_cast<float>(total);
+  const bool finished_ok = st == static_cast<int>(ExportState::Done);
+  const bool failed = st == static_cast<int>(ExportState::Failed) ||
+                      st == static_cast<int>(ExportState::Cancelled);
+  std::string status;
+  if (running) {
+    status = "Rendering frame " + std::to_string(std::min(done + 1, total)) + " of " +
+             std::to_string(total) + " \xC2\xB7 " +
+             std::to_string(static_cast<int>(progress * 100.f)) + "%";
+  } else if (finished_ok) {
+    status = app.export_message.empty() ? std::string("Export complete.") : app.export_message;
+  } else if (failed) {
+    status = app.export_message.empty() ? std::string("Export stopped.") : app.export_message;
+  } else {
+    status = "Renders the composition to an MP4 video on this phone. Video only, no sound yet.";
+  }
+  const float status_s = fs(11.5f), status_ls = 1.45f;
+  const float status_w = cw - 2.f * pad;
+  const float status_h = dl.text_height(status, status_s, status_w, FontRole::Body, status_ls);
+  const std::string path_line = finished_ok ? app.export_path : std::string();
+  const float path_s = fs(10.f);
+  const float path_h =
+      path_line.empty() ? 0.f : dl.text_height(path_line, path_s, status_w, FontRole::Mono, 1.3f) + 6.f;
+  const bool show_bar = running || finished_ok;
+  const float bar_gap = show_bar ? 14.f : 0.f;
+  const float bar_h = show_bar ? 8.f : 0.f;
+  const float btn_h = 44.f;
+  const float btn_gap = 18.f;
 
-  const float card_h = 18.f + 24.f + 12.f + 4.f * row_h + 12.f + note_h + 18.f;
+  const float card_h = 18.f + 24.f + 12.f + 4.f * row_h + 14.f + status_h + path_h + bar_gap +
+                       bar_h + btn_gap + btn_h + 18.f;
   const float card_y = top + std::max(14.f, (h - top - card_h) * 0.32f);
   const Rect card{cx, card_y, cw, card_h};
   dl.round_rect(card, 16.f, with_alpha(t.panel, 0.88f));
@@ -571,14 +600,67 @@ void layout_export(App& app, DrawList& dl, const Theme& t, float w, float h, flo
             fs(12.5f), t.text, FontRole::Medium, Align::Right, TextAnchor::Middle, 1.f);
     y += row_h;
   }
-  y += 12.f;
+  y += 14.f;
   dl.line(card.x + pad, y, card.right() - pad, y, t.line, 1.f);
-  y += 1.f;
-  dl.text({card.x + pad, y, note_w, card.bottom() - y}, note, note_s, t.text_muted,
-          FontRole::Body, Align::Left, TextAnchor::Middle, note_ls, 0.f, note_w);
+  y += 2.f;
+  const Colour status_c = finished_ok ? t.text : (failed ? hex(0xfbbf24) : t.text_muted);
+  dl.text({card.x + pad, y, status_w, status_h}, status, status_s, status_c, FontRole::Body,
+          Align::Left, TextAnchor::Top, status_ls, 0.f, status_w);
+  y += status_h;
+  if (!path_line.empty()) {
+    dl.text({card.x + pad, y + 6.f, status_w, path_h - 6.f}, path_line, path_s, t.text_dim,
+            FontRole::Mono, Align::Left, TextAnchor::Top, 1.3f, 0.f, status_w);
+    y += path_h;
+  }
+  if (show_bar) {
+    y += bar_gap;
+    const Rect track{card.x + pad, y, status_w, bar_h};
+    dl.round_rect(track, bar_h * 0.5f, t.recess);
+    const float fill_w = status_w * std::clamp(progress, 0.f, 1.f);
+    if (fill_w > 1.f)
+      dl.round_rect_grad({track.x, track.y, std::max(bar_h, fill_w), bar_h}, bar_h * 0.5f,
+                         mix(t.accent, white(), t.dark ? 0.20f : 0.06f), t.accent);
+    y += bar_h;
+  }
+  y += btn_gap;
+  const Rect btn{card.x + pad, y, status_w, btn_h};
+  if (running) {
+    dl.round_rect(btn, 12.f, t.chip);
+    dl.round_rect_stroke(btn, 12.f, t.line, 1.f);
+    dl.text(btn, "Cancel export", fs(12.5f), t.text, FontRole::Semibold, Align::Center,
+            TextAnchor::Middle, 1.f);
+    app.hits.push_back({btn, ActExportCancel, 0});
+  } else {
+    dl.glow(btn.cx(), btn.cy() + 4.f, btn.w * 0.55f, with_alpha(t.accent, t.dark ? 0.30f : 0.20f));
+    dl.round_rect_grad_v(btn, 12.f, mix(t.accent, white(), t.dark ? 0.26f : 0.10f), t.accent);
+    const char* label = finished_ok ? "Export again" : "Export video";
+    dl.text(btn, label, fs(12.5f), t.accent_fg, FontRole::Semibold, Align::Center,
+            TextAnchor::Middle, 1.f);
+    app.hits.push_back({btn, ActExportStart, 0});
+  }
 }
 
 }  // namespace
+
+void export_dims(const App& app, int* ow, int* oh) {
+  int w = 1920, h = 1080;
+  doc_dims(app, &w, &h);
+  const int long_side = std::max(w, h);
+  const int cap = 1920;
+  if (long_side > cap) {
+    const float k = static_cast<float>(cap) / static_cast<float>(long_side);
+    w = static_cast<int>(std::lround(w * k));
+    h = static_cast<int>(std::lround(h * k));
+  }
+  w = std::max(16, w & ~1);
+  h = std::max(16, h & ~1);
+  if (ow) *ow = w;
+  if (oh) *oh = h;
+}
+
+void draw_export_image_layers(App& app, DrawList& dl, float t, int w, int h) {
+  draw_image_layers(app, dl, Rect{0.f, 0.f, static_cast<float>(w), static_cast<float>(h)}, t);
+}
 
 void layout_editor(App& app, DrawList& dl, float w, float h) {
   const Theme t = app.light ? theme_light() : theme_dark();

@@ -57,6 +57,13 @@ class NativeUiActivity : Activity(), NativeUi.Host {
         override fun run() {
             tickPosted = false
             if (!NativeUi.available) return
+            // Forward export progress / the finished result to the native UI.
+            val res = NativeUiExporter.takeResult()
+            if (res != null) {
+                NativeUi.nativeExportStatus(res.done, true, res.code, res.path, res.message)
+            } else if (NativeUiExporter.active) {
+                NativeUi.nativeExportStatus(NativeUiExporter.doneFrames, false, 0, "", "")
+            }
             NativeUi.nativeTick()
             if (NativeUi.nativeAnimating()) scheduleTick()
         }
@@ -139,6 +146,7 @@ class NativeUiActivity : Activity(), NativeUi.Host {
     override fun onDestroy() {
         handler.removeCallbacks(ticker)
         tickPosted = false
+        NativeUiExporter.cancel()
         NativeUi.host = null
         io.shutdownNow()
         super.onDestroy()
@@ -189,6 +197,11 @@ class NativeUiActivity : Activity(), NativeUi.Host {
         } else {
             imm.hideSoftInputFromWindow(view.windowToken, 0)
         }
+    }
+
+    override fun onExportStart(name: String, width: Int, height: Int, fps: Int, frames: Int) {
+        NativeUiExporter.start(this, name, width, height, fps, frames)
+        scheduleTick()
     }
 
     override fun onSaveDone(path: String) {

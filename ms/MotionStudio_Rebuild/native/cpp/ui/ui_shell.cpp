@@ -2,6 +2,7 @@
 #include "ui_bridge.hpp"
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 namespace ms {
 namespace ui {
@@ -61,7 +62,9 @@ bool shell_key(Shell& s, int key) {
   return false;
 }
 
-bool shell_animating(const Shell& s) { return s.app.animating(); }
+bool shell_animating(const Shell& s) {
+  return s.app.animating() || s.app.export_state == static_cast<int>(ExportState::Running);
+}
 
 bool shell_tick(Shell& s, double dt_seconds) {
   const float dt = static_cast<float>(std::clamp(dt_seconds, 0.0, 0.25));
@@ -144,6 +147,57 @@ bool shell_wants_keyboard(const Shell& s) {
   if (a.sheet == Sheet::NewProject) return a.name_focused();
   return a.screen == Screen::Editor && a.sheet == Sheet::None &&
          a.workspace == Workspace::Script && (a.script_focus || a.term_focus);
+}
+
+bool shell_take_export_request(Shell& s, ExportRequest* req) {
+  App& a = s.app;
+  if (!a.export_request) return false;
+  a.export_request = false;
+  if (req) {
+    req->name = a.project_title;
+    req->width = a.export_w;
+    req->height = a.export_h;
+    req->fps = std::max(1, a.fps);
+    req->frames = std::max(1, a.export_frames_total);
+  }
+  return true;
+}
+
+int shell_export_frame(Shell& s, int frame, void* rgba, size_t bytes) {
+  App& a = s.app;
+  if (a.export_state != static_cast<int>(ExportState::Running)) return 1;
+  if (a.export_abort.load()) return 2;
+  if (!bridge_export_frame(a, frame, rgba, bytes)) return 1;
+  return a.export_abort.load() ? 2 : 0;
+}
+
+void shell_export_status(Shell& s, int done_frames, bool finished, int result,
+                         const std::string& path, const std::string& message) {
+  App& a = s.app;
+  if (a.export_state != static_cast<int>(ExportState::Running)) return;
+  const int total = std::max(1, a.export_frames_total);
+  a.export_frames_done = std::clamp(done_frames, 0, total);
+  a.export_progress = static_cast<float>(a.export_frames_done) / static_cast<float>(total);
+  if (!finished) {
+    a.needs_frame = true;
+    return;
+  }
+  if (result == 0) {
+    a.export_state = static_cast<int>(ExportState::Done);
+    a.export_progress = 1.f;
+    a.export_frames_done = total;
+    a.export_path = path;
+    a.export_message = message.empty() ? std::string("Export complete.") : message;
+  } else if (result == 2) {
+    a.export_state = static_cast<int>(ExportState::Cancelled);
+    a.export_message = message.empty() ? std::string("Export cancelled.") : message;
+  } else {
+    a.export_state = static_cast<int>(ExportState::Failed);
+    a.export_message = message.empty() ? std::string("Export failed.") : message;
+  }
+  a.export_abort.store(false);
+  bridge_export_end(a);
+  a.needs_frame = true;
 }
 
 void scale_draw_list(const DrawList& in, float s, DrawList& out) {

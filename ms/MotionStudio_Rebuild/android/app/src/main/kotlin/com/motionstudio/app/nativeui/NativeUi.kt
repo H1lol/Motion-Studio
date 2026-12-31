@@ -2,6 +2,7 @@ package com.motionstudio.app.nativeui
 
 import android.util.Log
 import android.view.Surface
+import java.nio.ByteBuffer
 
 /**
  * JNI binding to `libmotionstudio_ui.so`: the native C++ phone UI.
@@ -36,6 +37,8 @@ object NativeUi {
         fun onPickRequest(kind: Int)
         fun onKeyboard(show: Boolean)
         fun onSaveDone(path: String)
+        /** Start encoding a video: frames rendered by nativeExportFrame. */
+        fun onExportStart(name: String, width: Int, height: Int, fps: Int, frames: Int)
     }
 
     // ---- called from Kotlin (UI thread) ------------------------------------
@@ -71,6 +74,25 @@ object NativeUi {
     /** True while the app still needs timer ticks. */
     external fun nativeAnimating(): Boolean
 
+    /**
+     * Renders export frame `frame` as RGBA8 into the direct buffer (width *
+     * height * 4 bytes). Called from the encoder thread. Returns 0 ok, 1 error,
+     * 2 cancelled (the job was stopped from the UI).
+     */
+    external fun nativeExportFrame(frame: Int, rgba: ByteBuffer): Int
+
+    /**
+     * Export progress from the UI thread. With `finished` true the job ends:
+     * result 0 saved (path, message), 1 failed, 2 cancelled.
+     */
+    external fun nativeExportStatus(
+        done: Int,
+        finished: Boolean,
+        result: Int,
+        path: String,
+        message: String,
+    )
+
     // ---- called from native (same UI thread) -------------------------------
 
     @JvmStatic
@@ -86,5 +108,10 @@ object NativeUi {
     @JvmStatic
     fun onSaveDone(path: String) {
         host?.onSaveDone(path)
+    }
+
+    @JvmStatic
+    fun onExportStart(name: String, width: Int, height: Int, fps: Int, frames: Int) {
+        host?.onExportStart(name, width, height, fps, frames)
     }
 }

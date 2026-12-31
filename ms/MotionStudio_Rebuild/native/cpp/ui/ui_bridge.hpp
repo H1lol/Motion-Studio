@@ -30,6 +30,11 @@ struct StateBridge {
   float scale = 1.f;         // preview pixels / project pixels
   int project_w = 0, project_h = 0;  // document size
   int preview_w = 0, preview_h = 0;  // engine preview frame size
+  // Export switches the engine to the delivery frame size; these keep the
+  // preview size so it can be restored when the job ends.
+  bool export_active = false;
+  int export_prev_w = 0, export_prev_h = 0;
+  float export_prev_scale = 1.f;
 };
 
 /** Text / LUT asset folders for the engine side (hosts call this once). */
@@ -64,6 +69,14 @@ bool bridge_can_redo(const App& app);
 void bridge_sync(App& app);
 /** Syncs the App to the engine and renders the playhead frame into "viewer". */
 bool bridge_render_viewer(App& app);
+
+/** Switches the engine to the export frame size and syncs the composition. */
+bool bridge_export_begin(App& app);
+/** Renders export frame `frame` (composition time frame / fps) as RGBA8 into
+ *  `rgba` (`bytes` = export_w * export_h * 4), with the UI cutout layers on top. */
+bool bridge_export_frame(App& app, int frame, void* rgba, size_t bytes);
+/** Restores the preview scale and the viewer after an export job. */
+void bridge_export_end(App& app);
 
 }  // namespace ui
 }  // namespace ms

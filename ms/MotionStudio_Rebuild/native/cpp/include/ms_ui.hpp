@@ -14,6 +14,7 @@
 #include "ms_image.hpp"
 #include "ms_text.hpp"
 #include <array>
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -214,6 +215,9 @@ enum class Sheet : uint8_t { None, NewProject, Settings, Plugins };
 enum class Pick : uint8_t { None = 0, Open, Import, Save };
 
 /** Editor workspaces. Export is opened by the top-bar button, not a tab. */
+/** Export panel job state (the host encoder runs the job). */
+enum class ExportState : uint8_t { Idle = 0, Running, Done, Failed, Cancelled };
+
 enum class Workspace : uint8_t {
   Edit,
   Animation,
@@ -419,6 +423,8 @@ enum Action : int {
   ActBackHome,
   ActWorkspace,   // param = Workspace index (tab strip)
   ActExport,      // top-bar Export / Close button
+  ActExportStart, // start rendering the composition to a video file
+  ActExportCancel, // stop the running export
   ActPlayToggle,
   ActStepFrame,   // param = -1 or +1
   ActLoopToggle,
@@ -604,6 +610,18 @@ class App {
   // shell_take_save() (for example to copy the file to a picked document).
   bool save_done = false;
   std::string save_done_path;
+
+  // Video export (Export workspace). The App renders each frame; the host
+  // encoder (Android MediaCodec) writes the MP4 and reports progress back.
+  int export_state = 0;  // ExportState
+  int export_w = 0, export_h = 0;  // frame size in pixels
+  int export_frames_total = 0;     // frames of the job
+  int export_frames_done = 0;
+  float export_progress = 0.f;     // 0 .. 1
+  std::string export_message;      // status / result line shown in the panel
+  std::string export_path;         // file written by the host when done
+  bool export_request = false;     // host must start the encoder (shell takes it)
+  std::atomic<bool> export_abort{false};  // cancel flag for the host frame loop
 
   // Frame output.
   std::vector<Hit> hits;

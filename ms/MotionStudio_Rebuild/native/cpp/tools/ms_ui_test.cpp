@@ -3024,6 +3024,84 @@ int main() {
       CHECK(!shell_key(sh, 2), "escape on Home is not handled, so the host may close the screen");
     }
 
+    // ---- export: frame render, progress, done and cancel ----
+    {
+      Shell ex;
+      shell_resize(ex, 1080, 2340, 3.f);
+      shell_render(ex);
+      ex.app.dispatch(ActTemplate, 0);
+      ex.app.dispatch(ActExport);
+      shell_resize(ex, 1080, 2340, 3.f);
+      CHECK(shell_render(ex), "Export panel renders in the shell");
+      ex.app.dispatch(ActExportStart);
+      CHECK(ex.app.export_state == static_cast<int>(ExportState::Running),
+            "Export start runs the job");
+      CHECK(shell_animating(ex), "a running export asks for timer ticks");
+      ExportRequest req;
+      CHECK(shell_take_export_request(ex, &req) && req.width == ex.app.export_w &&
+                req.height == ex.app.export_h && req.frames == ex.app.export_frames_total &&
+                req.fps == ex.app.fps && req.name == ex.app.project_title,
+            "the host gets the export size, rate, frame count and title");
+      CHECK(!shell_take_export_request(ex, &req), "an export request is handed out once");
+      std::vector<uint8_t> px(static_cast<size_t>(req.width) * req.height * 4);
+      CHECK(shell_export_frame(ex, 0, px.data(), px.size()) == 0, "frame 0 renders for the host");
+      {
+        long bright = 0;
+        for (size_t i = 0; i < px.size(); i += 4)
+          if (px[i] + static_cast<int>(px[i + 1]) + static_cast<int>(px[i + 2]) > 90) ++bright;
+        CHECK(bright > 0, "the exported frame is not black");
+      }
+      shell_export_status(ex, 1, false, 0, "", "");
+      CHECK(ex.app.export_frames_done == 1 && ex.app.export_progress > 0.f &&
+                ex.app.export_state == static_cast<int>(ExportState::Running),
+            "progress updates the running job");
+      shell_export_status(ex, req.frames, true, 0, "/tmp/out.mp4", "Saved out.mp4");
+      CHECK(ex.app.export_state == static_cast<int>(ExportState::Done) &&
+                ex.app.export_progress == 1.f && ex.app.export_path == "/tmp/out.mp4" &&
+                ex.app.export_message == "Saved out.mp4",
+            "finished export reports the saved file");
+      CHECK(!shell_animating(ex), "a finished export stops timer ticks");
+      CHECK(shell_render(ex), "finished export redraws the panel");
+      ExportRequest again;
+      CHECK(!shell_take_export_request(ex, &again), "no new job without a new tap");
+      ex.app.dispatch(ActExportStart);
+      CHECK(shell_take_export_request(ex, &again), "export again starts a new job");
+      ex.app.dispatch(ActExportCancel);
+      CHECK(shell_export_frame(ex, 0, px.data(), px.size()) == 2,
+            "cancelled export stops the frame loop");
+      shell_export_status(ex, 0, true, 2, "", "Export cancelled.");
+      CHECK(ex.app.export_state == static_cast<int>(ExportState::Cancelled) &&
+                !shell_animating(ex),
+            "cancelled export ends the job");
+      ex.app.dispatch(ActExport);
+      CHECK(ex.app.workspace == Workspace::Edit, "Export closes back after the job");
+
+      Shell panel;
+      shell_resize(panel, 1080, 2340, 3.f);
+      shell_render(panel);
+      panel.app.dispatch(ActTemplate, 0);
+      panel.app.dispatch(ActExport);
+      shell_resize(panel, 1080, 2340, 3.f);
+      shell_render(panel);
+      bool start_btn = false;
+      for (const Hit& h : panel.app.hits)
+        if (h.action == ActExportStart) start_btn = true;
+      CHECK(start_btn, "Export panel has an Export video button");
+      panel.app.dispatch(ActExportStart);
+      panel.app.dispatch(ActExport);
+      CHECK(panel.app.workspace == Workspace::Export, "Export close is locked while the job runs");
+      shell_resize(panel, 1080, 2340, 3.f);
+      shell_render(panel);
+      bool cancel_btn = false;
+      for (const Hit& h : panel.app.hits)
+        if (h.action == ActExportCancel) cancel_btn = true;
+      CHECK(cancel_btn, "running export shows a Cancel button");
+      shell_export_status(panel, 0, true, 2, "", "Export cancelled.");
+      shell_render(panel);
+      panel.app.dispatch(ActExport);
+      CHECK(panel.app.workspace == Workspace::Edit, "Export closes again after the cancel");
+    }
+
     // ---- draw-list scaling for the GL texture ----
     {
       DrawList dp, px;

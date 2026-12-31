@@ -29,6 +29,7 @@ jclass g_cls = nullptr;            // global ref to NativeUi
 jmethodID g_on_pick = nullptr;     // onPickRequest(int)
 jmethodID g_on_keyboard = nullptr; // onKeyboard(boolean)
 jmethodID g_on_save = nullptr;     // onSaveDone(String)
+jmethodID g_on_export = nullptr;   // onExportStart(String, int, int, int, int)
 bool g_keyboard_shown = false;
 int g_pick_sent = 0;  // picker request the host was already told about
 
@@ -75,6 +76,17 @@ void after_event(JNIEnv* env) {
     }
   }
 
+  ms::ui::ExportRequest er;
+  if (ms::ui::shell_take_export_request(s, &er)) {
+    jstring jname = env->NewStringUTF(er.name.c_str());
+    if (jname) {
+      env->CallStaticVoidMethod(g_cls, g_on_export, jname, static_cast<jint>(er.width),
+                                static_cast<jint>(er.height), static_cast<jint>(er.fps),
+                                static_cast<jint>(er.frames));
+      env->DeleteLocalRef(jname);
+    }
+  }
+
   if (env->ExceptionCheck()) {
     env->ExceptionDescribe();
     env->ExceptionClear();
@@ -113,6 +125,7 @@ Java_com_motionstudio_app_nativeui_NativeUi_nativeStart(JNIEnv* env, jclass, job
       g_on_pick = env->GetStaticMethodID(g_cls, "onPickRequest", "(I)V");
       g_on_keyboard = env->GetStaticMethodID(g_cls, "onKeyboard", "(Z)V");
       g_on_save = env->GetStaticMethodID(g_cls, "onSaveDone", "(Ljava/lang/String;)V");
+      g_on_export = env->GetStaticMethodID(g_cls, "onExportStart", "(Ljava/lang/String;IIII)V");
       if (env->ExceptionCheck()) env->ExceptionClear();
     }
   }
@@ -199,6 +212,29 @@ JNIEXPORT jboolean JNICALL
 Java_com_motionstudio_app_nativeui_NativeUi_nativeAnimating(JNIEnv*, jclass) {
   if (g_shell == nullptr) return JNI_FALSE;
   return ms::ui::shell_animating(*g_shell) ? JNI_TRUE : JNI_FALSE;
+}
+
+// Renders one export frame into the direct ByteBuffer the encoder thread gave
+// us: RGBA8, width * height * 4 bytes. Returns 0 ok, 1 error, 2 cancelled.
+JNIEXPORT jint JNICALL
+Java_com_motionstudio_app_nativeui_NativeUi_nativeExportFrame(JNIEnv* env, jclass,
+                                                              jint frame, jobject buffer) {
+  if (g_shell == nullptr || buffer == nullptr) return 1;
+  void* ptr = env->GetDirectBufferAddress(buffer);
+  const jlong cap = env->GetDirectBufferCapacity(buffer);
+  if (ptr == nullptr || cap <= 0) return 1;
+  return static_cast<jint>(ms::ui::shell_export_frame(
+      *g_shell, static_cast<int>(frame), ptr, static_cast<size_t>(cap)));
+}
+
+JNIEXPORT void JNICALL
+Java_com_motionstudio_app_nativeui_NativeUi_nativeExportStatus(JNIEnv* env, jclass, jint done,
+                                                               jboolean finished, jint result,
+                                                               jstring path, jstring message) {
+  if (g_shell == nullptr) return;
+  ms::ui::shell_export_status(*g_shell, static_cast<int>(done), finished == JNI_TRUE,
+                              static_cast<int>(result), jstr(env, path), jstr(env, message));
+  after_event(env);
 }
 
 }  // extern "C"

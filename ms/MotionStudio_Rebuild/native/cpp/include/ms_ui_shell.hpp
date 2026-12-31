@@ -38,6 +38,12 @@ struct Shell {
   DrawList list;                // draw list of the last layout (dp)
 };
 
+/** One video export job the host encoder must run. */
+struct ExportRequest {
+  std::string name;  // project title (output file name)
+  int width = 0, height = 0, fps = 30, frames = 0;
+};
+
 /** UI fonts folder, engine text fonts folder and Look LUT folder. */
 void shell_set_asset_dirs(const std::string& ui_fonts, const std::string& text_fonts,
                           const std::string& looks);
@@ -78,6 +84,17 @@ int shell_pick_request(const Shell& s);
 bool shell_take_save(Shell& s, std::string* path);
 /** True while the app has a focused text field and wants the soft keyboard. */
 bool shell_wants_keyboard(const Shell& s);
+
+/** Takes the pending video export job (once per start). */
+bool shell_take_export_request(Shell& s, ExportRequest* req);
+/** Renders export frame `frame` as RGBA8 into `rgba` (export_w * export_h * 4
+ *  bytes). May be called from the encoder thread. Returns 0 ok, 1 error,
+ *  2 cancelled (the job was stopped from the UI). */
+int shell_export_frame(Shell& s, int frame, void* rgba, size_t bytes);
+/** Reports encoder progress from the UI thread. With `finished` true the job
+ *  ends: `result` 0 saved (`path`, `message`), 1 failed, 2 cancelled. */
+void shell_export_status(Shell& s, int done_frames, bool finished, int result,
+                         const std::string& path, const std::string& message);
 
 /** Scales every draw command of `in` by `s` (dp -> pixels) into `out`. */
 void scale_draw_list(const DrawList& in, float s, DrawList& out);

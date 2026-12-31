@@ -1019,6 +1019,13 @@ void App::key_backspace() {
 }
 
 void App::key_escape() {
+  if (export_state == static_cast<int>(ExportState::Running)) {
+    // Back while the host renders frames cancels the job, nothing else.
+    export_abort.store(true);
+    export_message = "Cancelling...";
+    needs_frame = true;
+    return;
+  }
   if (sheet != Sheet::None) {
     sheet = Sheet::None;
     needs_frame = true;
@@ -1092,6 +1099,10 @@ void App::tick(float dt) {
 }
 
 void App::dispatch(int action, int param) {
+  // While the host renders export frames only Cancel is accepted: the export
+  // thread reads the composition, so no edit or workspace switch may run.
+  if (export_state == static_cast<int>(ExportState::Running) && action != ActExportCancel)
+    return;
   switch (action) {
     case ActOpenNewProject:
     case ActHomeCreate:
@@ -1265,6 +1276,35 @@ void App::dispatch(int action, int param) {
         workspace = Workspace::Export;
       }
       is_playing = false;
+      break;
+    case ActExportStart: {
+      int ew = 1920, eh = 1080;
+      export_dims(*this, &ew, &eh);
+      export_w = ew;
+      export_h = eh;
+      export_frames_total = std::max(
+          1, static_cast<int>(std::ceil(static_cast<float>(std::max(1, duration)) *
+                                       static_cast<float>(std::max(1, fps)))));
+      export_frames_done = 0;
+      export_progress = 0.f;
+      export_path.clear();
+      export_abort.store(false);
+      is_playing = false;
+      if (!bridge()->ready || !bridge_export_begin(*this)) {
+        export_state = static_cast<int>(ExportState::Failed);
+        export_message = "Open a project before exporting.";
+        break;
+      }
+      export_state = static_cast<int>(ExportState::Running);
+      export_message = "Starting export...";
+      export_request = true;
+      break;
+    }
+    case ActExportCancel:
+      if (export_state == static_cast<int>(ExportState::Running)) {
+        export_abort.store(true);
+        export_message = "Cancelling...";
+      }
       break;
     case ActPlayToggle:
       if (is_playing)
