@@ -112,7 +112,7 @@ void project_size(const App& app, int* w, int* h) {
     *h = app.doc_height;
     return;
   }
-  if (app.template_id == "vertical-story") {
+  if (app.template_id == "vertical-story" || app.template_id == "neon-glow") {
     *w = 1080;
     *h = 1920;
     return;

@@ -64,7 +64,8 @@ void layout_home(App& app, DrawList& dl, float w, float h) {
   float row_y = np_y + btn_h + 6.f;
   float label_y = row_y + btn_h + 14.f;
   float grid_y = label_y + label_h + 8.f;
-  float hero_bottom = grid_y + cell_h * 2.f + gap + 16.f;
+  const int tpl_rows = 3;  // six starter tiles in two columns
+  float hero_bottom = grid_y + cell_h * static_cast<float>(tpl_rows) + gap * static_cast<float>(tpl_rows - 1) + 16.f;
 
   const Rect hero{cx, hero_y, cw, hero_bottom - hero_y};
   ui_shadow(dl, hero, 20.f, t.shadow.a);
@@ -125,9 +126,10 @@ void layout_home(App& app, DrawList& dl, float w, float h) {
   dl.text({content_x, label_y, content_w, label_h}, "STARTER COMPOSITIONS", label_s,
           t.text_muted, FontRole::Semibold, Align::Left, TextAnchor::Top, 1.f, 1.1f);
   const auto& tpls = starter_templates();
-  // Poster tint per starter: violet, sky, rose, amber.
-  const Colour tints[4] = {hex(0x8b7cff), hex(0x2fa8e0), hex(0xe0568f), hex(0xe7913a)};
-  for (int i = 0; i < 4 && i < static_cast<int>(tpls.size()); ++i) {
+  // Poster tint per starter: violet, sky, rose, amber, indigo, magenta.
+  const Colour tints[6] = {hex(0x8b7cff), hex(0x2fa8e0), hex(0xe0568f),
+                           hex(0xe7913a), hex(0x5865f2), hex(0xc04bd8)};
+  for (int i = 0; i < 6 && i < static_cast<int>(tpls.size()); ++i) {
     const int col = i % 2, row = i / 2;
     const Rect c{content_x + col * (cell_w + gap), grid_y + row * (cell_h + gap), cell_w,
                  cell_h};

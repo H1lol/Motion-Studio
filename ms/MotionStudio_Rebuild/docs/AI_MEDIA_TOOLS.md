@@ -111,6 +111,15 @@ without shipping a neural model.
   now change a cutout on screen, in stack order. The copy is cached per source
   image and remade when an effect parameter changes.
 
+## Starter templates (two more)
+
+- **Beat Drop** (16:9, 6 s): a title that pops on a 120 BPM beat grid with
+  Smooth slides, a beat bar, and beat marks already placed every 0.5 s. The
+  Pulse chip and Snap to beats work as soon as it opens.
+- **Neon Glow** (9:16, 8 s): a vertical card with a neon title and glow bar,
+  built with the Smooth easing.
+- Home shows six starter tiles (three rows, two columns).
+
 ## Not yet done
 
 - No Android device run yet: the phone build and smoke test only run in CI.

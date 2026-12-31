@@ -76,6 +76,8 @@ const std::vector<TemplateInfo>& starter_templates() {
       {"16:9", "Lower Third", "Name and role sliding in over footage, 6 s", "lower-third"},
       {"16:9", "End Card", "Closing card with a ring and handle, 5 s", "end-card"},
       {"9:16", "Vertical Story", "9:16 hook and call to action, 10 s", "vertical-story"},
+      {"16:9", "Beat Drop", "Title pulsing on a 120 BPM beat grid, 6 s", "beat-drop"},
+      {"9:16", "Neon Glow", "Glowing title on a dark vertical card, 8 s", "neon-glow"},
   };
   return v;
 }
@@ -1184,6 +1186,8 @@ void App::dispatch(int action, int param) {
         doc_width = doc_height = 0;
         if (template_id == "vertical-story")
           duration = 10;
+        else if (template_id == "neon-glow")
+          duration = 8;
         else if (template_id == "end-card")
           duration = 5;
         else
@@ -1209,6 +1213,12 @@ void App::dispatch(int action, int param) {
         seed_layers(*this);
         seed_workspaces();
         bridge_new_app_project(*this);
+        // Beat Drop opens with a 120 BPM beat grid so the Pulse chip works at once.
+        if (template_id == "beat-drop") {
+          beats.clear();
+          for (float b = 0.5f; b < static_cast<float>(duration) - 1e-3f; b += 0.5f) beats.push_back(b);
+          bridge_sync(*this);
+        }
       }
       break;
     }

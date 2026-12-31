@@ -50,7 +50,7 @@ void doc_dims(const App& app, int* rw, int* rh) {
     *rh = app.doc_height;
     return;
   }
-  if (app.template_id == "vertical-story") {
+  if (app.template_id == "vertical-story" || app.template_id == "neon-glow") {
     *rw = 1080;
     *rh = 1920;
     return;

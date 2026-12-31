@@ -222,6 +222,58 @@ void seed_layers(App& app) {
 
     Layer bg = make_layer("Background", 0.f, dur, 0x2f7d5a);
     app.layers = {hook, cta, bg};
+  } else if (id == "beat-drop") {
+    Layer title = make_layer("Drop Title", 0.25f, std::min(5.2f, dur * 0.9f), 0x8b7cff);
+    const float s = title.start, e = s + title.duration;
+    add_key(title, Prop::Opacity, s, 0.f, Interp::Linear);
+    add_key(title, Prop::Opacity, s + 0.3f, 100.f, Interp::Bezier);
+    add_key(title, Prop::Opacity, e - 0.4f, 100.f, Interp::EaseIn);
+    add_key(title, Prop::Opacity, e, 0.f, Interp::Hold);
+    add_key(title, Prop::Y, s, 40.f, Interp::EaseOut);
+    add_key(title, Prop::Y, s + 0.6f, 0.f, Interp::EaseInOut);
+    add_key(title, Prop::Scale, s, 100.f, Interp::Linear);
+    for (float b = 0.5f; b < static_cast<float>(std::max(1, app.duration)); b += 0.5f) {
+      if (b < s - 1e-3f || b > e - 1e-3f) continue;
+      add_key(title, Prop::Scale, b, 100.f, Interp::EaseOut);
+      add_key(title, Prop::Scale, b + 0.10f, 118.f, Interp::EaseIn);
+      add_key(title, Prop::Scale, b + 0.30f, 100.f, Interp::Linear);
+    }
+    add_key(title, Prop::Scale, e, 100.f, Interp::Linear);
+
+    Layer bar = make_layer("Beat Bar", 0.5f, std::min(4.5f, std::max(0.8f, dur - 1.f)), 0x2fa8e0);
+    const float bs = bar.start, be = bs + bar.duration;
+    add_key(bar, Prop::Scale, bs, 20.f, Interp::EaseOut);
+    add_key(bar, Prop::Scale, bs + 0.4f, 100.f, Interp::EaseInOut);
+    add_key(bar, Prop::Opacity, bs, 0.f, Interp::Linear);
+    add_key(bar, Prop::Opacity, bs + 0.25f, 100.f, Interp::EaseInOut);
+    add_key(bar, Prop::Opacity, be - 0.3f, 100.f, Interp::EaseIn);
+    add_key(bar, Prop::Opacity, be, 0.f, Interp::Hold);
+
+    Layer bg = make_layer("Background", 0.f, dur, 0x241f4a);
+    app.layers = {title, bar, bg};
+  } else if (id == "neon-glow") {
+    Layer title = make_layer("Neon Title", 0.4f, std::min(6.2f, std::max(1.f, dur - 0.6f)), 0xff5ecb);
+    const float s = title.start, e = s + title.duration;
+    add_key(title, Prop::Y, s, 36.f, Interp::EaseOut);
+    add_key(title, Prop::Y, s + 0.7f, 0.f, Interp::EaseInOut);
+    add_key(title, Prop::Scale, s, 96.f, Interp::EaseOut);
+    add_key(title, Prop::Scale, s + 0.8f, 100.f, Interp::EaseInOut);
+    add_key(title, Prop::Opacity, s, 0.f, Interp::Linear);
+    add_key(title, Prop::Opacity, s + 0.5f, 100.f, Interp::EaseInOut);
+    add_key(title, Prop::Opacity, e - 0.5f, 100.f, Interp::EaseIn);
+    add_key(title, Prop::Opacity, e, 0.f, Interp::Hold);
+
+    Layer bar = make_layer("Glow Bar", 0.8f, std::min(5.f, std::max(0.8f, dur - 1.2f)), 0x38e8ff);
+    const float bs = bar.start, be = bs + bar.duration;
+    add_key(bar, Prop::Scale, bs, 10.f, Interp::EaseOut);
+    add_key(bar, Prop::Scale, bs + 0.5f, 100.f, Interp::EaseInOut);
+    add_key(bar, Prop::Opacity, bs, 0.f, Interp::Linear);
+    add_key(bar, Prop::Opacity, bs + 0.4f, 100.f, Interp::EaseInOut);
+    add_key(bar, Prop::Opacity, be - 0.4f, 100.f, Interp::EaseIn);
+    add_key(bar, Prop::Opacity, be, 0.f, Interp::Hold);
+
+    Layer bg = make_layer("Background", 0.f, dur, 0x120c2c);
+    app.layers = {title, bar, bg};
   } else {
     Layer text = make_layer("Text", 0.f, std::min(5.f, dur), 0x6f6cc4);
     const float e = text.start + text.duration;
