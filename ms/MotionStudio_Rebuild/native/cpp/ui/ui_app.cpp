@@ -1,9 +1,11 @@
 #include "ui_internal.hpp"
 #include "ui_bridge.hpp"
+#include "ms_beat.hpp"
 #include "ms_interop.hpp"
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdio>
 
 namespace ms {
 namespace ui {
@@ -116,11 +118,9 @@ bool App::import_file(const std::string& path) {
       ext == ".webp") {
     return bridge_import_image(*this, path);
   }
-  if (ext == ".wav") return bridge_import_audio(*this, path);
-  if (ext == ".mp3" || ext == ".m4a" || ext == ".aac" || ext == ".flac" || ext == ".ogg") {
-    bridge_notice = "Stem split reads WAV audio today. Convert this clip to WAV first.";
-    needs_frame = true;
-    return false;
+  if (ext == ".wav" || ext == ".mp3" || ext == ".m4a" || ext == ".aac" || ext == ".flac" ||
+      ext == ".ogg") {
+    return bridge_import_audio(*this, path);
   }
   bridge_notice = "Unsupported file: " + path;
   needs_frame = true;
@@ -384,10 +384,24 @@ void App::close_clip_menu() {
 }
 
 void App::apply_inspector_drag(float x) {
-  if (!insp_drag_ || insp_drag_prop_ < 0 || insp_drag_prop_ >= static_cast<int>(Prop::Count)) return;
-  if (insp_slider_rect.w <= 0.f) return;
+  if (!insp_drag_ || insp_slider_rect.w <= 0.f) return;
   if (selected_layer < 0 || selected_layer >= static_cast<int>(layers.size())) return;
   const float frac = std::clamp((x - insp_slider_rect.x) / insp_slider_rect.w, 0.f, 1.f);
+  if (insp_drag_crop_ >= 0) {
+    // Crop rows: 0..45 % inset of the source image on one side. The pair on
+    // an axis keeps at least 10 % of the picture visible.
+    Layer& l = layers[static_cast<size_t>(selected_layer)];
+    const float v = std::round(frac * 45.f) / 100.f;
+    switch (insp_drag_crop_) {
+      case 0: l.crop_l = std::min(v, 0.9f - l.crop_r); break;
+      case 1: l.crop_t = std::min(v, 0.9f - l.crop_b); break;
+      case 2: l.crop_r = std::min(v, 0.9f - l.crop_l); break;
+      default: l.crop_b = std::min(v, 0.9f - l.crop_t); break;
+    }
+    needs_frame = true;
+    return;
+  }
+  if (insp_drag_prop_ < 0 || insp_drag_prop_ >= static_cast<int>(Prop::Count)) return;
   float lo = 0.f, hi = 100.f;
   prop_range(insp_drag_prop_, lo, hi);
   const float v = std::round(lo + frac * (hi - lo));
@@ -540,13 +554,17 @@ bool App::pointer_down(float x, float y) {
   // Inspector sliders: touch down sets the value and starts a drag.
   if (!menu_open && screen == Screen::Editor && insp_rect.contains(x, y) &&
       insp_slider_rect.w > 0.f && y >= insp_slider_rect.y &&
-      y < insp_slider_rect.y + 5.f * insp_row_h && x >= insp_slider_rect.x - 10.f &&
+      y < insp_slider_rect.y + insp_slider_rect.h && x >= insp_slider_rect.x - 10.f &&
       x <= insp_slider_rect.right() + 10.f && selected_layer >= 0 &&
       selected_layer < static_cast<int>(layers.size())) {
     const int row = static_cast<int>((y - insp_slider_rect.y) / std::max(1.f, insp_row_h));
-    if (row >= 0 && row < static_cast<int>(Prop::Count)) {
+    const int props = static_cast<int>(Prop::Count);
+    const bool crop_row = row >= props && row < props + 4 &&
+                          layers[static_cast<size_t>(selected_layer)].kind == 1;
+    if ((row >= 0 && row < props) || crop_row) {
       insp_drag_ = true;
-      insp_drag_prop_ = row;
+      insp_drag_prop_ = crop_row ? -1 : row;
+      insp_drag_crop_ = crop_row ? row - props : -1;
       pressed_action_ = pressed_param_ = -1;
       bridge_push_undo(*this);
       apply_inspector_drag(x);
@@ -672,6 +690,7 @@ bool App::pointer_up(float x, float y) {
   if (insp_drag_) {
     insp_drag_ = false;
     insp_drag_prop_ = -1;
+    insp_drag_crop_ = -1;
     needs_frame = true;
     return true;
   }
@@ -805,6 +824,8 @@ bool App::pointer_move(float x, float y) {
         try_t(layers[static_cast<size_t>(i)].start);
         try_t(layers[static_cast<size_t>(i)].start + layers[static_cast<size_t>(i)].duration);
       }
+      // Beat markers are snap targets too.
+      for (float b : beats) try_t(b);
       return hit;
     };
     tl_snap_active = false;
@@ -1361,6 +1382,67 @@ void App::dispatch(int action, int param) {
       tl_snap = !tl_snap;
       if (!tl_snap) tl_snap_active = false;
       break;
+    case ActBeatAdd: {
+      // Manual beat mark: tap the chip at the playhead to add a beat, tap it
+      // again on the same frame to remove it.
+      const float dur = static_cast<float>(std::max(1, duration));
+      const float t = std::clamp(current_time, 0.f, dur);
+      const float tol = 0.5f / static_cast<float>(std::max(1, fps));
+      bridge_push_undo(*this);
+      bool removed = false;
+      for (size_t i = 0; i < beats.size(); ++i) {
+        if (std::fabs(beats[i] - t) <= tol) {
+          beats.erase(beats.begin() + static_cast<long>(i));
+          removed = true;
+          break;
+        }
+      }
+      if (!removed) {
+        beats.push_back(t);
+        std::sort(beats.begin(), beats.end());
+      }
+      bridge_sync(*this);
+      char bbuf[64];
+      std::snprintf(bbuf, sizeof(bbuf), removed ? "Beat removed" : "Beat at %.2f s", t);
+      bridge_notice = bbuf;
+      break;
+    }
+    case ActBeatsAuto: {
+      // Auto beat marks: analyse the first audio layer that has a file.
+      int ai = -1;
+      for (int i = 0; i < static_cast<int>(layers.size()); ++i) {
+        const Layer& l = layers[static_cast<size_t>(i)];
+        if (l.kind == 2 && !l.media_path.empty()) {
+          ai = i;
+          break;
+        }
+      }
+      if (ai < 0) {
+        bridge_notice = "Import an audio clip to detect beats.";
+        break;
+      }
+      BeatDetectResult res;
+      const Error e = detect_beats_file(layers[static_cast<size_t>(ai)].media_path, &res);
+      if (!e.ok() || res.beats.empty()) {
+        bridge_notice = "No clear beat found in " + layers[static_cast<size_t>(ai)].name;
+        break;
+      }
+      bridge_push_undo(*this);
+      const float dur = static_cast<float>(std::max(1, duration));
+      beats.clear();
+      for (double b : res.beats) {
+        const float bt = static_cast<float>(b);
+        if (bt < -1e-3f || bt > dur + 1e-3f) continue;
+        beats.push_back(std::clamp(bt, 0.f, dur));
+      }
+      std::sort(beats.begin(), beats.end());
+      bridge_sync(*this);
+      char abuf[96];
+      std::snprintf(abuf, sizeof(abuf), "Marked %d beats at %.0f BPM", static_cast<int>(beats.size()),
+                    res.bpm);
+      bridge_notice = abuf;
+      break;
+    }
     case ActExprMenu:
       expr_open = !expr_open;
       expr_focus = expr_open;
@@ -1394,8 +1476,11 @@ void App::dispatch(int action, int param) {
       text_undo_pushed_ = false;
       break;
     case ActInspectorReset:
-      if (selected_layer >= 0 && selected_layer < static_cast<int>(layers.size()))
+      if (selected_layer >= 0 && selected_layer < static_cast<int>(layers.size())) {
         bridge_push_undo(*this);
+        Layer& rl = layers[static_cast<size_t>(selected_layer)];
+        rl.crop_l = rl.crop_t = rl.crop_r = rl.crop_b = 0.f;
+      }
       for (int p = 0; p < static_cast<int>(Prop::Count); ++p)
         set_prop_value(selected_layer, p, default_prop_value(p));
       break;

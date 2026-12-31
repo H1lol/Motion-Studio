@@ -134,13 +134,19 @@ void DrawList::glow(float cx, float cy, float radius, Colour c) {
   cmds.push_back(d);
 }
 
-void DrawList::image(Rect r, const std::string& name, float radius, float opacity) {
+void DrawList::image(Rect r, const std::string& name, float radius, float opacity,
+                     float rotation, float uv_x, float uv_y, float uv_w, float uv_h) {
   DrawCmd d;
   d.type = CmdType::Image;
   d.rect = r;
   d.radius = radius;
   d.image = name;
   d.colour = white(opacity);
+  d.rotation = rotation;
+  d.uv_x = uv_x;
+  d.uv_y = uv_y;
+  d.uv_w = uv_w;
+  d.uv_h = uv_h;
   cmds.push_back(d);
 }
 

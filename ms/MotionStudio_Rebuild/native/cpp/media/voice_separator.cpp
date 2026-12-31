@@ -1,4 +1,5 @@
 #include "ms_voice_separator.hpp"
+#include "ms_audio_playback.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -198,6 +199,49 @@ Error write_wav_file(const std::string& path, const StemAudio& in) {
   return Error::success();
 }
 
+Error decode_audio_file(const std::string& path, StemAudio& out, double max_seconds) {
+  if (path.empty()) return Error::make(ErrorCode::InvalidArgument, "empty audio path");
+  // Lower-cased extension of the file name.
+  std::string ext;
+  {
+    const size_t slash = path.find_last_of("/\\");
+    const size_t dot = path.find_last_of('.');
+    if (dot != std::string::npos && (slash == std::string::npos || dot > slash)) ext = path.substr(dot);
+    for (char& c : ext)
+      if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+  }
+  // WAV is read natively (no ffmpeg / MediaCodec needed). A WAV that fails the
+  // native reader still falls through to the platform decoder.
+  if (ext == ".wav") {
+    Error we = read_wav_file(path, out);
+    if (we.ok()) return we;
+  }
+  // MP3, M4A, AAC, FLAC, OGG and anything else the platform decoder reads.
+  AudioDecoderFFmpeg dec;
+  Error e = dec.open(path, 48000, 2);
+  if (!e.ok()) return e;
+  const double cap = std::clamp(max_seconds, 0.5, 1800.0);
+  e = dec.decode_all(cap);
+  if (!e.ok()) return e;
+  const AudioBuffer& pcm = dec.buffer();
+  if (pcm.samples.empty() || pcm.channels <= 0 || pcm.sample_rate <= 0)
+    return Error::make(ErrorCode::MediaDecodeFailed, "no audio samples", path);
+  out.sample_rate = pcm.sample_rate;
+  out.channels = std::min(pcm.channels, 2);
+  out.samples.clear();
+  if (pcm.channels <= 2) {
+    out.samples = pcm.samples;
+  } else {
+    const size_t frames = pcm.samples.size() / static_cast<size_t>(pcm.channels);
+    out.samples.resize(frames * static_cast<size_t>(out.channels));
+    for (size_t i = 0; i < frames; ++i)
+      for (int c = 0; c < out.channels; ++c)
+        out.samples[i * static_cast<size_t>(out.channels) + static_cast<size_t>(c)] =
+            pcm.samples[i * static_cast<size_t>(pcm.channels) + static_cast<size_t>(c)];
+  }
+  return Error::success();
+}
+
 Error separate_stems(const StemAudio& in, StemAudio& vocals, StemAudio& instrumental,
                      const StemSeparationOptions& opt) {
   if (in.channels != 1 && in.channels != 2)
@@ -372,7 +416,8 @@ Error separate_stems(const StemAudio& in, StemAudio& vocals, StemAudio& instrume
 Error separate_voice_file(const std::string& input_path, const std::string& out_dir,
                           StemSeparationResult* result, const StemSeparationOptions& opt) {
   StemAudio in;
-  Error e = read_wav_file(input_path, in);
+  // Native WAV read, or the platform decoder for MP3 / M4A / AAC / FLAC / OGG.
+  Error e = decode_audio_file(input_path, in, 300.0);
   if (!e.ok()) return e;
   StemAudio vocals, instrumental;
   e = separate_stems(in, vocals, instrumental, opt);

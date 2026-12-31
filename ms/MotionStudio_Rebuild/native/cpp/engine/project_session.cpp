@@ -555,6 +555,9 @@ std::string ProjectSession::to_json() const {
            << ", \"solo\": " << (u.solo ? "true" : "false");
         if (u.kind != 0 || !u.media_path.empty())
           ss << ", \"kind\": " << u.kind << ", \"media\": \"" << esc(u.media_path) << "\"";
+        if (u.crop_l != 0.f || u.crop_t != 0.f || u.crop_r != 0.f || u.crop_b != 0.f)
+          ss << ", \"cl\": " << u.crop_l << ", \"ct\": " << u.crop_t << ", \"cr\": " << u.crop_r
+             << ", \"cb\": " << u.crop_b;
         if (!u.mesh_path.empty())
           ss << ", \"mesh\": {\"path\": \"" << esc(u.mesh_path) << "\", \"verts\": " << u.mesh_vertices
              << ", \"faces\": " << u.mesh_faces << ", \"min\": [" << u.mesh_min[0] << ", "
@@ -617,8 +620,12 @@ std::string ProjectSession::to_json() const {
     ss << "\"shading_mode\": " << u.shading_mode << ", \"orbit_yaw\": " << u.orbit_yaw
        << ", \"orbit_pitch\": " << u.orbit_pitch << ", \"camera_fov\": " << u.camera_fov
        << ", \"master_gain_db\": " << u.master_gain_db
-       << ", \"audio_tone\": " << (u.audio_tone ? "true" : "false")
-       << ", \"node_seq\": " << u.node_seq << ", \"nodes\": [";
+       << ", \"audio_tone\": " << (u.audio_tone ? "true" : "false") << ", \"beats\": [";
+    for (size_t bi = 0; bi < u.beats.size(); ++bi) {
+      if (bi) ss << ", ";
+      ss << u.beats[bi];
+    }
+    ss << "], \"node_seq\": " << u.node_seq << ", \"nodes\": [";
     for (size_t ni = 0; ni < u.nodes.size(); ++ni) {
       const UiNodeState& n = u.nodes[ni];
       if (ni) ss << ", ";
@@ -850,6 +857,10 @@ Error ProjectSession::load_from_json(const std::string& json) {
           u.solo = uio.find("\"solo\": true") != std::string::npos;
           u.kind = static_cast<int>(extract_number(uio, "kind", u.kind));
           u.media_path = extract_string(uio, "media");
+          u.crop_l = static_cast<float>(extract_number(uio, "cl", u.crop_l));
+          u.crop_t = static_cast<float>(extract_number(uio, "ct", u.crop_t));
+          u.crop_r = static_cast<float>(extract_number(uio, "cr", u.crop_r));
+          u.crop_b = static_cast<float>(extract_number(uio, "cb", u.crop_b));
           const std::string mo = extract_object(uio, "mesh");
           if (!mo.empty()) {
             u.mesh_path = extract_string(mo, "path");
@@ -924,6 +935,26 @@ Error ProjectSession::load_from_json(const std::string& json) {
       u.camera_fov = std::clamp(static_cast<int>(extract_number(uio, "camera_fov", 45)), 20, 90);
       u.master_gain_db = static_cast<float>(extract_number(uio, "master_gain_db", 0));
       u.audio_tone = uio.find("\"audio_tone\": true") != std::string::npos;
+      {
+        // Timeline beat markers (seconds): flat number array, may be absent.
+        const auto bp = uio.find("\"beats\"");
+        const auto open = bp == std::string::npos ? std::string::npos : uio.find('[', bp);
+        const auto close = open == std::string::npos ? std::string::npos : uio.find(']', open);
+        if (open != std::string::npos && close != std::string::npos) {
+          std::string nums = uio.substr(open + 1, close - open - 1) + ",";
+          std::string cur;
+          for (char ch : nums) {
+            if (ch == ',') {
+              if (!cur.empty()) {
+                u.beats.push_back(static_cast<float>(std::atof(cur.c_str())));
+                cur.clear();
+              }
+            } else if (ch != ' ' && ch != '\n' && ch != '\t') {
+              cur.push_back(ch);
+            }
+          }
+        }
+      }
       u.node_seq = static_cast<int>(extract_number(uio, "node_seq", 0));
       for (const auto& no : array_objects(uio, "nodes")) {
         UiNodeState n;

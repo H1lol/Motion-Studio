@@ -110,7 +110,14 @@ void draw_image_layers(App& app, DrawList& dl, const Rect& canvas) {
     const float sc = std::clamp(app.eval_prop(i, static_cast<int>(Prop::Scale), t) / 100.f, 0.01f, 10.f);
     const float dx = app.eval_prop(i, static_cast<int>(Prop::X), t) * px;
     const float dy = app.eval_prop(i, static_cast<int>(Prop::Y), t) * px;
-    const float aspect = static_cast<float>(img->width) / static_cast<float>(img->height);
+    // Crop (fractions of the source image) -> visible source rectangle.
+    const float cl = std::clamp(l.crop_l, 0.f, 0.45f), cr = std::clamp(l.crop_r, 0.f, 0.45f);
+    const float ct = std::clamp(l.crop_t, 0.f, 0.45f), cb = std::clamp(l.crop_b, 0.f, 0.45f);
+    const float uv_x = cl, uv_y = ct;
+    const float uv_w = std::max(0.05f, 1.f - cl - cr);
+    const float uv_h = std::max(0.05f, 1.f - ct - cb);
+    const float aspect = (static_cast<float>(img->width) * uv_w) /
+                         std::max(1.f, static_cast<float>(img->height) * uv_h);
     float iw = canvas.w, ih = canvas.w / aspect;
     if (ih > canvas.h) {
       ih = canvas.h;
@@ -118,9 +125,10 @@ void draw_image_layers(App& app, DrawList& dl, const Rect& canvas) {
     }
     iw *= sc;
     ih *= sc;
+    const float rot = app.eval_prop(i, static_cast<int>(Prop::Rotation), t);
     const Rect r{canvas.cx() + dx - iw * 0.5f, canvas.cy() + dy - ih * 0.5f, iw, ih};
     dl.push_clip(canvas);
-    dl.image(r, l.media_path, 0.f, op);
+    dl.image(r, l.media_path, 0.f, op, rot, uv_x, uv_y, uv_w, uv_h);
     dl.pop_clip();
   }
 }

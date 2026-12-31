@@ -19,8 +19,15 @@ without shipping a neural model.
 - App flow: Import a PNG / JPEG / BMP / TGA / WebP. The cutout is saved next to
   the source as `<name>_cutout.png` and arrives as an image layer on the
   timeline (top). Image layers draw over the viewer frame with their X / Y /
-  scale / opacity keys. The layer record stores `kind = 1` and the cutout path
-  in `layer_ui`, so save, open and undo keep it.
+  scale / opacity / **rotation** keys. The layer record stores `kind = 1`, the
+  cutout path and the crop values in `layer_ui`, so save, open and undo keep
+  them.
+- Cropping: select an image layer and open the inspector (Adjust). Under the
+  five transform rows there are four crop sliders: Crop L, Crop T, Crop R,
+  Crop B (0 .. 45 % inset of the source image). The viewer shows only the kept
+  part, keeps its aspect, and rotation turns it about its centre. One side of
+  an axis keeps 10 % of the picture minimum. `0..0.45` fractions live in
+  `Layer::crop_l/t/r/b` (draw command uv rectangle in the software renderer).
 - Limits: a colour/region matte, not a neural network. It works best on a
   subject against a fairly even background; a busy photo background needs a
   segmentation model behind the same call.
@@ -38,14 +45,35 @@ without shipping a neural model.
   harmonic mask. Vocal mask = centre ratio x harmonic mask. The instrumental
   stem is `original - vocals`, so the stems always add back to the input.
   Mono clips use the harmonic mask alone.
-- App flow: Import a WAV in the Audio workspace (or from Home). Tap
-  **Split Vocals + Music** on the audio layer card. The split writes
-  `<name>_vocals.wav` and `<name>_instrumental.wav` next to the source and
-  replaces the layer with the two stems. Audio layers store `kind = 2` and the
-  source path in `layer_ui`.
-- Limits: WAV input only today; other containers need a decode step first.
-  This is DSP, not Demucs: centre-panned vocals separate well, mono or
+- App flow: Import a WAV, MP3, M4A, AAC, FLAC or OGG in the Audio workspace
+  (or from Home). Tap **Split Vocals + Music** on the audio layer card. The
+  split writes `<name>_vocals.wav` and `<name>_instrumental.wav` next to the
+  source and replaces the layer with the two stems. Audio layers store
+  `kind = 2` and the source path in `layer_ui`.
+- Input formats: WAV is read natively; MP3 / M4A / AAC / FLAC / OGG are decoded
+  by the platform decoder (MediaCodec on Android, ffmpeg on the desktop)
+  through `ms::decode_audio_file()`. The decoded length is capped at 300 s for
+  the split and 600 s for beat detection.
+- Limits: this is DSP, not Demucs: centre-panned vocals separate well, mono or
   strongly reverberant mixes less well.
+
+## Beat markers (auto and manual)
+
+- Engine: `ms::detect_beats()` and `ms::detect_beats_file()` in
+  `native/cpp/media/beat_detect.cpp` (header `include/ms_beat.hpp`). The onset
+  strength is the rise of the short-time energy envelope; autocorrelation finds
+  the tempo (60 .. 200 BPM), a phase scan finds the first beat, and each beat
+  snaps to a nearby onset peak. It reads the same formats as the stem split.
+- Timeline: beat marks are accent ticks in the ruler. They are snap targets
+  too, so a clip edge or the playhead clamps to a beat when Snap is on.
+- **Auto**: the `Auto` chip in the timeline header analyses the first audio
+  layer with a file and replaces the beat list. The notice shows the beat
+  count and the BPM.
+- **Manual**: move the playhead and tap `+Beat` to add a beat there. Tap it
+  again on the same frame to remove that beat. The chip is lit when a beat is
+  on the playhead.
+- Beat marks live in `ui_state.beats` in the `.msproj` file, so save, open and
+  undo/redo keep them.
 
 ## Tests
 
@@ -57,12 +85,22 @@ without shipping a neural model.
 - stem split of a synthetic stereo mix (centre tones + side-panned tones):
   vocals follow the centre source and reject the music, instrumental the
   other way round, stems sum back to the input; mono path stays finite and
-  sums back; WAV round trip and the file wrapper write both stems.
+  sums back; WAV round trip and the file wrapper write both stems;
+- rotated and cropped image draws: a 90 degree turn puts the red end of a test
+  strip on top, a 50 % centre crop shows green .. blue only;
+- beat detection on a 120 BPM click track (tempo, count, landing on clicks),
+  and silence gives no beats;
+- FLAC, OGG, MP3 and M4A files made with ffmpeg decode, split into stems and
+  (OGG) give beats; skipped when ffmpeg is not available.
 
 ## Not yet done
 
 - No Android device run yet: the phone build and smoke test only run in CI.
+  The Android decoder path for MP3 / M4A / AAC / FLAC / OGG goes through
+  MediaCodec, which has not been run on a device here.
 - `ms::import_media()` is not called for these layers; the engine timeline
   stores them as blank text clips plus the `layer_ui` record.
-- Rotation keys of image cutout layers are not drawn yet (X, Y, scale and
-  opacity are).
+- Cutout rotation turns the image about its centre on screen; the engine
+  text-clip timeline does not rotate these layers itself.
+- Beat marking uses one audio layer (the first in the list); there is no beat
+  grid per clip yet, and no tempo field for effects.

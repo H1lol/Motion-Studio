@@ -120,6 +120,9 @@ struct DrawCmd {
   Colour colour{};
   Colour colour2{};
   float ax = 0.f, ay = 0.f, bx = 0.f, by = 0.f;  // line ends
+  float rotation = 0.f;  // Image: clockwise degrees about the rect centre
+  // Image source rectangle in normalised image coordinates (crop).
+  float uv_x = 0.f, uv_y = 0.f, uv_w = 1.f, uv_h = 1.f;
   std::string text;
   std::string image;          // built-in image name for CmdType::Image ("logo")
   float size = 12.f;          // font pixel height (after fs() scale)
@@ -146,8 +149,12 @@ class DrawList {
   void ring(float cx, float cy, float r, float thickness, Colour c);
   void line(float x1, float y1, float x2, float y2, Colour c, float width = 1.f);
   void glow(float cx, float cy, float radius, Colour c);
-  /** Draws built-in image `name` (see ui_image) inside `r`, rounded and faded. */
-  void image(Rect r, const std::string& name, float radius = 0.f, float opacity = 1.f);
+  /** Draws built-in image `name` (see ui_image) inside `r`, rounded, faded,
+   *  turned `rotation` degrees clockwise about the centre, showing the source
+   *  rectangle (uv_x, uv_y, uv_w, uv_h) in normalised image coordinates. */
+  void image(Rect r, const std::string& name, float radius = 0.f, float opacity = 1.f,
+             float rotation = 0.f, float uv_x = 0.f, float uv_y = 0.f, float uv_w = 1.f,
+             float uv_h = 1.f);
   void push_clip(Rect r);
   void pop_clip();
 
@@ -251,6 +258,8 @@ struct Layer {
   // 2 = audio clip. `media_path` is the cutout PNG or the audio file.
   int kind = 0;
   std::string media_path;
+  // Crop of an image layer, as fractions of the source image (0 .. 0.45 each).
+  float crop_l = 0.f, crop_t = 0.f, crop_r = 0.f, crop_b = 0.f;
   std::array<std::vector<Keyframe>, static_cast<size_t>(Prop::Count)> keys;
   // 3D stage properties (3D workspace).
   float z = 0.f;         // depth, px
@@ -425,6 +434,8 @@ enum Action : int {
   ActLayerRippleDelete, // param = layer index or -1 for the selected layer
   ActLayerSplit,        // param = layer index or -1; split at the playhead
   ActTlSnap,            // toggle magnetic snapping on the timeline
+  ActBeatAdd,           // add / remove a beat marker at the playhead
+  ActBeatsAuto,         // mark beats from the first audio layer's file
   ActInspectorToggle,   // show / hide the inspector in the dock
   ActInspectorReset,    // reset the selected layer transform at the playhead
   ActPropKey,           // param = Prop index; toggle a keyframe at the playhead
@@ -512,6 +523,7 @@ class App {
   bool tl_snap = true;          // magnetic snapping is on (clip edges, playhead, ends)
   bool tl_snap_active = false;  // a dragged edge is held by a snap target right now
   float tl_snap_time = 0.f;     // time of the snap target, for the guide line
+  std::vector<float> beats;     // beat markers, composition seconds (ascending)
   Rect graph_plot_rect{};
   float graph_origin_x = 0.f;  // x of time 0 in the curve plot
   float graph_pps = 0.f;       // curve plot pixels per second
@@ -530,6 +542,7 @@ class App {
   Rect insp_rect{};              // inspector dock rect while it shows
   float insp_row_y = 0.f;        // top of the first transform row
   float insp_row_h = 40.f;
+  int insp_row_count = 5;        // transform rows + crop rows (image layers)
   Rect insp_slider_rect{};       // x range and row block of the slider tracks
   int clip_menu_layer = -1;      // layer index while the clip menu is open
   float clip_menu_x = 0.f;       // finger position that opened the menu
@@ -650,6 +663,8 @@ class App {
   /** True while an inspector slider is being dragged. */
   bool insp_drag_active() const { return insp_drag_; }
   int insp_drag_prop() const { return insp_drag_prop_; }
+  /** Crop slider (0 left, 1 top, 2 right, 3 bottom) under drag, or -1. */
+  int insp_drag_crop() const { return insp_drag_crop_; }
 
   /** Writes a property value: updates the key at the playhead or adds one. */
   void set_prop_value(int layer_index, int prop, float value);
@@ -732,6 +747,7 @@ class App {
   // Inspector slider gesture.
   bool insp_drag_ = false;
   int insp_drag_prop_ = -1;
+  int insp_drag_crop_ = -1;
   // Workspace slider drag (index in ws_sliders) and page scroll.
   bool ws_drag_slide_ = false;
   int ws_drag_slider_ = -1;

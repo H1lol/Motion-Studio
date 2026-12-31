@@ -269,9 +269,14 @@ void layout_inspector(App& app, DrawList& dl, const Theme& t, float w, float h, 
   }
 
   // ----------------------------------------------------------------- rows ---
-  const float row_h = std::clamp((bottom - rows_top) / 5.f, 24.f, 42.f);
+  // Image layers get four extra crop rows under the five transform rows.
+  const bool image_layer = has_layer && app.layers[app.selected_layer].kind == 1;
+  const int crop_rows = image_layer ? 4 : 0;
+  const int row_count = 5 + crop_rows;
+  const float row_h = std::clamp((bottom - rows_top) / static_cast<float>(row_count), 20.f, 42.f);
   app.insp_row_y = rows_top;
   app.insp_row_h = row_h;
+  app.insp_row_count = row_count;
 
   if (!has_layer) {
     app.insp_slider_rect = {};
@@ -287,7 +292,7 @@ void layout_inspector(App& app, DrawList& dl, const Theme& t, float w, float h, 
   const float right_pad = 10.f;
   const float track_x = label_x + label_w;
   const float track_w = std::max(24.f, w - right_pad - value_w - 8.f - track_x);
-  app.insp_slider_rect = {track_x, rows_top, track_w, 5.f * row_h};
+  app.insp_slider_rect = {track_x, rows_top, track_w, static_cast<float>(row_count) * row_h};
 
   const Colour amber = hex(0xf59e0b);
   const Colour track_bg = t.dark ? white(0.10f) : with_alpha(t.border_strong, 0.45f);
@@ -329,8 +334,36 @@ void layout_inspector(App& app, DrawList& dl, const Theme& t, float w, float h, 
             keyed || dragging ? t.accent : t.text, FontRole::Mono, Align::Right,
             TextAnchor::Middle, 1.f);
 
-    if (p + 1 < static_cast<int>(Prop::Count))
+    if (p + 1 < static_cast<int>(Prop::Count) || crop_rows > 0)
       dl.line(label_x, ry + row_h - 0.5f, w - 8.f, ry + row_h - 0.5f, t.line_soft, 1.f);
+  }
+
+  // Crop rows (image layers only): left, top, right, bottom inset in percent.
+  if (image_layer) {
+    static const char* const kCropLabels[4] = {"Crop L", "Crop T", "Crop R", "Crop B"};
+    const Layer& sl = app.layers[app.selected_layer];
+    const float crop_vals[4] = {sl.crop_l, sl.crop_t, sl.crop_r, sl.crop_b};
+    for (int c = 0; c < 4; ++c) {
+      const float ry = rows_top + static_cast<float>(static_cast<int>(Prop::Count) + c) * row_h;
+      const float cy = ry + row_h * 0.5f;
+      const bool dragging = app.insp_drag_active() && app.insp_drag_crop() == c;
+      if (dragging) dl.round_rect({0, ry, w, row_h}, 0.f, with_alpha(t.accent, 0.07f));
+      dl.text({label_x, ry, label_w, row_h}, kCropLabels[c], fs(10.f), t.text_muted,
+              FontRole::Medium, Align::Left, TextAnchor::Middle, 1.f);
+      const float frac = std::clamp(crop_vals[c] / 0.45f, 0.f, 1.f);
+      const float fx = track_x + frac * track_w;
+      dl.round_rect({track_x, cy - 2.f, track_w, 4.f}, 2.f, track_bg);
+      if (frac > 0.004f)
+        dl.round_rect({track_x, cy - 2.f, std::max(4.f, frac * track_w), 4.f}, 2.f, t.accent);
+      dl.circle(fx, cy, 6.f, t.accent);
+      dl.circle(fx, cy, 2.4f, t.panel);
+      char buf[24];
+      std::snprintf(buf, sizeof(buf), "%d%%", static_cast<int>(std::lround(frac * 45.f)));
+      dl.text({w - right_pad - value_w, ry, value_w, row_h}, buf, fs(10.f),
+              dragging ? t.accent : t.text, FontRole::Mono, Align::Right, TextAnchor::Middle, 1.f);
+      if (c + 1 < 4)
+        dl.line(label_x, ry + row_h - 0.5f, w - 8.f, ry + row_h - 0.5f, t.line_soft, 1.f);
+    }
   }
 }
 

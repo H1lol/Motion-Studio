@@ -40,6 +40,7 @@ set(MS_CORE_SOURCES
   media/image_io.cpp
   media/bg_remove.cpp
   media/voice_separator.cpp
+  media/beat_detect.cpp
   media/timeline_player.cpp
   media/export_engine.cpp
   media/mlt_timeline.cpp

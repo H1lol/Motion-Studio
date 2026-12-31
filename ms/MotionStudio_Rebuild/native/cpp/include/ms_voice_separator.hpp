@@ -43,6 +43,13 @@ Error separate_stems(const StemAudio& in, StemAudio& vocals, StemAudio& instrume
 /** Reads a RIFF/WAVE file (PCM 8/16/24/32, 32-bit float, extensible). */
 Error read_wav_file(const std::string& path, StemAudio& out);
 
+/**
+ * Decodes an audio file into float PCM. WAV is read natively; MP3, M4A, AAC,
+ * FLAC, OGG and other containers go through the platform decoder (MediaCodec
+ * on Android, ffmpeg on the desktop). `max_seconds` caps the decoded length.
+ */
+Error decode_audio_file(const std::string& path, StemAudio& out, double max_seconds = 300.0);
+
 /** Writes 16-bit PCM RIFF/WAVE. */
 Error write_wav_file(const std::string& path, const StemAudio& in);
 
@@ -55,8 +62,9 @@ struct StemSeparationResult {
 };
 
 /**
- * Splits a WAV file into `<stem>_vocals.wav` and `<stem>_instrumental.wav`
- * in `out_dir` (next to the input when `out_dir` is empty).
+ * Splits an audio file (WAV, MP3, M4A, AAC, FLAC, OGG) into
+ * `<stem>_vocals.wav` and `<stem>_instrumental.wav` in `out_dir` (next to the
+ * input when `out_dir` is empty).
  */
 Error separate_voice_file(const std::string& input_path, const std::string& out_dir,
                           StemSeparationResult* result,

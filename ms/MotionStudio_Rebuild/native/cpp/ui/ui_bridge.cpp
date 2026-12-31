@@ -1,4 +1,5 @@
 #include "ui_bridge.hpp"
+#include "ms_audio_playback.hpp"
 #include "ms_bg_remove.hpp"
 #include "ms_clip_motion.hpp"
 #include "ms_image_io.hpp"
@@ -213,6 +214,7 @@ void sync_ui(App& app) {
   s.camera_fov = app.camera_fov;
   s.master_gain_db = app.master_gain_db;
   s.audio_tone = app.audio_tone;
+  s.beats = app.beats;
   s.node_seq = BridgeAccess::node_seq(app);
   for (const GraphNode& n : app.nodes) {
     UiNodeState u;
@@ -253,6 +255,10 @@ void pull_ui(App& app) {
   app.camera_fov = std::clamp(s.camera_fov, 20, 90);
   app.master_gain_db = std::clamp(s.master_gain_db, -36.f, 12.f);
   app.audio_tone = s.audio_tone;
+  app.beats.clear();
+  for (float b : s.beats)
+    if (std::isfinite(b) && b >= 0.f) app.beats.push_back(b);
+  std::sort(app.beats.begin(), app.beats.end());
   // An old document has no ui_state nodes: keep the seeded default graph.
   if (!s.nodes.empty()) {
     std::vector<GraphNode> nodes;
@@ -460,6 +466,10 @@ void sync_clips(App& app) {
     u.solo = l.solo;
     u.kind = std::clamp(l.kind, 0, 2);
     u.media_path = l.media_path;
+    u.crop_l = std::clamp(l.crop_l, 0.f, 0.45f);
+    u.crop_t = std::clamp(l.crop_t, 0.f, 0.45f);
+    u.crop_r = std::clamp(l.crop_r, 0.f, 0.45f);
+    u.crop_b = std::clamp(l.crop_b, 0.f, 0.45f);
     track->clips.push_back(std::move(c));
   }
   ps.mark_dirty();
@@ -569,6 +579,10 @@ void pull_layers(App& app, float inv) {
       l.solo = u.solo;
       l.kind = std::clamp(u.kind, 0, 2);
       l.media_path = u.media_path;
+      l.crop_l = std::clamp(u.crop_l, 0.f, 0.45f);
+      l.crop_t = std::clamp(u.crop_t, 0.f, 0.45f);
+      l.crop_r = std::clamp(u.crop_r, 0.f, 0.45f);
+      l.crop_b = std::clamp(u.crop_b, 0.f, 0.45f);
       out.push_back(std::move(l));
     }
   }
@@ -650,6 +664,7 @@ void bridge_new_app_project(App& app) {
   app.project_dirty = false;
   app.bridge_notice.clear();
   app.current_time = 0.f;
+  app.beats.clear();
   sync_clips(app);
   sync_grade(app);
   app.needs_frame = true;
@@ -993,6 +1008,12 @@ bool bridge_import_audio(App& app, const std::string& path) {
       seconds = static_cast<float>(frames) / static_cast<float>(probe.sample_rate);
     }
   }
+  if (seconds <= 0.f) {
+    // MP3 / M4A / AAC / FLAC / OGG: ask the decoder for the duration (cheap).
+    AudioDecoderFFmpeg dec;
+    if (dec.open(path, 48000, 2).ok() && dec.info().duration > 0.0)
+      seconds = static_cast<float>(dec.info().duration);
+  }
   bridge_push_undo(app);
   Layer l;
   l.name = file_stem(path);
@@ -1016,7 +1037,7 @@ bool bridge_import_audio(App& app, const std::string& path) {
   app.open_path.clear();
   bridge_sync(app);
   app.project_dirty = true;
-  app.bridge_notice = "Imported audio \xC2\xB7 tap Split Vocals to separate stems";
+  app.bridge_notice = "Imported audio \xC2\xB7 tap Split Vocals or Auto beats";
   app.needs_frame = true;
   return true;
 }

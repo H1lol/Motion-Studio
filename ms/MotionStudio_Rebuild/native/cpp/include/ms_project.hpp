@@ -48,6 +48,8 @@ struct ClipUiState {
   // Media layer kind (0 text, 1 image cutout, 2 audio) and its source file.
   int kind = 0;
   std::string media_path;
+  // Crop of an image layer, as fractions of the source image.
+  float crop_l = 0.f, crop_t = 0.f, crop_r = 0.f, crop_b = 0.f;
 };
 
 struct ClipInfo {
@@ -197,6 +199,7 @@ struct UiDocState {
   int camera_fov = 45;
   float master_gain_db = 0.f;
   bool audio_tone = false;
+  std::vector<float> beats;  // timeline beat markers, seconds
   int node_seq = 0;
   std::vector<UiNodeState> nodes;
   std::vector<UiEdgeState> edges;

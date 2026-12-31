@@ -247,29 +247,60 @@ void paint_text(const DrawCmd& c, Target& tg) {
 void paint_image(const DrawCmd& c, Target& tg) {
   const std::shared_ptr<const UiImage> img = ui_image(c.image);
   if (!img || img->width <= 0 || img->height <= 0 || c.rect.w <= 0.f || c.rect.h <= 0.f) return;
-  int x0, y0, x1, y1;
-  tg.bounds(c.rect, x0, y0, x1, y1);
   const float hw = c.rect.w * 0.5f, hh = c.rect.h * 0.5f;
   const float cx = c.rect.cx(), cy = c.rect.cy();
+  const float opacity = c.colour.a;
+  const float uvx = std::clamp(c.uv_x, 0.f, 1.f), uvy = std::clamp(c.uv_y, 0.f, 1.f);
+  const float uvw = std::clamp(c.uv_w, 0.001f, 1.f - uvx);
+  const float uvh = std::clamp(c.uv_h, 0.001f, 1.f - uvy);
+  const bool rotated = std::fabs(c.rotation) > 1e-3f;
+  const bool cropped = uvx > 1e-4f || uvy > 1e-4f || uvw < 1.f - 1e-4f || uvh < 1.f - 1e-4f;
 
-  // Pick the largest mip that still covers the on-screen size.
+  // Pick the largest mip that still covers the on-screen size (plain full
+  // images only; rotated or cropped draws sample level 0).
   int mw = img->width, mh = img->height;
   const uint8_t* sp = img->rgba.data();
-  for (const UiImage::Mip& m : img->mips) {
-    if (m.w < c.rect.w || m.h < c.rect.h) break;
-    mw = m.w;
-    mh = m.h;
-    sp = m.rgba.data();
+  if (!rotated && !cropped) {
+    for (const UiImage::Mip& m : img->mips) {
+      if (m.w < c.rect.w || m.h < c.rect.h) break;
+      mw = m.w;
+      mh = m.h;
+      sp = m.rgba.data();
+    }
   }
-  const float sx = mw / c.rect.w, sy = mh / c.rect.h;
-  const float opacity = c.colour.a;
+
+  // Bounds of the (rotated) quad on screen.
+  Rect box = c.rect;
+  float cs = 1.f, sn = 0.f;
+  if (rotated) {
+    const float rad = c.rotation * 3.14159265358979f / 180.f;
+    cs = std::cos(rad);
+    sn = std::sin(rad);
+    const float ew = std::fabs(hw * cs) + std::fabs(hh * sn);
+    const float eh = std::fabs(hw * sn) + std::fabs(hh * cs);
+    box = {cx - ew, cy - eh, ew * 2.f, eh * 2.f};
+  }
+  int x0, y0, x1, y1;
+  tg.bounds(box, x0, y0, x1, y1);
   for (int y = y0; y < y1; ++y) {
     for (int x = x0; x < x1; ++x) {
       if (!tg.visible(x, y)) continue;
-      const float cov = clamp01(0.5f - sd_round_box(x + 0.5f - cx, y + 0.5f - cy, hw, hh, c.radius));
+      float lx = x + 0.5f - cx, ly = y + 0.5f - cy;
+      if (rotated) {
+        // Inverse of the clockwise screen rotation (y points down).
+        const float rx = lx * cs + ly * sn;
+        const float ry = -lx * sn + ly * cs;
+        lx = rx;
+        ly = ry;
+      }
+      if (std::fabs(lx) >= hw || std::fabs(ly) >= hh) continue;
+      const float cov = clamp01(0.5f - sd_round_box(lx, ly, hw, hh, c.radius));
       if (cov <= 0.f) continue;
-      const float u = std::min(std::max((x + 0.5f - c.rect.x) * sx - 0.5f, 0.f), static_cast<float>(mw - 1));
-      const float v = std::min(std::max((y + 0.5f - c.rect.y) * sy - 0.5f, 0.f), static_cast<float>(mh - 1));
+      // Position inside the visible source rectangle -> source pixel.
+      const float nx = (lx + hw) / c.rect.w;
+      const float ny = (ly + hh) / c.rect.h;
+      const float u = std::min(std::max((uvx + nx * uvw) * mw - 0.5f, 0.f), static_cast<float>(mw - 1));
+      const float v = std::min(std::max((uvy + ny * uvh) * mh - 0.5f, 0.f), static_cast<float>(mh - 1));
       const int ux = static_cast<int>(u), vy = static_cast<int>(v);
       const int ux1 = std::min(ux + 1, mw - 1), vy1 = std::min(vy + 1, mh - 1);
       const float fx = u - ux, fy = v - vy;
