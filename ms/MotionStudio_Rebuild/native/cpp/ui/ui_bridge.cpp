@@ -88,6 +88,7 @@ CurveInterp to_engine_interp(Interp i) {
     case Interp::EaseOut: return CurveInterp::EaseOut;
     case Interp::Bezier: return CurveInterp::Bezier;
     case Interp::Hold: return CurveInterp::Hold;
+    case Interp::EaseInOut: return CurveInterp::EaseInOut;
   }
   return CurveInterp::Linear;
 }
@@ -98,7 +99,7 @@ Interp from_engine_interp(CurveInterp i) {
     case CurveInterp::Hold: return Interp::Hold;
     case CurveInterp::EaseIn: return Interp::EaseIn;
     case CurveInterp::EaseOut: return Interp::EaseOut;
-    case CurveInterp::EaseInOut: return Interp::Bezier;
+    case CurveInterp::EaseInOut: return Interp::EaseInOut;
     case CurveInterp::Bezier: return Interp::Bezier;
   }
   return Interp::Linear;

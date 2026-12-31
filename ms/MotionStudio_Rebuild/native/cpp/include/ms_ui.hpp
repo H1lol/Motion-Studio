@@ -227,7 +227,7 @@ enum class Workspace : uint8_t {
 };
 
 /** Keyframe interpolation modes (same names as the web editor). */
-enum class Interp : uint8_t { Linear = 0, EaseIn, EaseOut, Bezier, Hold };
+enum class Interp : uint8_t { Linear = 0, EaseIn, EaseOut, Bezier, Hold, EaseInOut };
 
 /** Layer properties that can carry keyframes (curve editor tabs). */
 enum class Prop : uint8_t { X = 0, Y, Scale, Rotation, Opacity, Count };
@@ -436,6 +436,7 @@ enum Action : int {
   ActTlSnap,            // toggle magnetic snapping on the timeline
   ActBeatAdd,           // add / remove a beat marker at the playhead
   ActBeatsAuto,         // mark beats from the selected audio layer's file
+  ActBeatPulse,         // add scale keys on the selected layer at every beat
   ActInspectorToggle,   // show / hide the inspector in the dock
   ActInspectorReset,    // reset the selected layer transform at the playhead
   ActPropKey,           // param = Prop index; toggle a keyframe at the playhead

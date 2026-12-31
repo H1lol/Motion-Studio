@@ -94,6 +94,23 @@ without shipping a neural model.
 - FLAC, OGG, MP3 and M4A files made with ffmpeg decode, split into stems and
   (OGG) give beats; skipped when ffmpeg is not available.
 
+## Beat pulse, Smooth easing and layer effects on cutouts
+
+- **Pulse** (timeline header, next to the beat chips): shows when a layer is
+  selected and at least one beat mark exists. One tap replaces the layer's
+  Scale track with a pop on every beat inside the clip: 100 at the beat
+  (Ease Out), 116 ten hundredths of a second later (Ease In), back to 100 after
+  0.3 s. The notice says how many beats got a pop. Undo brings the old Scale
+  track back.
+- **Smooth easing** (graph editor, sixth interpolation chip): the engine's
+  Ease In-Out curve (quadratic in, quadratic out). It saves and loads through
+  the engine curve like the other modes.
+- **Effect stack on cutout layers**: the viewer bakes the enabled effects of an
+  image layer into a copy of its picture before drawing it. Glow, Blur,
+  Bright / Contrast, Saturation, Hue Shift, Vignette, Film Grain and Pixelate
+  now change a cutout on screen, in stack order. The copy is cached per source
+  image and remade when an effect parameter changes.
+
 ## Not yet done
 
 - No Android device run yet: the phone build and smoke test only run in CI.

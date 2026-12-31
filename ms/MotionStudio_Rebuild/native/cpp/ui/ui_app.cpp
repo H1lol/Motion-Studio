@@ -1282,7 +1282,7 @@ void App::dispatch(int action, int param) {
       break;
     case ActGraphMode:
       if (selected_layer >= 0 && selected_layer < static_cast<int>(layers.size()) &&
-          selected_key >= 0 && param >= 0 && param < 5) {
+          selected_key >= 0 && param >= 0 && param < 6) {
         auto& track = layers[static_cast<size_t>(selected_layer)]
                           .keys[static_cast<size_t>(graph_prop)];
         if (selected_key < static_cast<int>(track.size())) {
@@ -1436,6 +1436,51 @@ void App::dispatch(int action, int param) {
       std::snprintf(abuf, sizeof(abuf), "Marked %d beats at %.0f BPM", static_cast<int>(beats.size()),
                     res.bpm);
       bridge_notice = abuf;
+      break;
+    }
+    case ActBeatPulse: {
+      // Beat pulse: give the selected layer a scale pop on every beat mark
+      // inside its clip. Replaces the Scale track so a second tap does not
+      // stack keys on top of the first.
+      if (selected_layer < 0 || selected_layer >= static_cast<int>(layers.size())) break;
+      if (beats.empty()) break;
+      Layer& l = layers[static_cast<size_t>(selected_layer)];
+      const float s0 = l.start, s1 = l.start + l.duration;
+      std::vector<Keyframe> track;
+      auto add = [&](float tm, float v, Interp i) {
+        tm = std::clamp(tm, s0, s1);
+        for (Keyframe& k : track)
+          if (std::fabs(k.time - tm) <= 1e-3f) { k.value = v; k.interp = i; return; }
+        Keyframe k;
+        k.time = tm;
+        k.value = v;
+        k.interp = i;
+        track.push_back(k);
+      };
+      add(s0, 100.f, Interp::Linear);
+      int n = 0;
+      for (float b : beats) {
+        if (b < s0 - 1e-3f || b > s1 - 1e-3f) continue;
+        add(b, 100.f, Interp::EaseOut);
+        add(b + 0.10f, 116.f, Interp::EaseIn);
+        add(b + 0.30f, 100.f, Interp::Linear);
+        ++n;
+      }
+      if (n == 0) {
+        bridge_notice = "No beat marks inside this layer.";
+        break;
+      }
+      add(s1, 100.f, Interp::Linear);
+      std::sort(track.begin(), track.end(),
+                [](const Keyframe& a, const Keyframe& b) { return a.time < b.time; });
+      bridge_push_undo(*this);
+      l.keys[static_cast<size_t>(Prop::Scale)] = std::move(track);
+      selected_key = -1;
+      graph_prop = static_cast<int>(Prop::Scale);
+      bridge_sync(*this);
+      char pbuf[96];
+      std::snprintf(pbuf, sizeof(pbuf), "Pulse on %d beat%s", n, n == 1 ? "" : "s");
+      bridge_notice = pbuf;
       break;
     }
     case ActExprMenu:

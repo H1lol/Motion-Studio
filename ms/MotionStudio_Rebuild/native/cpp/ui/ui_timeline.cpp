@@ -73,6 +73,8 @@ float ease_t(Interp mode, float u) {
       return 1.f - (1.f - u) * (1.f - u);
     case Interp::Bezier:
       return u * u * (3.f - 2.f * u);
+    case Interp::EaseInOut:
+      return u < 0.5f ? 2.f * u * u : 1.f - 2.f * (1.f - u) * (1.f - u);
     case Interp::Hold:
       return 0.f;
   }
@@ -319,10 +321,19 @@ void layout_timeline(App& app, DrawList& dl, const Theme& t, float w, float h, f
   const float bcs = fs(9.5f);
   const float auto_tw = dl.text_width("Auto", bcs, FontRole::Semibold);
   const float add_tw = dl.text_width("+Beat", bcs, FontRole::Semibold);
-  const float auto_w = auto_tw + 16.f, add_w = add_tw + 16.f;
+  const float pulse_tw = dl.text_width("Pulse", bcs, FontRole::Semibold);
+  const float auto_w = auto_tw + 16.f, add_w = add_tw + 16.f, pulse_w = pulse_tw + 16.f;
   const Rect add_chip{plus_x - 6.f - add_w, top + (head_h - 26.f) * 0.5f, add_w, 26.f};
   const Rect auto_chip{add_chip.x - 4.f - auto_w, add_chip.y, auto_w, 26.f};
-  const float chips_left = sel_audio ? auto_chip.x : add_chip.x;
+  // "Pulse" puts scale keys on the selected layer at every beat mark. It shows
+  // only when there is a layer to animate and at least one beat mark.
+  const bool show_pulse = app.selected_layer >= 0 &&
+                          app.selected_layer < static_cast<int>(app.layers.size()) &&
+                          !app.beats.empty();
+  const Rect pulse_chip{(sel_audio ? auto_chip.x : add_chip.x) - 4.f - pulse_w, add_chip.y,
+                        pulse_w, 26.f};
+  const float chips_left =
+      sel_audio ? auto_chip.x : (show_pulse ? pulse_chip.x : add_chip.x);
   bool beat_here = false;
   {
     const float tol = 0.5f / static_cast<float>(std::max(1, app.fps));
@@ -346,6 +357,10 @@ void layout_timeline(App& app, DrawList& dl, const Theme& t, float w, float h, f
   }
   draw_beat_chip(add_chip, "+Beat", add_tw, beat_here);
   app.hits.push_back({{add_chip.x - 3.f, top, add_chip.w + 6.f, head_h}, ActBeatAdd, 0});
+  if (show_pulse) {
+    draw_beat_chip(pulse_chip, "Pulse", pulse_tw, false);
+    app.hits.push_back({{pulse_chip.x - 3.f, top, pulse_chip.w + 6.f, head_h}, ActBeatPulse, 0});
+  }
 
   // Layer count, cut short before the beat chips when the dock is narrow.
   {
@@ -633,7 +648,7 @@ void layout_timeline(App& app, DrawList& dl, const Theme& t, float w, float h, f
 namespace {
 
 const char* kPropLabels[] = {"X", "Y", "Scale", "Rotation", "Opacity"};
-const char* kInterpLabels[] = {"Linear", "Ease In", "Ease Out", "Bezier", "Hold"};
+const char* kInterpLabels[] = {"Linear", "Ease In", "Ease Out", "Bezier", "Hold", "Smooth"};
 
 void measure_chips(const DrawList& dl, const char* const* labels, const int* counts, int n,
                    float text_size, float avail, float pad0, float gap0, float* widths,
@@ -771,13 +786,14 @@ void layout_graph(App& app, DrawList& dl, const Theme& t, float w, float h, floa
   const Interp cur_interp = has_key ? track[static_cast<size_t>(app.selected_key)].interp
                                     : Interp::Linear;
   const float mode_s = fs(10.f);
-  float mwidths[5] = {0, 0, 0, 0, 0};
+  const int kModes = 6;
+  float mwidths[6] = {0, 0, 0, 0, 0, 0};
   float mpad = 9.f, mgap = 4.f;
-  measure_chips(dl, kInterpLabels, nullptr, 5, mode_s, w - 24.f, 9.f, 4.f, mwidths, mpad, mgap);
-  float total_m = mgap * 4.f;
-  for (float mw : mwidths) total_m += mw;
+  measure_chips(dl, kInterpLabels, nullptr, kModes, mode_s, w - 24.f, 9.f, 4.f, mwidths, mpad, mgap);
+  float total_m = mgap * static_cast<float>(kModes - 1);
+  for (int i = 0; i < kModes; ++i) total_m += mwidths[i];
   float mx = std::max(12.f, (w - total_m) * 0.5f);
-  for (int i = 0; i < 5; ++i) {
+  for (int i = 0; i < kModes; ++i) {
     const Rect r{mx, mrow_y + (mrow_h - 32.f) * 0.5f, mwidths[i], 32.f};
     const bool active = has_key && static_cast<int>(cur_interp) == i;
     if (active) {

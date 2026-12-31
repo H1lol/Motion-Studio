@@ -93,6 +93,184 @@ std::shared_ptr<const UiImage> layer_image(App& app, const std::string& path) {
   return img;
 }
 
+// ------------------------------------------------- layered image effects ---
+// The cutout images are drawn over the engine frame by this UI. Their effect
+// stack (Compositing workspace) is baked into a copy of the decoded image
+// here, so Glow, Blur, Vignette and the rest show on cutout layers too.
+// Effects that depend on the playhead (none today) would need a time key.
+
+float clampf01(float v) { return v < 0.f ? 0.f : (v > 1.f ? 1.f : v); }
+
+void box_blur(std::vector<float>& px, int w, int h, int radius) {
+  if (radius < 1 || w < 2 || h < 2) return;
+  std::vector<float> tmp(px.size());
+  const float inv = 1.f / static_cast<float>(2 * radius + 1);
+  for (int pass = 0; pass < 2; ++pass) {
+    // Horizontal then vertical; the second pass smooths the box corners.
+    for (int y = 0; y < h; ++y)
+      for (int c = 0; c < 4; ++c) {
+        const size_t row = static_cast<size_t>(y) * static_cast<size_t>(w) * 4;
+        for (int x = 0; x < w; ++x) {
+          float sum = 0.f;
+          for (int k = -radius; k <= radius; ++k) {
+            const int sx = std::min(w - 1, std::max(0, x + k));
+            sum += px[row + static_cast<size_t>(sx) * 4 + static_cast<size_t>(c)];
+          }
+          tmp[row + static_cast<size_t>(x) * 4 + static_cast<size_t>(c)] = sum * inv;
+        }
+      }
+    for (int y = 0; y < h; ++y)
+      for (int x = 0; x < w; ++x) {
+        const size_t di = (static_cast<size_t>(y) * static_cast<size_t>(w) + static_cast<size_t>(x)) * 4;
+        for (int c = 0; c < 4; ++c) {
+          float sum = 0.f;
+          for (int k = -radius; k <= radius; ++k) {
+            const int sy = std::min(h - 1, std::max(0, y + k));
+            sum += tmp[(static_cast<size_t>(sy) * static_cast<size_t>(w) + static_cast<size_t>(x)) * 4 +
+                       static_cast<size_t>(c)];
+          }
+          px[di + static_cast<size_t>(c)] = sum * inv;
+        }
+      }
+  }
+}
+
+/** Runs the enabled effects of a layer over straight-alpha float RGBA pixels. */
+void apply_image_effects(const std::vector<ClipEffect>& fx, std::vector<float>& px, int w, int h) {
+  const size_t n = px.size() / 4;
+  for (const ClipEffect& e : fx) {
+    if (!e.enabled) continue;
+    if (e.id == "blur") {
+      box_blur(px, w, h, std::max(1, static_cast<int>(std::lround(e.p0))));
+    } else if (e.id == "glow") {
+      // Bright pass of the picture, blurred and added back.
+      std::vector<float> glow(px.size());
+      for (size_t i = 0; i < n; ++i) {
+        const float lum = 0.2126f * px[i * 4] + 0.7152f * px[i * 4 + 1] + 0.0722f * px[i * 4 + 2];
+        const float k = clampf01((lum - 0.45f) / 0.55f);
+        glow[i * 4] = px[i * 4] * k;
+        glow[i * 4 + 1] = px[i * 4 + 1] * k;
+        glow[i * 4 + 2] = px[i * 4 + 2] * k;
+        glow[i * 4 + 3] = px[i * 4 + 3] * k;
+      }
+      box_blur(glow, w, h, std::max(1, static_cast<int>(std::lround(e.p1 * 0.5f))));
+      const float amt = clampf01(e.p0) * 1.6f;
+      for (size_t i = 0; i < n; ++i) {
+        px[i * 4] = clampf01(px[i * 4] + glow[i * 4] * amt);
+        px[i * 4 + 1] = clampf01(px[i * 4 + 1] + glow[i * 4 + 1] * amt);
+        px[i * 4 + 2] = clampf01(px[i * 4 + 2] + glow[i * 4 + 2] * amt);
+      }
+    } else if (e.id == "brightness_contrast") {
+      for (size_t i = 0; i < n; ++i)
+        for (int c = 0; c < 3; ++c)
+          px[i * 4 + static_cast<size_t>(c)] =
+              clampf01((px[i * 4 + static_cast<size_t>(c)] - 0.5f) * e.p1 + 0.5f + e.p0);
+    } else if (e.id == "saturation") {
+      for (size_t i = 0; i < n; ++i) {
+        const float lum = 0.2126f * px[i * 4] + 0.7152f * px[i * 4 + 1] + 0.0722f * px[i * 4 + 2];
+        for (int c = 0; c < 3; ++c) {
+          const float v = lum + (px[i * 4 + static_cast<size_t>(c)] - lum) * e.p0;
+          px[i * 4 + static_cast<size_t>(c)] = clampf01(v);
+        }
+      }
+    } else if (e.id == "hue_shift") {
+      const float a = e.p0 * 3.14159265f / 180.f;
+      const float cs = std::cos(a), sn = std::sin(a);
+      // Hue rotation matrix (same as the CSS hue-rotate filter).
+      const float m[9] = {0.213f + cs * 0.787f - sn * 0.213f, 0.715f - cs * 0.715f - sn * 0.715f,
+                          0.072f - cs * 0.072f + sn * 0.928f,
+                          0.213f - cs * 0.213f + sn * 0.143f, 0.715f + cs * 0.285f + sn * 0.140f,
+                          0.072f - cs * 0.072f - sn * 0.283f,
+                          0.213f - cs * 0.213f - sn * 0.787f, 0.715f - cs * 0.715f + sn * 0.715f,
+                          0.072f + cs * 0.928f + sn * 0.072f};
+      for (size_t i = 0; i < n; ++i) {
+        const float r = px[i * 4], g = px[i * 4 + 1], b = px[i * 4 + 2];
+        px[i * 4] = clampf01(r * m[0] + g * m[1] + b * m[2]);
+        px[i * 4 + 1] = clampf01(r * m[3] + g * m[4] + b * m[5]);
+        px[i * 4 + 2] = clampf01(r * m[6] + g * m[7] + b * m[8]);
+      }
+    } else if (e.id == "vignette") {
+      const float str = clampf01(e.p0);
+      const float rad = std::max(0.05f, e.p1);
+      for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+          const float nx = (x + 0.5f) / w * 2.f - 1.f, ny = (y + 0.5f) / h * 2.f - 1.f;
+          const float d = std::sqrt(nx * nx + ny * ny);
+          const float u = clampf01((d - rad * 0.7f) / 0.9f);
+          const float f = 1.f - str * u * u * (3.f - 2.f * u);
+          const size_t i = (static_cast<size_t>(y) * static_cast<size_t>(w) + static_cast<size_t>(x)) * 4;
+          px[i] *= f;
+          px[i + 1] *= f;
+          px[i + 2] *= f;
+        }
+    } else if (e.id == "noise") {
+      unsigned int seed = static_cast<unsigned int>(std::max(1.f, e.p1)) * 2654435761u;
+      const float amt = clampf01(e.p0) * 0.35f;
+      for (size_t i = 0; i < n; ++i) {
+        unsigned int x = seed + static_cast<unsigned int>(i) * 747796405u;
+        x ^= x >> 15;
+        x *= 2246822519u;
+        x ^= x >> 13;
+        x *= 3266489917u;
+        const float rnd = static_cast<float>((x >> 8) & 0xffff) / 32767.5f - 1.f;
+        for (int c = 0; c < 3; ++c) px[i * 4 + static_cast<size_t>(c)] = clampf01(px[i * 4 + static_cast<size_t>(c)] + rnd * amt);
+      }
+    } else if (e.id == "pixelate") {
+      const int bs = std::max(2, static_cast<int>(std::lround(e.p0)));
+      for (int by = 0; by < h; by += bs)
+        for (int bx = 0; bx < w; bx += bs) {
+          float sum[4] = {0.f, 0.f, 0.f, 0.f};
+          int cnt = 0;
+          for (int y = by; y < std::min(h, by + bs); ++y)
+            for (int x = bx; x < std::min(w, bx + bs); ++x) {
+              const size_t i = (static_cast<size_t>(y) * static_cast<size_t>(w) + static_cast<size_t>(x)) * 4;
+              for (int c = 0; c < 4; ++c) sum[c] += px[i + static_cast<size_t>(c)];
+              ++cnt;
+            }
+          for (int c = 0; c < 4; ++c) sum[c] /= std::max(1, cnt);
+          for (int y = by; y < std::min(h, by + bs); ++y)
+            for (int x = bx; x < std::min(w, bx + bs); ++x) {
+              const size_t i = (static_cast<size_t>(y) * static_cast<size_t>(w) + static_cast<size_t>(x)) * 4;
+              for (int c = 0; c < 4; ++c) px[i + static_cast<size_t>(c)] = sum[c];
+            }
+        }
+    }
+  }
+}
+
+/** Image name to draw for a cutout layer: the baked effect copy when the
+ *  layer has enabled effects, otherwise the plain decoded image name. */
+std::string fx_image_name(App& app, const Layer& l) {
+  std::string sig;
+  for (const ClipEffect& e : l.effects) {
+    if (!e.enabled) continue;
+    char fb[48];
+    std::snprintf(fb, sizeof(fb), "%s:%.4f:%.4f;", e.id.c_str(), e.p0, e.p1);
+    sig += fb;
+  }
+  if (sig.empty()) return l.media_path;
+  static std::unordered_map<std::string, std::string> sigs;
+  const std::string out = l.media_path + "#fx";
+  auto it = sigs.find(l.media_path);
+  if (it != sigs.end() && it->second == sig && ui_image(out)) return out;
+  const auto base = layer_image(app, l.media_path);
+  if (!base || base->width <= 0 || base->height <= 0) return l.media_path;
+  const int w = base->width, h = base->height;
+  std::vector<float> px(static_cast<size_t>(w) * static_cast<size_t>(h) * 4);
+  for (size_t i = 0; i < px.size(); ++i) px[i] = base->rgba[i] / 255.f;
+  apply_image_effects(l.effects, px, w, h);
+  auto outimg = std::make_shared<UiImage>();
+  outimg->width = w;
+  outimg->height = h;
+  outimg->rgba.resize(px.size());
+  for (size_t i = 0; i < px.size(); ++i)
+    outimg->rgba[i] = static_cast<uint8_t>(std::lround(clampf01(px[i]) * 255.f));
+  set_ui_image(out, outimg);
+  if (sigs.size() > 24) sigs.clear();
+  sigs[l.media_path] = sig;
+  return out;
+}
+
 /** Draws the image cutout layers that are live at the playhead over the frame. */
 void draw_image_layers(App& app, DrawList& dl, const Rect& canvas) {
   const float t = app.current_time;
@@ -128,7 +306,7 @@ void draw_image_layers(App& app, DrawList& dl, const Rect& canvas) {
     const float rot = app.eval_prop(i, static_cast<int>(Prop::Rotation), t);
     const Rect r{canvas.cx() + dx - iw * 0.5f, canvas.cy() + dy - ih * 0.5f, iw, ih};
     dl.push_clip(canvas);
-    dl.image(r, l.media_path, 0.f, op, rot, uv_x, uv_y, uv_w, uv_h);
+    dl.image(r, fx_image_name(app, l), 0.f, op, rot, uv_x, uv_y, uv_w, uv_h);
     dl.pop_clip();
   }
 }
