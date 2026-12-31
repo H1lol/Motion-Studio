@@ -1408,17 +1408,12 @@ void App::dispatch(int action, int param) {
       break;
     }
     case ActBeatsAuto: {
-      // Auto beat marks: analyse the first audio layer that has a file.
-      int ai = -1;
-      for (int i = 0; i < static_cast<int>(layers.size()); ++i) {
-        const Layer& l = layers[static_cast<size_t>(i)];
-        if (l.kind == 2 && !l.media_path.empty()) {
-          ai = i;
-          break;
-        }
-      }
-      if (ai < 0) {
-        bridge_notice = "Import an audio clip to detect beats.";
+      // Auto beat marks: analyse the selected audio layer only.
+      const int ai = selected_layer;
+      if (ai < 0 || ai >= static_cast<int>(layers.size()) ||
+          layers[static_cast<size_t>(ai)].kind != 2 ||
+          layers[static_cast<size_t>(ai)].media_path.empty()) {
+        bridge_notice = "Select an audio layer to detect beats.";
         break;
       }
       BeatDetectResult res;

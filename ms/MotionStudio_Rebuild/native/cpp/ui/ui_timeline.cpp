@@ -308,15 +308,21 @@ void layout_timeline(App& app, DrawList& dl, const Theme& t, float w, float h, f
   app.hits.push_back({{curves_chip.x - 4.f, top, curves_chip.w + 8.f, head_h}, ActWorkspace,
                       static_cast<int>(Workspace::Animation)});
 
-  // Beat chips, left of the + button: "Auto" marks beats from the first audio
-  // layer's file; "+Beat" adds or removes a beat at the playhead (lit when a
-  // beat sits on the playhead frame).
+  // Beat chips, left of the + button: "Auto" marks beats from the selected
+  // audio layer's file and shows only when an audio layer is selected;
+  // "+Beat" adds or removes a beat at the playhead (lit when a beat sits on
+  // the playhead frame).
+  const bool sel_audio = app.selected_layer >= 0 &&
+                         app.selected_layer < static_cast<int>(app.layers.size()) &&
+                         app.layers[static_cast<size_t>(app.selected_layer)].kind == 2 &&
+                         !app.layers[static_cast<size_t>(app.selected_layer)].media_path.empty();
   const float bcs = fs(9.5f);
   const float auto_tw = dl.text_width("Auto", bcs, FontRole::Semibold);
   const float add_tw = dl.text_width("+Beat", bcs, FontRole::Semibold);
   const float auto_w = auto_tw + 16.f, add_w = add_tw + 16.f;
   const Rect add_chip{plus_x - 6.f - add_w, top + (head_h - 26.f) * 0.5f, add_w, 26.f};
   const Rect auto_chip{add_chip.x - 4.f - auto_w, add_chip.y, auto_w, 26.f};
+  const float chips_left = sel_audio ? auto_chip.x : add_chip.x;
   bool beat_here = false;
   {
     const float tol = 0.5f / static_cast<float>(std::max(1, app.fps));
@@ -334,15 +340,17 @@ void layout_timeline(App& app, DrawList& dl, const Theme& t, float w, float h, f
     dl.text({r.x, r.y, r.w - 8.f, r.h}, label, bcs, lit ? t.accent : t.text_muted,
             FontRole::Semibold, Align::Center, TextAnchor::Middle, 1.f);
   };
-  draw_beat_chip(auto_chip, "Auto", auto_tw, !app.beats.empty());
+  if (sel_audio) {
+    draw_beat_chip(auto_chip, "Auto", auto_tw, !app.beats.empty());
+    app.hits.push_back({{auto_chip.x - 3.f, top, auto_chip.w + 6.f, head_h}, ActBeatsAuto, 0});
+  }
   draw_beat_chip(add_chip, "+Beat", add_tw, beat_here);
-  app.hits.push_back({{auto_chip.x - 3.f, top, auto_chip.w + 6.f, head_h}, ActBeatsAuto, 0});
   app.hits.push_back({{add_chip.x - 3.f, top, add_chip.w + 6.f, head_h}, ActBeatAdd, 0});
 
   // Layer count, cut short before the beat chips when the dock is narrow.
   {
     const float sub_x = tl_title_x + title_w + 8.f;
-    const float sub_w = auto_chip.x - 8.f - sub_x;
+    const float sub_w = chips_left - 8.f - sub_x;
     if (sub_w > 24.f) {
       const std::string sub =
           "\xC2\xB7 " + std::to_string(nlayers) + (nlayers == 1 ? " layer" : " layers");
@@ -357,8 +365,8 @@ void layout_timeline(App& app, DrawList& dl, const Theme& t, float w, float h, f
     const std::string tc = format_timecode(app.current_time, app.fps);
     const float ts = fs(10.f);
     const float tcw = dl.text_width(tc, ts, FontRole::Mono);
-    if (auto_chip.x - 8.f - tcw > tl_title_x + title_w + 56.f) {
-      dl.text({auto_chip.x - 8.f - tcw, top, tcw, head_h}, tc, ts, t.text,
+    if (chips_left - 8.f - tcw > tl_title_x + title_w + 56.f) {
+      dl.text({chips_left - 8.f - tcw, top, tcw, head_h}, tc, ts, t.text,
               FontRole::Mono, Align::Right, TextAnchor::Middle, 1.f);
     }
   }

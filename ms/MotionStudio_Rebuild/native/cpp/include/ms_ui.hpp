@@ -435,7 +435,7 @@ enum Action : int {
   ActLayerSplit,        // param = layer index or -1; split at the playhead
   ActTlSnap,            // toggle magnetic snapping on the timeline
   ActBeatAdd,           // add / remove a beat marker at the playhead
-  ActBeatsAuto,         // mark beats from the first audio layer's file
+  ActBeatsAuto,         // mark beats from the selected audio layer's file
   ActInspectorToggle,   // show / hide the inspector in the dock
   ActInspectorReset,    // reset the selected layer transform at the playhead
   ActPropKey,           // param = Prop index; toggle a keyframe at the playhead

@@ -66,9 +66,10 @@ without shipping a neural model.
   snaps to a nearby onset peak. It reads the same formats as the stem split.
 - Timeline: beat marks are accent ticks in the ruler. They are snap targets
   too, so a clip edge or the playhead clamps to a beat when Snap is on.
-- **Auto**: the `Auto` chip in the timeline header analyses the first audio
-  layer with a file and replaces the beat list. The notice shows the beat
-  count and the BPM.
+- **Auto**: select an audio layer and tap the `Auto` chip in the timeline
+  header. It analyses the selected layer's file and replaces the beat list.
+  The chip shows only when an audio layer is selected. The notice shows the
+  beat count and the BPM.
 - **Manual**: move the playhead and tap `+Beat` to add a beat there. Tap it
   again on the same frame to remove that beat. The chip is lit when a beat is
   on the playhead.
@@ -102,5 +103,5 @@ without shipping a neural model.
   stores them as blank text clips plus the `layer_ui` record.
 - Cutout rotation turns the image about its centre on screen; the engine
   text-clip timeline does not rotate these layers itself.
-- Beat marking uses one audio layer (the first in the list); there is no beat
-  grid per clip yet, and no tempo field for effects.
+- Beat marking uses the selected audio layer; there is no beat grid per clip
+  yet, and no tempo field for effects.
