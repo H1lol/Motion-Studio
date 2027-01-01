@@ -244,7 +244,9 @@ export function App() {
   const openProject = (id: string) => {
     setUndoStack([]);
     setRedoStack([]);
-    setSaveStatus('Saved');
+    setSaveStatus(
+      projectsRef.current === lastPersistedProjectsRef.current ? 'Saved' : 'Unsaved',
+    );
     setActiveProjectId(id);
   };
 
