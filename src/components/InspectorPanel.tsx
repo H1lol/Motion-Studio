@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -83,6 +83,13 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   const [mediaQuery, setMediaQuery] = useState('');
   const [mediaKind, setMediaKind] = useState<MediaKindFilter>('all');
   const [selectedMediaIds, setSelectedMediaIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    setMediaQuery('');
+    setMediaKind('all');
+    setSelectedMediaIds([]);
+  }, [project.id]);
+
   const filteredMedia = useMemo(
     () => filterMediaAssets(project.media, mediaQuery, mediaKind),
     [project.media, mediaQuery, mediaKind],
