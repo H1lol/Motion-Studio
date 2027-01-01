@@ -6,7 +6,7 @@ const DATABASE_VERSION = 2;
 const COLLECTION_STORE = 'collections';
 export const MODEL_ASSET_STORE = 'model-assets';
 const PROJECTS_COLLECTION_KEY = 'projects-v1';
-export const PROJECT_AUTOSAVE_INTERVAL_MS = 10 * 60 * 1000;
+export const PROJECT_AUTOSAVE_INTERVAL_MS = 5 * 1000;
 
 export interface ProjectCollectionBackend<T> {
   read(): Promise<T[] | null>;
