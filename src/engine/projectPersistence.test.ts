@@ -36,8 +36,8 @@ function legacyStorage<T>(initial: T[] = [], failWrite = false, source: 'legacy'
   return { legacy, get values() { return values; }, get cleared() { return cleared; } };
 }
 
-test('autosave interval follows the ten-minute project recovery policy', () => {
-  assert.equal(PROJECT_AUTOSAVE_INTERVAL_MS, 10 * 60 * 1000);
+test('autosave interval keeps recent edits recoverable within five seconds', () => {
+  assert.equal(PROJECT_AUTOSAVE_INTERVAL_MS, 5 * 1000);
 });
 
 test('loads IndexedDB data as authoritative and clears the migrated localStorage copy', async () => {
