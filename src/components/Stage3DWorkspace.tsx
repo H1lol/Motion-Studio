@@ -5,6 +5,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
+import { OBJExporter } from 'three/examples/jsm/exporters/OBJExporter.js';
 import { Box, Download, RotateCcw, Upload } from 'lucide-react';
 import type {
   Layer3DProps,
@@ -792,14 +793,24 @@ export const Stage3DWorkspace: React.FC<Stage3DWorkspaceProps> = ({
         <button
           type="button"
           onClick={() => {
-            const obj = exportProjectToObj(project);
+            const visibleLayers = sceneRef.current?.children.filter(
+              (child) => child.userData.isLayerMesh,
+            ) ?? [];
+            let obj = exportProjectToObj(project);
+            if (visibleLayers.length > 0) {
+              const exportRoot = new THREE.Group();
+              for (const layer of visibleLayers) {
+                exportRoot.add(layer.clone(true));
+              }
+              obj = new OBJExporter().parse(exportRoot);
+            }
             const blob = new Blob([obj], { type: 'text/plain' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
             a.download = `${project.name.toLowerCase().replace(/[^a-z0-9]+/g, '_')}.obj`;
             a.click();
-            URL.revokeObjectURL(url);
+            window.setTimeout(() => URL.revokeObjectURL(url), 1000);
           }}
           className="mt-auto inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-[2px] border text-[11px] font-medium cursor-pointer"
           style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
