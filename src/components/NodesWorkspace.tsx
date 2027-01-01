@@ -8,6 +8,7 @@ import {
   Unlink,
 } from 'lucide-react';
 import type { GraphEdge, GraphNode, GraphNodeCategory, MotionProject } from '../engine/types';
+import { createUniqueId } from '../engine/uniqueId';
 import {
   autoLayoutNodes,
   evaluateNodeGraphEffects,
@@ -165,7 +166,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
   const graphSummary = evaluateNodeGraphEffects(project.nodes, project.edges);
 
   const addNode = (category: GraphNodeCategory) => {
-    const id = `node_${Date.now().toString(36)}`;
+    const id = createUniqueId('node');
     const def = defaultsFor(category);
     const newNode: GraphNode = {
       id,
@@ -211,7 +212,7 @@ export const NodesWorkspace: React.FC<NodesWorkspaceProps> = ({
       (e) => !(e.toNodeId === toNodeId && e.toPort === toPort),
     );
     const nextEdge: GraphEdge = {
-      id: `ed_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+      id: createUniqueId('edge'),
       fromNodeId: linkingFrom.nodeId,
       fromPort: linkingFrom.port,
       toNodeId,

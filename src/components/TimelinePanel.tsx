@@ -49,6 +49,7 @@ import { formatTimecode, snapTime } from '../engine/interpolator';
 import { exportCaptionsToSrt, parseSubtitles } from '../engine/interchange';
 import { loadWaveformPeaks } from '../engine/waveform';
 import { getPlaybackBounds } from '../engine/timelineOps';
+import { createUniqueId } from '../engine/uniqueId';
 
 interface TimelinePanelProps {
   project: MotionProject;
@@ -1258,7 +1259,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                 type="button"
                 onClick={() => {
                   const cue: CaptionCue = {
-                    id: `cap_${Date.now().toString(36)}`,
+                    id: createUniqueId('caption'),
                     startTime: Math.round(currentTime * 100) / 100,
                     endTime: Math.min(project.duration, Math.round((currentTime + 2) * 100) / 100),
                     text: 'New Subtitle Cue',

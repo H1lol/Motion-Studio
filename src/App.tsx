@@ -12,6 +12,7 @@ import { probeMediaDuration } from './engine/mediaProbe';
 import { NewProjectModal } from './components/NewProjectModal';
 import { SettingsModal } from './components/SettingsModal';
 import { EditorShell } from './components/EditorShell';
+import { createUniqueId } from './engine/uniqueId';
 
 const PROJECTS_KEY = 'motionstudio_projects_v1';
 const SETTINGS_KEY = 'motionstudio_settings_v1';
@@ -204,7 +205,7 @@ export function App() {
         if (parsed && parsed.name && Array.isArray(parsed.layers)) {
           const imported: MotionProject = {
             ...repairProjectMediaLinks(parsed),
-            id: `proj_imp_${Date.now().toString(36)}`,
+            id: createUniqueId('proj_import'),
             updatedAt: 'Imported',
           };
           setProjects((list) => [imported, ...list]);
@@ -235,7 +236,7 @@ export function App() {
     const duration =
       kind === 'image' ? null : await probeMediaDuration(dataUrl, kind);
     const asset: MediaAsset = {
-      id: `med_${Date.now().toString(36)}`,
+      id: createUniqueId('med'),
       name: firstFile.name,
       kind,
       dataUrl,
@@ -296,7 +297,7 @@ export function App() {
             if (!src) return;
             const copy: MotionProject = {
               ...structuredClone(src),
-              id: `proj_dup_${Date.now().toString(36)}`,
+              id: createUniqueId('proj_duplicate'),
               name: `${src.name} Copy`,
               updatedAt: 'Just now',
             };

@@ -1,4 +1,5 @@
 import type { MotionProject, StudioLayer } from './types';
+import { createUniqueId } from './uniqueId';
 
 /** Playback loops inside the work area when one is set. */
 export function getPlaybackBounds(project: MotionProject): { start: number; end: number } {
@@ -42,7 +43,7 @@ export function splitLayerAtTime(
   };
   const right: StudioLayer = {
     ...layer,
-    id: `${layer.id}_split_${Date.now().toString(36)}`,
+    id: createUniqueId('lyr_split'),
     name: `${layer.name} (R)`,
     startTime: cut,
     duration: roundMs(end - cut),

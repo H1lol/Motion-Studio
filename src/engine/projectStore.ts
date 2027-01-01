@@ -7,6 +7,7 @@ import type {
   StudioLayer,
   StudioSettings,
 } from './types';
+import { createUniqueId } from './uniqueId';
 
 export const DEFAULT_COLOR_GRADE: ColorGradeSettings = {
   exposure: 0,
@@ -43,7 +44,7 @@ export function createEmptyProject(opts: {
   audioChannels?: MotionProject['audioChannels'];
 }): MotionProject {
   return {
-    id: `proj_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+    id: createUniqueId('proj'),
     name: opts.name.trim() || 'Untitled Composition',
     width: opts.width,
     height: opts.height,
@@ -96,7 +97,7 @@ export function createNewLayer(
   indexOffset = 1,
   mediaAsset?: { id: string; name: string; width?: number; height?: number; duration?: number },
 ): StudioLayer {
-  const id = `lyr_${type}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+  const id = createUniqueId(`lyr_${type}`);
   // Muted NLE label colors: distinguishable at 24px row height, never candy-bright.
   const colorMap: Record<LayerType, string> = {
     text: '#6f6cc4',
@@ -221,7 +222,7 @@ export function upsertLayerKeyframe(
     existing[idx] = { ...existing[idx], value, interpolation };
   } else {
     existing.push({
-      id: `kf_${property}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+      id: createUniqueId(`kf_${property}`),
       time: roundedTime,
       value,
       interpolation,
