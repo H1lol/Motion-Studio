@@ -1,7 +1,11 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
+  Check,
+  Film,
+  Image as ImageIcon,
+  Music,
   Copy,
   Crosshair,
   Diamond,
@@ -27,6 +31,7 @@ import type {
 import { EFFECTS_CATALOG, instantiateEffect } from '../engine/effectsCatalog';
 import { evaluateLayerTransform } from '../engine/interpolator';
 import { evaluateExpression } from '../engine/expressions';
+import { filterMediaAssets, formatMediaFileSize, type MediaKindFilter } from '../engine/mediaLibrary';
 
 interface InspectorPanelProps {
   project: MotionProject;
@@ -47,7 +52,7 @@ interface InspectorPanelProps {
   onToggleEffect: (layerId: string, effectId: string) => void;
   onRemoveEffect: (layerId: string, effectId: string) => void;
   onImportMedia: (files: FileList) => void;
-  onAddMediaToTimeline: (asset: MediaAsset) => void;
+  onAddMediaToTimeline: (assets: MediaAsset[]) => void;
 }
 
 export const InspectorPanel: React.FC<InspectorPanelProps> = ({
@@ -75,6 +80,44 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   const [fxCategory, setFxCategory] = useState<string>('All');
   const [openExprProp, setOpenExprProp] = useState<KeyframeProperty | null>(null);
   const mediaInputRef = useRef<HTMLInputElement>(null);
+  const [mediaQuery, setMediaQuery] = useState('');
+  const [mediaKind, setMediaKind] = useState<MediaKindFilter>('all');
+  const [selectedMediaIds, setSelectedMediaIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    setMediaQuery('');
+    setMediaKind('all');
+    setSelectedMediaIds([]);
+  }, [project.id]);
+
+  const filteredMedia = useMemo(
+    () => filterMediaAssets(project.media, mediaQuery, mediaKind),
+    [project.media, mediaQuery, mediaKind],
+  );
+  const selectedMedia = project.media.filter((asset) => selectedMediaIds.includes(asset.id));
+  const allVisibleMediaSelected =
+    filteredMedia.length > 0 && filteredMedia.every((asset) => selectedMediaIds.includes(asset.id));
+
+  const toggleMediaSelection = (id: string) => {
+    setSelectedMediaIds((current) =>
+      current.includes(id) ? current.filter((value) => value !== id) : [...current, id],
+    );
+  };
+
+  const toggleVisibleMediaSelection = () => {
+    const visibleIds = new Set(filteredMedia.map((asset) => asset.id));
+    setSelectedMediaIds((current) =>
+      allVisibleMediaSelected
+        ? current.filter((id) => !visibleIds.has(id))
+        : [...new Set([...current, ...visibleIds])],
+    );
+  };
+
+  const addSelectedMedia = () => {
+    if (selectedMedia.length === 0) return;
+    onAddMediaToTimeline(selectedMedia);
+    setSelectedMediaIds([]);
+  };
 
   const evaluated = selectedLayer
     ? evaluateLayerTransform(selectedLayer, currentTime, project)
@@ -928,19 +971,22 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
         )}
 
         {activeTab === 'media' && (
-          <div className="flex flex-col gap-3">
-            <div className="flex items-center justify-between">
-              <span className="ms-label" style={{ color: 'var(--ms-text-muted)' }}>
-                Project Media ({project.media.length})
-              </span>
+          <div className="ms-media-library flex flex-col gap-3 min-h-0">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="ms-label" style={{ color: 'var(--ms-text-muted)' }}>Project Media</div>
+                <div className="text-[11px] mt-0.5" style={{ color: 'var(--ms-text-dim)' }}>
+                  {project.media.length} assets · {filteredMedia.length} shown
+                </div>
+              </div>
               <button
                 type="button"
                 onClick={() => mediaInputRef.current?.click()}
-                className="ms-mini-btn inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[2px] text-[11px] font-medium cursor-pointer"
+                className="ms-mini-btn inline-flex items-center gap-1.5 px-3 py-2 rounded-[9px] text-[11px] font-semibold cursor-pointer shrink-0"
                 style={{ backgroundColor: 'var(--ms-accent)', color: 'var(--ms-accent-fg)' }}
               >
                 <Upload className="w-3.5 h-3.5" />
-                <span>Import</span>
+                <span>Import media</span>
               </button>
               <input
                 ref={mediaInputRef}
@@ -957,37 +1003,181 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               />
             </div>
 
+            {project.media.length > 0 && (
+              <>
+                <div className="relative">
+                  <Search
+                    className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 pointer-events-none"
+                    style={{ color: 'var(--ms-text-dim)' }}
+                  />
+                  <input
+                    type="search"
+                    aria-label="Search project media"
+                    placeholder="Search files by name…"
+                    value={mediaQuery}
+                    onChange={(e) => setMediaQuery(e.target.value)}
+                    className="w-full min-h-10 pl-9 pr-3 rounded-[10px] border text-[12px] outline-none"
+                    style={{
+                      backgroundColor: 'var(--ms-bg)',
+                      borderColor: 'var(--ms-border)',
+                      color: 'var(--ms-text)',
+                    }}
+                  />
+                </div>
+
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5" role="group" aria-label="Filter media type">
+                  {([
+                    ['all', 'All'],
+                    ['image', 'Images'],
+                    ['video', 'Video'],
+                    ['audio', 'Audio'],
+                  ] as const).map(([value, label]) => {
+                    const active = mediaKind === value;
+                    const count = value === 'all'
+                      ? project.media.length
+                      : project.media.filter((asset) => asset.kind === value).length;
+                    return (
+                      <button
+                        key={value}
+                        type="button"
+                        onClick={() => setMediaKind(value)}
+                        aria-pressed={active}
+                        className="ms-chip shrink-0 min-h-8 px-3 rounded-[9px] border text-[11px] font-semibold"
+                        style={{
+                          borderColor: active ? 'var(--ms-accent)' : 'var(--ms-border)',
+                          backgroundColor: active ? 'color-mix(in srgb, var(--ms-accent) 14%, var(--ms-panel))' : 'var(--ms-panel-alt)',
+                          color: active ? 'var(--ms-accent)' : 'var(--ms-text-muted)',
+                        }}
+                      >
+                        {label} <span className="ml-1 opacity-70">{count}</span>
+                      </button>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    onClick={toggleVisibleMediaSelection}
+                    disabled={filteredMedia.length === 0}
+                    className="ml-auto shrink-0 text-[10px] font-semibold disabled:opacity-40"
+                    style={{ color: 'var(--ms-text-muted)' }}
+                  >
+                    {allVisibleMediaSelected ? 'Clear visible' : 'Select visible'}
+                  </button>
+                </div>
+              </>
+            )}
+
             {project.media.length === 0 ? (
-              <div className="py-10 text-center text-[11px] border rounded-[3px] p-4" style={{ borderColor: 'var(--ms-border)', color: 'var(--ms-text-muted)' }}>
-                Import images, videos, or audio stems from your device to composite them into the timeline.
+              <div
+                className="flex flex-col items-center justify-center gap-3 rounded-[14px] border px-5 py-10 text-center"
+                style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-panel-alt)' }}
+              >
+                <div className="w-12 h-12 rounded-[13px] flex items-center justify-center" style={{ backgroundColor: 'var(--ms-surface)' }}>
+                  <ImageIcon className="w-6 h-6" style={{ color: 'var(--ms-text-muted)' }} />
+                </div>
+                <div>
+                  <p className="text-[13px] font-semibold">Your media bin is empty</p>
+                  <p className="mt-1 text-[11px] leading-relaxed" style={{ color: 'var(--ms-text-muted)' }}>
+                    Import images, video and audio. Select several assets to add them to the timeline together.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => mediaInputRef.current?.click()}
+                  className="ms-btn ms-btn--accent min-h-10 px-4"
+                >
+                  <Upload className="w-4 h-4" /> Import files
+                </button>
+              </div>
+            ) : filteredMedia.length === 0 ? (
+              <div className="rounded-[12px] border px-4 py-8 text-center" style={{ borderColor: 'var(--ms-border)', color: 'var(--ms-text-muted)' }}>
+                <Search className="w-5 h-5 mx-auto mb-2" />
+                <p className="text-[12px] font-semibold">No matching media</p>
+                <p className="text-[11px] mt-1">Try another name or file type.</p>
+                <button
+                  type="button"
+                  onClick={() => { setMediaQuery(''); setMediaKind('all'); }}
+                  className="mt-3 text-[11px] font-semibold"
+                  style={{ color: 'var(--ms-accent)' }}
+                >
+                  Clear filters
+                </button>
               </div>
             ) : (
-              <div className="flex flex-col gap-2">
-                {project.media.map((asset) => (
-                  <div
-                    key={asset.id}
-                    className="p-2.5 rounded-[3px] border flex items-center justify-between gap-2.5"
-                    style={{
-                      backgroundColor: 'var(--ms-panel-alt)',
-                      borderColor: 'var(--ms-border)',
-                    }}
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="text-[11px] font-medium truncate">{asset.name}</div>
-                      <div className="text-[11px]" style={{ color: 'var(--ms-text-dim)' }}>
-                        {asset.kind} · {(asset.sizeBytes / 1024).toFixed(0)} KB
-                      </div>
-                    </div>
+              <div className="grid grid-cols-2 sm:grid-cols-2 xl:grid-cols-3 gap-2">
+                {filteredMedia.map((asset) => {
+                  const selected = selectedMediaIds.includes(asset.id);
+                  const Icon = asset.kind === 'image' ? ImageIcon : asset.kind === 'video' ? Film : Music;
+                  return (
                     <button
+                      key={asset.id}
                       type="button"
-                      onClick={() => onAddMediaToTimeline(asset)}
-                      className="ms-mini-btn px-2.5 py-1 rounded-[2px] border text-[11px] font-medium cursor-pointer shrink-0"
-                      style={{ borderColor: 'var(--ms-accent)', color: 'var(--ms-accent)' }}
+                      aria-pressed={selected}
+                      aria-label={`${selected ? 'Deselect' : 'Select'} ${asset.kind} ${asset.name}`}
+                      onClick={() => toggleMediaSelection(asset.id)}
+                      className="group min-w-0 overflow-hidden rounded-[12px] border text-left transition-colors"
+                      style={{
+                        borderColor: selected ? 'var(--ms-accent)' : 'var(--ms-border)',
+                        backgroundColor: selected ? 'color-mix(in srgb, var(--ms-accent) 9%, var(--ms-panel-alt))' : 'var(--ms-panel-alt)',
+                        boxShadow: selected ? 'inset 0 0 0 1px var(--ms-accent)' : 'none',
+                      }}
                     >
-                      Add
+                      <div className="relative aspect-[16/10] flex items-center justify-center overflow-hidden" style={{ backgroundColor: 'var(--ms-viewer-bg)' }}>
+                        {asset.kind === 'image' && asset.dataUrl ? (
+                          <img
+                            src={asset.dataUrl}
+                            alt=""
+                            loading="lazy"
+                            decoding="async"
+                            className="h-full w-full object-cover"
+                          />
+                        ) : (
+                          <Icon className="w-8 h-8" style={{ color: 'var(--ms-text-dim)' }} />
+                        )}
+                        <span className="absolute left-2 bottom-2 rounded-md px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide" style={{ backgroundColor: 'rgba(0,0,0,.68)', color: '#fff' }}>
+                          {asset.kind}
+                        </span>
+                        {selected && (
+                          <span className="absolute right-2 top-2 w-6 h-6 rounded-full flex items-center justify-center" style={{ backgroundColor: 'var(--ms-accent)', color: 'var(--ms-accent-fg)' }}>
+                            <Check className="w-3.5 h-3.5" />
+                          </span>
+                        )}
+                      </div>
+                      <div className="p-2 min-w-0">
+                        <div className="text-[11px] font-semibold truncate" title={asset.name}>{asset.name}</div>
+                        <div className="text-[10px] mt-1 truncate" style={{ color: 'var(--ms-text-dim)' }}>
+                          {formatMediaFileSize(asset.sizeBytes)}
+                          {asset.width && asset.height ? ` · ${asset.width}×${asset.height}` : ''}
+                          {asset.duration ? ` · ${asset.duration.toFixed(1)}s` : ''}
+                        </div>
+                      </div>
                     </button>
-                  </div>
-                ))}
+                  );
+                })}
+              </div>
+            )}
+
+            {selectedMedia.length > 0 && (
+              <div
+                className="sticky bottom-0 flex items-center justify-between gap-3 rounded-[12px] border p-2.5"
+                style={{
+                  backgroundColor: 'var(--ms-panel)',
+                  borderColor: 'var(--ms-accent)',
+                  boxShadow: 'var(--ms-shadow-elevated)',
+                }}
+                role="status"
+                aria-live="polite"
+              >
+                <div className="min-w-0">
+                  <div className="text-[12px] font-semibold">{selectedMedia.length} selected</div>
+                  <div className="text-[10px] truncate" style={{ color: 'var(--ms-text-muted)' }}>Add these assets as new timeline layers</div>
+                </div>
+                <button
+                  type="button"
+                  onClick={addSelectedMedia}
+                  className="ms-btn ms-btn--accent min-h-10 px-3 shrink-0"
+                >
+                  <Plus className="w-4 h-4" /> Add to timeline
+                </button>
               </div>
             )}
           </div>
