@@ -40,6 +40,18 @@ test('autosave interval keeps recent edits recoverable within five seconds', () 
   assert.equal(PROJECT_AUTOSAVE_INTERVAL_MS, 5 * 1000);
 });
 
+test('fails closed when a legacy marker remains but its payload is empty and IndexedDB is unavailable', async () => {
+  const db: ProjectCollectionBackend<{ id: string }> = {
+    async read() { throw new Error('IndexedDB unavailable'); },
+    async write() { throw new Error('IndexedDB unavailable'); },
+  };
+  const legacy = legacyStorage<{ id: string }>([], false, 'legacy');
+  await assert.rejects(
+    () => loadProjectCollection(db, legacy.legacy),
+    /IndexedDB unavailable/,
+  );
+});
+
 test('loads IndexedDB data as authoritative and clears the migrated localStorage copy', async () => {
   const db = memoryBackend([{ id: 'db-project' }]);
   const legacy = legacyStorage([{ id: 'old-project' }]);
