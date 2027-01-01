@@ -117,8 +117,13 @@ export interface LayerMask {
   points?: RotoPoint[];
 }
 
+export type ModelAssetFormat = 'glb' | 'gltf' | 'obj' | 'stl' | 'fbx';
+
 export interface Layer3DProps {
-  geometryKind: 'plane' | 'studio-rig' | 'torus-knot' | 'terrain' | 'particles';
+  geometryKind: 'plane' | 'studio-rig' | 'torus-knot' | 'terrain' | 'particles' | 'imported-mesh';
+  modelAssetId?: string;
+  modelFileName?: string;
+  modelFormat?: ModelAssetFormat;
   roughness: number; // 0..1
   metalness: number; // 0..1
   wireframe: boolean;
