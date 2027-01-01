@@ -258,6 +258,7 @@ struct Layer {
   float start = 0.f;     // clip start on the composition timeline, seconds
   float duration = 2.f;  // clip length, seconds
   uint32_t tag = 0x6f6cc4;  // clip colour (0xRRGGBB)
+  uint64_t uid = 0;  // stable identity shared with the Kotlin timeline UI
   // Media layer: 0 = text / title, 1 = image cutout (background removed),
   // 2 = audio clip. `media_path` is the cutout PNG or the audio file.
   int kind = 0;
@@ -434,15 +435,10 @@ enum Action : int {
   ActGraphAddKey,  // add / update a keyframe at the playhead
   ActGraphReverse, // reverse the values of the property's keyframes
   ActLayerSelect,       // param = layer index (quick layer strip pill)
-  ActLayerAdd,          // add a text layer at the playhead (timeline header +)
   ActLayerDuplicate,    // param = layer index or -1 for the selected layer
   ActLayerDelete,       // param = layer index or -1 for the selected layer
   ActLayerRippleDelete, // param = layer index or -1 for the selected layer
   ActLayerSplit,        // param = layer index or -1; split at the playhead
-  ActTlSnap,            // toggle magnetic snapping on the timeline
-  ActBeatAdd,           // add / remove a beat marker at the playhead
-  ActBeatsAuto,         // mark beats from the selected audio layer's file
-  ActBeatPulse,         // add scale keys on the selected layer at every beat
   ActInspectorToggle,   // show / hide the inspector in the dock
   ActInspectorReset,    // reset the selected layer transform at the playhead
   ActPropKey,           // param = Prop index; toggle a keyframe at the playhead
@@ -458,7 +454,6 @@ enum Action : int {
   ActExprClose,         // param = 0: close the expression panel
   ActExprFocus,         // focus the expression field for typing
   ActExprRun,           // bake the typed expression into the shown property
-  ActClipMenuClose,     // tap outside the clip long-press menu
   ActUndo,              // undo the last edit through the engine snapshot
   ActRedo,              // redo the last undone edit
   ActSave,              // save the open project to its path
@@ -517,19 +512,10 @@ class App {
   int selected_layer = 0;
   int graph_prop = static_cast<int>(Prop::Y);  // property shown in the curve editor
   int selected_key = -1;  // index in layers[selected_layer].keys[graph_prop]
-  // Geometry filled by layout_timeline() / layout_graph() while the dock shows.
-  Rect tl_dock_rect{};
-  Rect tl_ruler_rect{};   // scrub zone (ruler track part)
-  Rect tl_track_rect{};   // clip zone (track rows)
-  Rect tl_label_rect{};   // layer label column over the rows
-  float tl_origin_x = 0.f;  // x of time 0 in the track area
-  float tl_pps = 0.f;       // timeline pixels per second
-  float tl_row_y = 0.f;     // top of the first track row
-  float tl_row_h = 42.f;
-  float tl_label_w = 0.f;
-  bool tl_snap = true;          // magnetic snapping is on (clip edges, playhead, ends)
-  bool tl_snap_active = false;  // a dragged edge is held by a snap target right now
-  float tl_snap_time = 0.f;     // time of the snap target, for the guide line
+  // Dock rect of the Kotlin timeline overlay (Edit workspace), dp. Filled by
+  // layout_editor() while the dock shows; the host places the Compose view on it.
+  Rect compose_dock_rect{};
+  // Geometry filled by layout_graph() while the graph dock shows.
   std::vector<float> beats;     // beat markers, composition seconds (ascending)
   Rect graph_plot_rect{};
   float graph_origin_x = 0.f;  // x of time 0 in the curve plot
@@ -551,10 +537,6 @@ class App {
   float insp_row_h = 40.f;
   int insp_row_count = 5;        // transform rows + crop rows (image layers)
   Rect insp_slider_rect{};       // x range and row block of the slider tracks
-  int clip_menu_layer = -1;      // layer index while the clip menu is open
-  float clip_menu_x = 0.f;       // finger position that opened the menu
-  float clip_menu_y = 0.f;
-  Rect clip_menu_rect{};         // popup bounds while the menu is open
   // Compositing workspace: effect stack of the selected layer.
   bool fx_add_menu = false;      // effect picker popup is open
   Rect fx_dock_rect{};           // effects dock bounds while it shows
@@ -646,7 +628,7 @@ class App {
   void tick(float dt);
   /** True while the app still needs timer ticks: playback runs or a clip
    *  long-press is being timed. The host can sleep when this is false. */
-  bool animating() const { return is_playing || tl_press_pending_; }
+  bool animating() const { return is_playing; }
 
   /** Applies an action directly (used by tests and hardware keys). */
   void dispatch(int action, int param = 0);
@@ -727,9 +709,6 @@ class App {
   /** Runs one line in the Script workspace terminal. */
   void run_terminal_command(const std::string& command);
 
-  /** Closes the clip long-press menu (no-op when it is closed). */
-  void close_clip_menu();
-
   bool name_focused() const { return sheet == Sheet::NewProject && name_focus_; }
   bool name_error() const { return name_error_; }
 
@@ -743,21 +722,6 @@ class App {
   bool ws_drag_active_ = false;  // finger moved enough to scroll
   float ws_down_x_ = 0.f;
   float ws_down_scroll_ = 0.f;
-  // Timeline gesture: finger down on the ruler (scrub) or on a clip (move / trim).
-  bool tl_drag_ = false;
-  int tl_drag_mode_ = 0;   // 1 scrub, 2 move clip, 3 trim start, 4 trim end
-  int tl_drag_layer_ = -1;
-  bool tl_drag_moved_ = false;
-  float tl_down_x_ = 0.f;
-  float tl_down_y_ = 0.f;
-  float tl_orig_start_ = 0.f;
-  float tl_orig_dur_ = 0.f;
-  // Long-press on a clip opens its action menu. tick() counts the hold time.
-  bool tl_press_pending_ = false;
-  int tl_press_layer_ = -1;
-  float tl_press_t_ = 0.f;
-  float tl_press_x_ = 0.f;
-  float tl_press_y_ = 0.f;
   // Quick layer strip scroll gesture.
   bool qs_drag_ = false;
   bool qs_drag_active_ = false;
@@ -798,10 +762,6 @@ class App {
   friend bool bridge_can_redo(const App&);
   friend bool bridge_render_viewer(App&);
 
-  void open_clip_menu(int layer_index, float x, float y);
-  /** Adds a text layer at the playhead (top of the layer list) with a short
-   *  rise and fade-in. Returns its index (0). */
-  int add_layer();
   void duplicate_layer(int index);
   void delete_layer(int index, bool ripple);
   bool split_layer(int index);

@@ -290,56 +290,23 @@ bool App::split_layer(int layer_index) {
     left.keys[static_cast<size_t>(p)] = std::move(lt);
     right.keys[static_cast<size_t>(p)] = std::move(rt);
   }
+  right.uid = 0;  // the right half gets its own timeline identity
   layers[static_cast<size_t>(layer_index)] = std::move(left);
   layers.insert(layers.begin() + layer_index + 1, std::move(right));
   selected_layer = layer_index;
   selected_key = -1;
-  close_clip_menu();
   needs_frame = true;
   return true;
-}
-
-int App::add_layer() {
-  const float dur = static_cast<float>(std::max(1, duration));
-  Layer l;
-  int n = 1;
-  for (const Layer& o : layers) {
-    if (o.name.rfind("Title", 0) == 0) ++n;
-  }
-  l.name = n == 1 ? std::string("Title") : "Title " + std::to_string(n);
-  l.text = l.name;
-  l.tag = 0x8b7cf6;
-  l.duration = std::min(3.f, dur);
-  const float fps_f = static_cast<float>(std::max(1, fps));
-  const float start = std::clamp(std::round(current_time * fps_f) / fps_f, 0.f,
-                                 std::max(0.f, dur - l.duration));
-  l.start = start;
-  // Short rise and fade-in so the new layer already moves like a title.
-  const float rise = std::min(0.5f, l.duration * 0.4f);
-  const float fade = std::min(0.35f, l.duration * 0.3f);
-  l.keys[static_cast<size_t>(Prop::Y)] = {{start, 36.f, Interp::EaseOut},
-                                         {start + rise, 0.f, Interp::Bezier},
-                                         {start + l.duration, 0.f, Interp::Hold}};
-  l.keys[static_cast<size_t>(Prop::Opacity)] = {
-      {start, 0.f, Interp::Linear},
-      {start + fade, 100.f, Interp::Bezier},
-      {start + l.duration, 100.f, Interp::Hold}};
-  layers.insert(layers.begin(), std::move(l));
-  selected_layer = 0;
-  selected_key = -1;
-  close_clip_menu();
-  needs_frame = true;
-  return 0;
 }
 
 void App::duplicate_layer(int index) {
   if (index < 0 || index >= static_cast<int>(layers.size())) return;
   Layer copy = layers[static_cast<size_t>(index)];
+  copy.uid = 0;  // a copy gets its own timeline identity
   copy.name += " Copy";
   layers.insert(layers.begin() + index, std::move(copy));
   selected_layer = index;
   selected_key = -1;
-  close_clip_menu();
   needs_frame = true;
 }
 
@@ -357,31 +324,6 @@ void App::delete_layer(int index, bool ripple) {
   }
   selected_layer = layers.empty() ? 0 : std::min(index, static_cast<int>(layers.size()) - 1);
   selected_key = -1;
-  close_clip_menu();
-  needs_frame = true;
-}
-
-void App::open_clip_menu(int layer_index, float x, float y) {
-  if (layer_index < 0 || layer_index >= static_cast<int>(layers.size())) return;
-  clip_menu_layer = layer_index;
-  clip_menu_x = x;
-  clip_menu_y = y;
-  clip_menu_rect = {};
-  selected_layer = layer_index;
-  selected_key = -1;
-  tl_drag_ = false;
-  tl_drag_mode_ = 0;
-  tl_drag_layer_ = -1;
-  tl_drag_moved_ = false;
-  tl_snap_active = false;
-  pressed_action_ = pressed_param_ = -1;
-  needs_frame = true;
-}
-
-void App::close_clip_menu() {
-  if (clip_menu_layer < 0) return;
-  clip_menu_layer = -1;
-  clip_menu_rect = {};
   needs_frame = true;
 }
 
@@ -431,14 +373,7 @@ void App::layout(DrawList& list, float w, float h) {
   list.clear();
   hits.clear();
   ws_bar_rect = {};
-  tl_dock_rect = {};
-  tl_ruler_rect = {};
-  tl_track_rect = {};
-  tl_label_rect = {};
-  tl_origin_x = 0.f;
-  tl_pps = 0.f;
-  tl_row_y = 0.f;
-  tl_label_w = 0.f;
+  compose_dock_rect = {};
   graph_plot_rect = {};
   graph_origin_x = 0.f;
   graph_pps = 0.f;
@@ -447,7 +382,6 @@ void App::layout(DrawList& list, float w, float h) {
   insp_rect = {};
   insp_row_y = 0.f;
   insp_slider_rect = {};
-  clip_menu_rect = {};
   node_canvas_rect = {};
   page_rect = {};
   ws_sliders.clear();
@@ -455,17 +389,11 @@ void App::layout(DrawList& list, float w, float h) {
     layout_home(*this, list, w, h);
   else
     layout_editor(*this, list, w, h);
-  if (screen == Screen::Editor && sheet == Sheet::None && clip_menu_layer >= 0 &&
-      clip_menu_layer < static_cast<int>(layers.size()))
-    layout_clip_menu(*this, list, light ? theme_light() : theme_dark(), w, h);
-  else if (clip_menu_layer >= 0 && (screen != Screen::Editor || sheet != Sheet::None))
-    clip_menu_layer = -1;
   if (sheet != Sheet::None) layout_sheet(*this, list, w, h);
   needs_frame = false;
 }
 
 bool App::pointer_down(float x, float y) {
-  const bool menu_open = clip_menu_layer >= 0;
   // Home page: drag up and down to scroll when the content is taller than
   // the screen. A tap still reaches the hit under the finger.
   if (screen == Screen::Home && sheet == Sheet::None && page_scroll_max > 0.f &&
@@ -488,7 +416,7 @@ bool App::pointer_down(float x, float y) {
     }
   }
   // Workspace widgets take priority over the generic hit path.
-  if (!menu_open && screen == Screen::Editor && sheet == Sheet::None) {
+  if (screen == Screen::Editor && sheet == Sheet::None) {
     // While the Add node menu is open it covers the canvas and the sliders:
     // a touch there closes the menu (hit path) and must not edit behind it.
     const bool node_menu = workspace == Workspace::Nodes && node_add_menu;
@@ -544,7 +472,7 @@ bool App::pointer_down(float x, float y) {
   }
   // Quick layer strip: pills scroll sideways or select a layer on tap. The
   // three action buttons on the right use the normal hit path.
-  if (!menu_open && screen == Screen::Editor && qs_rect.contains(x, y) &&
+  if (screen == Screen::Editor && qs_rect.contains(x, y) &&
       qs_pills_rect.contains(x, y)) {
     qs_drag_ = true;
     qs_drag_active_ = false;
@@ -554,7 +482,7 @@ bool App::pointer_down(float x, float y) {
     return true;
   }
   // Inspector sliders: touch down sets the value and starts a drag.
-  if (!menu_open && screen == Screen::Editor && insp_rect.contains(x, y) &&
+  if (screen == Screen::Editor && insp_rect.contains(x, y) &&
       insp_slider_rect.w > 0.f && y >= insp_slider_rect.y &&
       y < insp_slider_rect.y + insp_slider_rect.h && x >= insp_slider_rect.x - 10.f &&
       x <= insp_slider_rect.right() + 10.f && selected_layer >= 0 &&
@@ -574,7 +502,7 @@ bool App::pointer_down(float x, float y) {
     }
   }
   // Any finger on the workspace strip can scroll it or tap a tab.
-  if (!menu_open && screen == Screen::Editor && ws_bar_rect.contains(x, y)) {
+  if (screen == Screen::Editor && ws_bar_rect.contains(x, y)) {
     ws_drag_ = true;
     ws_drag_active_ = false;
     ws_down_x_ = x;
@@ -582,71 +510,8 @@ bool App::pointer_down(float x, float y) {
     pressed_action_ = pressed_param_ = -1;
     return true;
   }
-  if (!menu_open && screen == Screen::Editor) {
+  if (screen == Screen::Editor) {
     const float dur = static_cast<float>(std::max(1, duration));
-    // Timeline ruler: scrub the playhead.
-    if (tl_snap_active) {
-      tl_snap_active = false;
-      needs_frame = true;
-    }
-    if (tl_ruler_rect.w > 0.f && tl_ruler_rect.contains(x, y) && tl_pps > 0.f) {
-      tl_drag_ = true;
-      tl_drag_mode_ = 1;
-      tl_drag_layer_ = -1;
-      tl_drag_moved_ = false;
-      tl_down_x_ = x;
-      tl_down_y_ = y;
-      pressed_action_ = pressed_param_ = -1;
-      seek(std::clamp((x - tl_origin_x) / tl_pps, 0.f, dur));
-      return true;
-    }
-    // Timeline track rows: select a layer, drag its clip or trim an end.
-    if (tl_track_rect.w > 0.f && tl_track_rect.contains(x, y) && tl_pps > 0.f) {
-      pressed_action_ = pressed_param_ = -1;
-      const float row_h = std::max(1.f, tl_row_h);
-      const int li = static_cast<int>((y - tl_row_y) / row_h);
-      const float row_top = tl_row_y + static_cast<float>(li) * row_h;
-      if (row_top + row_h * 0.5f > tl_dock_rect.bottom()) return true;
-      if (li >= 0 && li < static_cast<int>(layers.size())) {
-        selected_layer = li;
-        selected_key = -1;
-        Layer& layer = layers[static_cast<size_t>(li)];
-        const float lx0 = tl_origin_x + layer.start * tl_pps;
-        const float lx1 = tl_origin_x + (layer.start + layer.duration) * tl_pps;
-        if (x >= lx0 - 6.f && x <= lx1 + 6.f) {
-          const float d_left = std::fabs(x - lx0);
-          const float d_right = std::fabs(x - lx1);
-          int mode = 2;
-          if (d_left <= 16.f || d_right <= 16.f) mode = d_left <= d_right ? 3 : 4;
-          tl_drag_ = true;
-          tl_drag_mode_ = mode;
-          tl_drag_layer_ = li;
-          tl_drag_moved_ = false;
-          tl_down_x_ = x;
-          tl_down_y_ = y;
-          tl_orig_start_ = layer.start;
-          tl_orig_dur_ = layer.duration;
-          tl_press_pending_ = true;
-          tl_press_layer_ = li;
-          tl_press_t_ = 0.f;
-          tl_press_x_ = x;
-          tl_press_y_ = y;
-        }
-        needs_frame = true;
-      }
-      return true;
-    }
-    // Layer label column: tap selects the layer.
-    if (tl_label_rect.w > 0.f && tl_label_rect.contains(x, y)) {
-      pressed_action_ = pressed_param_ = -1;
-      const int li = static_cast<int>((y - tl_row_y) / std::max(1.f, tl_row_h));
-      if (li >= 0 && li < static_cast<int>(layers.size())) {
-        selected_layer = li;
-        selected_key = -1;
-        needs_frame = true;
-      }
-      return true;
-    }
     // Graph plot: a tap that is not on a keyframe moves the playhead.
     if (graph_plot_rect.w > 0.f && graph_plot_rect.contains(x, y) && graph_pps > 0.f &&
         hit_at(x, y) < 0) {
@@ -693,18 +558,6 @@ bool App::pointer_up(float x, float y) {
     insp_drag_ = false;
     insp_drag_prop_ = -1;
     insp_drag_crop_ = -1;
-    needs_frame = true;
-    return true;
-  }
-  if (tl_drag_) {
-    tl_drag_ = false;
-    tl_drag_mode_ = 0;
-    tl_drag_layer_ = -1;
-    tl_drag_moved_ = false;
-    tl_press_pending_ = false;
-    tl_snap_active = false;
-    (void)x;
-    (void)y;
     needs_frame = true;
     return true;
   }
@@ -790,114 +643,6 @@ bool App::pointer_move(float x, float y) {
       return true;
     }
     return false;
-  }
-  if (tl_drag_) {
-    const float dx = x - tl_down_x_;
-    if (!tl_drag_moved_ && std::fabs(dx) > 3.f) {
-      tl_drag_moved_ = true;
-      tl_press_pending_ = false;
-      // Moving or trimming a clip is an undoable engine edit.
-      if (tl_drag_mode_ >= 2) bridge_push_undo(*this);
-    }
-    if (!tl_drag_moved_) return true;
-    const float fps_f = static_cast<float>(std::max(1, fps));
-    const float dur = static_cast<float>(std::max(1, duration));
-    const float min_len = std::max(0.1f, 2.f / fps_f);
-    // Magnetic snapping: clip edges, the playhead and the two composition
-    // ends pull a dragged edge when it is within 10 dp of one of them.
-    auto snap_target = [&](float t, int skip_layer, bool with_playhead, float* out) {
-      if (!tl_snap || tl_pps <= 0.f) return false;
-      const float tol = 10.f / tl_pps;
-      float best = tol;
-      bool hit = false;
-      auto try_t = [&](float v) {
-        const float d = std::fabs(v - t);
-        if (d <= best) {
-          best = d;
-          *out = v;
-          hit = true;
-        }
-      };
-      try_t(0.f);
-      try_t(dur);
-      if (with_playhead) try_t(current_time);
-      for (int i = 0; i < static_cast<int>(layers.size()); ++i) {
-        if (i == skip_layer) continue;
-        try_t(layers[static_cast<size_t>(i)].start);
-        try_t(layers[static_cast<size_t>(i)].start + layers[static_cast<size_t>(i)].duration);
-      }
-      // Beat markers are snap targets too.
-      for (float b : beats) try_t(b);
-      return hit;
-    };
-    tl_snap_active = false;
-    if (tl_drag_mode_ == 1) {
-      float t = std::clamp((x - tl_origin_x) / std::max(1e-3f, tl_pps), 0.f, dur);
-      float st = 0.f;
-      if (snap_target(t, -1, false, &st)) {
-        t = st;
-        tl_snap_active = true;
-        tl_snap_time = st;
-      }
-      seek(t);
-    } else if (tl_drag_mode_ >= 2 && tl_drag_layer_ >= 0 &&
-               tl_drag_layer_ < static_cast<int>(layers.size()) && tl_pps > 0.f) {
-      Layer& layer = layers[static_cast<size_t>(tl_drag_layer_)];
-      const float old_start = layer.start;
-      const float dt = dx / tl_pps;
-      const float end = tl_orig_start_ + tl_orig_dur_;
-      auto frame_snap = [&](float t) { return std::round(t * fps_f) / fps_f; };
-      if (tl_drag_mode_ == 2) {
-        const float max_start = std::max(0.f, dur - tl_orig_dur_);
-        const float raw = frame_snap(tl_orig_start_ + dt);
-        float ns = raw;
-        float s_hit = 0.f, e_hit = 0.f;
-        bool snapped = false;
-        const bool sh = snap_target(raw, tl_drag_layer_, true, &s_hit);
-        const bool eh = snap_target(raw + tl_orig_dur_, tl_drag_layer_, true, &e_hit);
-        if (sh && (!eh || std::fabs(s_hit - raw) <= std::fabs(e_hit - (raw + tl_orig_dur_)))) {
-          ns = s_hit;
-          snapped = true;
-          tl_snap_time = s_hit;
-        } else if (eh) {
-          ns = e_hit - tl_orig_dur_;
-          snapped = true;
-          tl_snap_time = e_hit;
-        }
-        const float want = ns;
-        ns = std::clamp(ns, 0.f, max_start);
-        layer.start = ns;
-        layer.duration = tl_orig_dur_;
-        // The guide only shows when the snapped edge was not clamped away.
-        tl_snap_active = snapped && std::fabs(ns - want) < 1e-4f;
-      } else if (tl_drag_mode_ == 3) {
-        const float raw = frame_snap(tl_orig_start_ + dt);
-        float ns = raw;
-        float hit = 0.f;
-        const bool snapped = snap_target(raw, tl_drag_layer_, true, &hit);
-        if (snapped) ns = hit;
-        ns = std::clamp(ns, 0.f, std::max(0.f, end - min_len));
-        layer.start = ns;
-        layer.duration = std::max(min_len, end - ns);
-        tl_snap_active = snapped && std::fabs(ns - hit) < 1e-4f;
-        if (tl_snap_active) tl_snap_time = hit;
-      } else if (tl_drag_mode_ == 4) {
-        const float raw = frame_snap(end + dt);
-        float ne = raw;
-        float hit = 0.f;
-        const bool snapped = snap_target(raw, tl_drag_layer_, true, &hit);
-        if (snapped) ne = hit;
-        ne = std::clamp(ne, tl_orig_start_ + min_len, dur);
-        layer.start = tl_orig_start_;
-        layer.duration = std::max(min_len, ne - tl_orig_start_);
-        tl_snap_active = snapped && std::fabs(ne - hit) < 1e-4f;
-        if (tl_snap_active) tl_snap_time = hit;
-      }
-      fit_keys(layer, old_start, tl_drag_mode_);
-    }
-    (void)y;
-    needs_frame = true;
-    return true;
   }
   if (ws_drag_) {
     if (!ws_drag_active_ && std::fabs(x - ws_down_x_) > 6.f) ws_drag_active_ = true;
@@ -1029,9 +774,7 @@ void App::key_escape() {
   if (sheet != Sheet::None) {
     sheet = Sheet::None;
     needs_frame = true;
-  } else if (screen == Screen::Editor && clip_menu_layer >= 0) {
-    close_clip_menu();
-  } else if (screen == Screen::Editor && workspace == Workspace::Nodes && node_add_menu) {
+    } else if (screen == Screen::Editor && workspace == Workspace::Nodes && node_add_menu) {
     node_add_menu = false;
     needs_frame = true;
   } else if (screen == Screen::Editor && workspace == Workspace::Nodes && node_link_from >= 0) {
@@ -1074,16 +817,6 @@ void App::key_escape() {
 
 void App::tick(float dt) {
   if (dt <= 0.f) return;
-  // Holding a finger on a clip for half a second opens its action menu.
-  if (screen == Screen::Editor && tl_press_pending_ && clip_menu_layer < 0) {
-    tl_press_t_ += dt;
-    if (tl_press_t_ >= 0.48f) {
-      tl_press_pending_ = false;
-      const int li = tl_press_layer_;
-      if (!tl_drag_moved_ && li >= 0 && li < static_cast<int>(layers.size()))
-        open_clip_menu(li, tl_press_x_, tl_press_y_);
-    }
-  }
   if (screen != Screen::Editor || !is_playing) return;
   const float dur = static_cast<float>(std::max(1, duration));
   current_time += dt;
@@ -1143,15 +876,10 @@ void App::dispatch(int action, int param) {
       ws_scroll = 0.f;
       ws_show_active = false;
       qs_scroll = 0.f;
-      tl_drag_ = false;
-      tl_drag_mode_ = 0;
-      tl_press_pending_ = false;
       qs_drag_ = qs_drag_active_ = false;
       insp_drag_ = false;
       inspector_open = false;
-      clip_menu_layer = -1;
-      clip_menu_rect = {};
-      seed_layers(*this);
+          seed_layers(*this);
       seed_workspaces();
       bridge_new_app_project(*this);
       break;
@@ -1213,15 +941,10 @@ void App::dispatch(int action, int param) {
         ws_scroll = 0.f;
         ws_show_active = false;
         qs_scroll = 0.f;
-        tl_drag_ = false;
-        tl_drag_mode_ = 0;
-        tl_press_pending_ = false;
         qs_drag_ = qs_drag_active_ = false;
         insp_drag_ = false;
         inspector_open = false;
-        clip_menu_layer = -1;
-        clip_menu_rect = {};
-        seed_layers(*this);
+              seed_layers(*this);
         seed_workspaces();
         bridge_new_app_project(*this);
         // Beat Drop opens with a 120 BPM beat grid so the Pulse chip works at once.
@@ -1240,15 +963,10 @@ void App::dispatch(int action, int param) {
         is_playing = false;
         ws_show_active = true;
         selected_key = -1;
-        tl_drag_ = false;
-        tl_drag_mode_ = 0;
-        tl_press_pending_ = false;
         qs_drag_ = qs_drag_active_ = false;
         insp_drag_ = false;
         inspector_open = false;
-        clip_menu_layer = -1;
-        clip_menu_rect = {};
-        node_add_menu = false;
+              node_add_menu = false;
         fx_add_menu = false;
         node_link_from = -1;
         node_notice.clear();
@@ -1400,10 +1118,6 @@ void App::dispatch(int action, int param) {
         text_undo_pushed_ = false;
       }
       break;
-    case ActLayerAdd:
-      bridge_push_undo(*this);
-      add_layer();
-      break;
     case ActLayerDuplicate: {
       const int li = param >= 0 ? param : selected_layer;
       if (li >= 0 && li < static_cast<int>(layers.size())) bridge_push_undo(*this);
@@ -1426,111 +1140,6 @@ void App::dispatch(int action, int param) {
       const int li = param >= 0 ? param : selected_layer;
       if (can_split_layer(li)) bridge_push_undo(*this);
       split_layer(li);
-      break;
-    }
-    case ActTlSnap:
-      tl_snap = !tl_snap;
-      if (!tl_snap) tl_snap_active = false;
-      break;
-    case ActBeatAdd: {
-      // Manual beat mark: tap the chip at the playhead to add a beat, tap it
-      // again on the same frame to remove it.
-      const float dur = static_cast<float>(std::max(1, duration));
-      const float t = std::clamp(current_time, 0.f, dur);
-      const float tol = 0.5f / static_cast<float>(std::max(1, fps));
-      bridge_push_undo(*this);
-      bool removed = false;
-      for (size_t i = 0; i < beats.size(); ++i) {
-        if (std::fabs(beats[i] - t) <= tol) {
-          beats.erase(beats.begin() + static_cast<long>(i));
-          removed = true;
-          break;
-        }
-      }
-      if (!removed) {
-        beats.push_back(t);
-        std::sort(beats.begin(), beats.end());
-      }
-      bridge_sync(*this);
-      char bbuf[64];
-      std::snprintf(bbuf, sizeof(bbuf), removed ? "Beat removed" : "Beat at %.2f s", t);
-      bridge_notice = bbuf;
-      break;
-    }
-    case ActBeatsAuto: {
-      // Auto beat marks: analyse the selected audio layer only.
-      const int ai = selected_layer;
-      if (ai < 0 || ai >= static_cast<int>(layers.size()) ||
-          layers[static_cast<size_t>(ai)].kind != 2 ||
-          layers[static_cast<size_t>(ai)].media_path.empty()) {
-        bridge_notice = "Select an audio layer to detect beats.";
-        break;
-      }
-      BeatDetectResult res;
-      const Error e = detect_beats_file(layers[static_cast<size_t>(ai)].media_path, &res);
-      if (!e.ok() || res.beats.empty()) {
-        bridge_notice = "No clear beat found in " + layers[static_cast<size_t>(ai)].name;
-        break;
-      }
-      bridge_push_undo(*this);
-      const float dur = static_cast<float>(std::max(1, duration));
-      beats.clear();
-      for (double b : res.beats) {
-        const float bt = static_cast<float>(b);
-        if (bt < -1e-3f || bt > dur + 1e-3f) continue;
-        beats.push_back(std::clamp(bt, 0.f, dur));
-      }
-      std::sort(beats.begin(), beats.end());
-      bridge_sync(*this);
-      char abuf[96];
-      std::snprintf(abuf, sizeof(abuf), "Marked %d beats at %.0f BPM", static_cast<int>(beats.size()),
-                    res.bpm);
-      bridge_notice = abuf;
-      break;
-    }
-    case ActBeatPulse: {
-      // Beat pulse: give the selected layer a scale pop on every beat mark
-      // inside its clip. Replaces the Scale track so a second tap does not
-      // stack keys on top of the first.
-      if (selected_layer < 0 || selected_layer >= static_cast<int>(layers.size())) break;
-      if (beats.empty()) break;
-      Layer& l = layers[static_cast<size_t>(selected_layer)];
-      const float s0 = l.start, s1 = l.start + l.duration;
-      std::vector<Keyframe> track;
-      auto add = [&](float tm, float v, Interp i) {
-        tm = std::clamp(tm, s0, s1);
-        for (Keyframe& k : track)
-          if (std::fabs(k.time - tm) <= 1e-3f) { k.value = v; k.interp = i; return; }
-        Keyframe k;
-        k.time = tm;
-        k.value = v;
-        k.interp = i;
-        track.push_back(k);
-      };
-      add(s0, 100.f, Interp::Linear);
-      int n = 0;
-      for (float b : beats) {
-        if (b < s0 - 1e-3f || b > s1 - 1e-3f) continue;
-        add(b, 100.f, Interp::EaseOut);
-        add(b + 0.10f, 116.f, Interp::EaseIn);
-        add(b + 0.30f, 100.f, Interp::Linear);
-        ++n;
-      }
-      if (n == 0) {
-        bridge_notice = "No beat marks inside this layer.";
-        break;
-      }
-      add(s1, 100.f, Interp::Linear);
-      std::sort(track.begin(), track.end(),
-                [](const Keyframe& a, const Keyframe& b) { return a.time < b.time; });
-      bridge_push_undo(*this);
-      l.keys[static_cast<size_t>(Prop::Scale)] = std::move(track);
-      selected_key = -1;
-      graph_prop = static_cast<int>(Prop::Scale);
-      bridge_sync(*this);
-      char pbuf[96];
-      std::snprintf(pbuf, sizeof(pbuf), "Pulse on %d beat%s", n, n == 1 ? "" : "s");
-      bridge_notice = pbuf;
       break;
     }
     case ActExprMenu:
@@ -1616,9 +1225,6 @@ void App::dispatch(int action, int param) {
           !layers[selected_layer].effects.empty())
         bridge_push_undo(*this);
       fx_clear();
-      break;
-    case ActClipMenuClose:
-      close_clip_menu();
       break;
     case ActNodeSelect:
       if (param >= 0 && param < static_cast<int>(nodes.size())) {

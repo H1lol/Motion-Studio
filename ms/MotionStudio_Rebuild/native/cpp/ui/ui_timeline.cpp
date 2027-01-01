@@ -6,16 +6,12 @@
 namespace ms {
 namespace ui {
 
-// Timeline dock and graph editor dock for the phone editor.
+// Graph editor dock for the phone editor (Animation workspace).
 //
-// Timeline (Edit and Compositing workspaces): layer label column, time ruler
-// with a draggable playhead bubble, one row per layer with a clip block, and
-// keyframe dots on the clips. The ruler scrubs the playhead; a clip can be
-// dragged to move it or trimmed at either end. The Curves chip opens the
-// graph editor. Gesture handling lives in ui_app.cpp and reads the geometry
-// stored on App by layout_timeline().
+// The Edit workspace timeline dock is drawn by the Kotlin Compose timeline
+// (module :absenttimeline); layout_editor() only reserves its rect.
 //
-// Graph editor (Animation workspace): property chips with key counts,
+// Graph editor: property chips with key counts,
 // interpolation chips for the selected keyframe, a curve plot with the
 // playhead, keyframe points and value labels, plus + Key, Reverse and
 // Timeline chips in the header.
@@ -37,30 +33,6 @@ std::string format_timecode(float seconds, int fps) {
 }
 
 namespace {
-
-const float kTickSteps[] = {0.05f, 0.1f, 0.2f, 0.25f, 0.5f, 1.f,   2.f,   5.f,
-                            10.f,  15.f, 30.f, 60.f, 120.f, 300.f};
-
-float choose_tick_step(float pps, float min_px) {
-  for (float s : kTickSteps)
-    if (s * pps >= min_px) return s;
-  return kTickSteps[13];
-}
-
-std::string ruler_label(float seconds, float step) {
-  const float safe = std::max(0.f, seconds);
-  char buf[32];
-  if (step < 1.f) {
-    std::snprintf(buf, sizeof(buf), step < 0.25f ? "%.2fs" : "%.1fs", safe);
-    return buf;
-  }
-  const int total = static_cast<int>(std::lround(safe));
-  const int mins = total / 60;
-  const int secs = total % 60;
-  if (mins > 0) std::snprintf(buf, sizeof(buf), "%d:%02d", mins, secs);
-  else std::snprintf(buf, sizeof(buf), "%ds", secs);
-  return buf;
-}
 
 // Normalised ease curve inside one keyframe segment.
 float ease_t(Interp mode, float u) {
@@ -310,394 +282,33 @@ void seed_layers(App& app) {
   }
 }
 
-// --------------------------------------------------------------- timeline ---
-
-void layout_timeline(App& app, DrawList& dl, const Theme& t, float w, float h, float top,
-                     float dock_h) {
-  (void)h;
-  const float bottom = top + dock_h;
-  const Rect dock{0, top, w, dock_h};
-  app.tl_dock_rect = dock;
-  dl.round_rect_grad_v({0, top, w, dock_h}, 0.f, mix(t.panel, t.card_top, 0.35f), t.panel);
-  dl.line(0, top, w, top, t.line, 1.f);
-
-  const int nlayers = static_cast<int>(app.layers.size());
-
-  // ---------------------------------------------------------------- header ---
-  const float head_h = 38.f;
-  dl.round_rect_grad_v({0, top, w, head_h}, 0.f, mix(t.panel, t.card_top, 0.65f), t.panel);
-  const float tl_title_x = dock_badge(dl, t, top, head_h, Icon::Film);
-  dl.text({tl_title_x, top, 120.f, head_h}, "Timeline", fs(12.5f), t.text, FontRole::Semibold,
-          Align::Left, TextAnchor::Middle, 1.f, -0.1f);
-  const float title_w = dl.text_width("Timeline", fs(12.5f), FontRole::Semibold);
-  // Header chip with the curve icon: opens the graph editor dock.
-  const char* curves_label = "Curves";
-  const float curve_s = fs(10.f);
-  const float curve_tw = dl.text_width(curves_label, curve_s, FontRole::Semibold);
-  const float curve_iw = 13.f;
-  const float curve_w = 9.f + curve_iw + 5.f + curve_tw + 11.f;
-  const float curve_x = w - 10.f - curve_w;
-  const Rect curves_chip{curve_x, top + (head_h - 28.f) * 0.5f, curve_w, 28.f};
-
-  // Add layer: a plus button left of the Curves chip.
-  const float plus_d = 28.f;
-  const float plus_x = curve_x - 6.f - plus_d;
-  {
-    const Rect plus_r{plus_x, top + (head_h - plus_d) * 0.5f, plus_d, plus_d};
-    ui_shadow(dl, plus_r, 9.f, t.shadow.a * 0.8f);
-    dl.round_rect_grad_v(plus_r, 9.f, mix(t.accent, white(), t.dark ? 0.26f : 0.10f),
-                         t.accent_strong);
-    draw_icon(dl, Icon::Plus, {plus_r.cx() - 7.f, plus_r.cy() - 7.f, 14.f, 14.f}, t.accent_fg,
-              2.3f);
-    app.hits.push_back({{plus_r.x - 6.f, top, plus_d + 12.f, head_h}, ActLayerAdd, 0});
-  }
-  dl.round_rect(curves_chip, 9.f, t.chip);
-  dl.round_rect_stroke(curves_chip, 9.f, t.line, 1.f);
-  draw_icon(dl, Icon::Activity,
-            {curves_chip.x + 9.f, curves_chip.cy() - curve_iw * 0.5f, curve_iw, curve_iw}, t.accent,
-            1.9f);
-  dl.text({curves_chip.x + 9.f + curve_iw + 5.f, curves_chip.y, curve_tw + 6.f, curves_chip.h},
-          curves_label, curve_s, t.text_muted, FontRole::Semibold, Align::Left,
-          TextAnchor::Middle, 1.f);
-  app.hits.push_back({{curves_chip.x - 4.f, top, curves_chip.w + 8.f, head_h}, ActWorkspace,
-                      static_cast<int>(Workspace::Animation)});
-
-  // Beat chips, left of the + button: "Auto" marks beats from the selected
-  // audio layer's file and shows only when an audio layer is selected;
-  // "+Beat" adds or removes a beat at the playhead (lit when a beat sits on
-  // the playhead frame).
-  const bool sel_audio = app.selected_layer >= 0 &&
-                         app.selected_layer < static_cast<int>(app.layers.size()) &&
-                         app.layers[static_cast<size_t>(app.selected_layer)].kind == 2 &&
-                         !app.layers[static_cast<size_t>(app.selected_layer)].media_path.empty();
-  const float bcs = fs(9.5f);
-  const float auto_tw = dl.text_width("Auto", bcs, FontRole::Semibold);
-  const float add_tw = dl.text_width("+Beat", bcs, FontRole::Semibold);
-  const float pulse_tw = dl.text_width("Pulse", bcs, FontRole::Semibold);
-  const float auto_w = auto_tw + 16.f, add_w = add_tw + 16.f, pulse_w = pulse_tw + 16.f;
-  const Rect add_chip{plus_x - 6.f - add_w, top + (head_h - 26.f) * 0.5f, add_w, 26.f};
-  const Rect auto_chip{add_chip.x - 4.f - auto_w, add_chip.y, auto_w, 26.f};
-  // "Pulse" puts scale keys on the selected layer at every beat mark. It shows
-  // only when there is a layer to animate and at least one beat mark.
-  const bool show_pulse = app.selected_layer >= 0 &&
-                          app.selected_layer < static_cast<int>(app.layers.size()) &&
-                          !app.beats.empty();
-  const Rect pulse_chip{(sel_audio ? auto_chip.x : add_chip.x) - 4.f - pulse_w, add_chip.y,
-                        pulse_w, 26.f};
-  const float chips_left =
-      sel_audio ? auto_chip.x : (show_pulse ? pulse_chip.x : add_chip.x);
-  bool beat_here = false;
-  {
-    const float tol = 0.5f / static_cast<float>(std::max(1, app.fps));
-    for (float b : app.beats)
-      if (std::fabs(b - app.current_time) <= tol) beat_here = true;
-  }
-  auto draw_beat_chip = [&](const Rect& r, const char* label, float tw, bool lit) {
-    if (lit) {
-      dl.round_rect(r, 9.f, t.accent_soft);
-      dl.round_rect_stroke(r, 9.f, with_alpha(t.accent, t.dark ? 0.70f : 0.60f), 1.f);
-    } else {
-      dl.round_rect(r, 9.f, t.chip);
-      dl.round_rect_stroke(r, 9.f, t.line, 1.f);
-    }
-    dl.text({r.x, r.y, r.w - 8.f, r.h}, label, bcs, lit ? t.accent : t.text_muted,
-            FontRole::Semibold, Align::Center, TextAnchor::Middle, 1.f);
-  };
-  if (sel_audio) {
-    draw_beat_chip(auto_chip, "Auto", auto_tw, !app.beats.empty());
-    app.hits.push_back({{auto_chip.x - 3.f, top, auto_chip.w + 6.f, head_h}, ActBeatsAuto, 0});
-  }
-  draw_beat_chip(add_chip, "+Beat", add_tw, beat_here);
-  app.hits.push_back({{add_chip.x - 3.f, top, add_chip.w + 6.f, head_h}, ActBeatAdd, 0});
-  if (show_pulse) {
-    draw_beat_chip(pulse_chip, "Pulse", pulse_tw, false);
-    app.hits.push_back({{pulse_chip.x - 3.f, top, pulse_chip.w + 6.f, head_h}, ActBeatPulse, 0});
-  }
-
-  // Layer count, cut short before the beat chips when the dock is narrow.
-  {
-    const float sub_x = tl_title_x + title_w + 8.f;
-    const float sub_w = chips_left - 8.f - sub_x;
-    if (sub_w > 24.f) {
-      const std::string sub =
-          "\xC2\xB7 " + std::to_string(nlayers) + (nlayers == 1 ? " layer" : " layers");
-      dl.text({sub_x, top, sub_w, head_h},
-              elide(dl, sub, fs(10.f), FontRole::Medium, sub_w), fs(10.f), t.text_dim,
-              FontRole::Medium, Align::Left, TextAnchor::Middle, 1.f);
-    }
-  }
-
-  // Playhead timecode readout, right-aligned before the Auto beat chip.
-  {
-    const std::string tc = format_timecode(app.current_time, app.fps);
-    const float ts = fs(10.f);
-    const float tcw = dl.text_width(tc, ts, FontRole::Mono);
-    if (chips_left - 8.f - tcw > tl_title_x + title_w + 56.f) {
-      dl.text({chips_left - 8.f - tcw, top, tcw, head_h}, tc, ts, t.text,
-              FontRole::Mono, Align::Right, TextAnchor::Middle, 1.f);
-    }
-  }
-  dl.line(0, top + head_h - 0.5f, w, top + head_h - 0.5f, t.line, 1.f);
-
-  // ----------------------------------------------------------------- ruler ---
-  const float ruler_y = top + head_h;
-  const float ruler_h = 32.f;
-  const float label_w = std::min(96.f, std::max(64.f, w * 0.24f));
-  app.tl_label_w = label_w;
-
-  // Left cell: the magnetic snap toggle (magnet + "Snap"), lit when on.
-  dl.rect({0, ruler_y, label_w, ruler_h}, t.panel);
-  const Rect snap_r{6.f, ruler_y + (ruler_h - 24.f) * 0.5f,
-                   std::max(44.f, label_w - 12.f), 24.f};
-  if (app.tl_snap) {
-    dl.round_rect(snap_r, 8.f, t.accent_soft);
-    dl.round_rect_stroke(snap_r, 8.f, with_alpha(t.accent, t.dark ? 0.70f : 0.60f), 1.f);
-  } else {
-    dl.round_rect(snap_r, 8.f, t.chip);
-    dl.round_rect_stroke(snap_r, 8.f, t.line_soft, 1.f);
-  }
-  {
-    const Colour snap_fg = app.tl_snap ? t.accent : t.text_dim;
-    const float mag = 13.f;
-    draw_icon(dl, Icon::Magnet,
-              {snap_r.x + 7.f, snap_r.cy() - mag * 0.5f, mag, mag}, snap_fg, 1.9f);
-    dl.text({snap_r.x + 7.f + mag + 5.f, snap_r.y, snap_r.w - 12.f - mag - 5.f, snap_r.h},
-            "Snap", fs(9.5f), snap_fg, FontRole::Semibold, Align::Left, TextAnchor::Middle,
-            1.f);
-  }
-  app.hits.push_back({{0.f, ruler_y, label_w, ruler_h}, ActTlSnap, 0});
-
-  dl.rect({label_w, ruler_y, w - label_w, ruler_h}, t.recess);
-  dl.line(label_w - 0.5f, ruler_y, label_w - 0.5f, ruler_y + ruler_h, t.line, 1.f);
-  dl.line(0, ruler_y + ruler_h - 0.5f, w, ruler_y + ruler_h - 0.5f, t.line, 1.f);
-
-  const float dur = static_cast<float>(std::max(1, app.duration));
-  const float track_w = std::max(24.f, w - label_w - 8.f);
-  const float pps = track_w / dur;
-  app.tl_origin_x = label_w;
-  app.tl_pps = pps;
-  const float step = choose_tick_step(pps, 42.f);
-  const Colour major_tick = t.dark ? white(0.46f) : with_alpha(t.text_dim, 0.9f);
-  const Colour minor_tick = t.dark ? white(0.16f) : with_alpha(t.text_dim, 0.45f);
-  const float tick_s = fs(9.f);
-
-  dl.push_clip({label_w, ruler_y, w - label_w, ruler_h});
-  const float rb = ruler_y + ruler_h - 1.f;
-  for (int j = 0; static_cast<float>(j) * step <= dur + 1e-3f; ++j) {
-    const float tt = static_cast<float>(j) * step;
-    const float x = label_w + tt * pps;
-    if (x > w + 1.f) break;
-    dl.line(x, rb - 9.f, x, rb, major_tick, 1.f);
-    if (x + 34.f < w) {
-      dl.text({x + 4.f, ruler_y + 2.f, 44.f, 15.f}, ruler_label(tt, step), tick_s,
-              t.text_muted, FontRole::Mono, Align::Left, TextAnchor::Middle, 1.f);
-    }
-    for (int k = 1; k < 5; ++k) {
-      const float tm = tt + step * static_cast<float>(k) / 5.f;
-      if (tm > dur + 1e-3f) break;
-      const float xm = label_w + tm * pps;
-      if (xm > w) break;
-      dl.line(xm, rb - 4.f, xm, rb, minor_tick, 1.f);
-    }
-  }
-  // Beat markers: an accent tick at each beat time.
-  for (float bt : app.beats) {
-    if (!(bt >= 0.f) || bt > dur + 1e-3f) continue;
-    const float x = label_w + bt * pps;
-    if (x > w + 1.f) continue;
-    dl.line(x, rb - 15.f, x, rb - 2.f, with_alpha(t.accent, 0.95f), 2.f);
-    dl.circle(x, rb - 15.f, 2.2f, t.accent);
-  }
-  dl.pop_clip();
-  app.tl_ruler_rect = {label_w, ruler_y, w - label_w, ruler_h};
-
-  // ------------------------------------------------------------------ rows ---
-  const float row_h = 42.f;
-  const float rows_y = ruler_y + ruler_h;
-  const float rows_h = std::max(0.f, bottom - rows_y);
-  app.tl_row_y = rows_y;
-  app.tl_row_h = row_h;
-  app.tl_label_w = label_w;
-  app.tl_track_rect = {label_w, rows_y, std::max(0.f, w - label_w), rows_h};
-  app.tl_label_rect = {0, rows_y, label_w, rows_h};
-
-  // Sunken lane under the clips, like a cutting room, with a clean label column.
-  const Colour lane_bg = t.recess;
-  dl.rect({label_w, rows_y, w - label_w, rows_h}, lane_bg);
-  dl.rect({0, rows_y, label_w, rows_h}, t.panel_alt);
-  const Colour band_c = t.dark ? white(0.022f) : with_alpha(t.panel, 0.55f);
-  const int nbands = static_cast<int>(rows_h / row_h) + 1;
-  for (int i = 1; i < nbands; i += 2) {
-    const float by = rows_y + static_cast<float>(i) * row_h;
-    dl.rect({label_w, by, w - label_w, std::min(row_h, bottom - by)}, band_c);
-  }
-  const Colour grid_c = t.dark ? white(0.055f) : with_alpha(t.border, 0.7f);
-  for (int j = 0; static_cast<float>(j) * step <= dur + 1e-3f; ++j) {
-    const float x = label_w + static_cast<float>(j) * step * pps;
-    if (x > w) break;
-    dl.line(x, rows_y, x, bottom, grid_c, 1.f);
-  }
-  dl.line(label_w - 0.5f, rows_y, label_w - 0.5f, bottom, t.line, 1.f);
-
-  dl.push_clip({0, rows_y, w, rows_h});
-  if (app.layers.empty()) {
-    dl.text({12.f, rows_y, label_w - 16.f, row_h}, "No layers", fs(10.5f), t.text_dim,
-            FontRole::Body, Align::Left, TextAnchor::Middle, 1.f);
-  }
-
-  const float name_s = fs(10.5f);
-  const float clip_s = fs(10.f);
-  const Colour row_sep = with_alpha(t.border, t.dark ? 0.55f : 0.9f);
-  const Colour sel_line = t.dark ? white(0.92f) : t.text;
-  for (int i = 0; i < nlayers; ++i) {
-    const float ry = rows_y + static_cast<float>(i) * row_h;
-    if (ry >= bottom) break;
-    const Layer& layer = app.layers[i];
-    const bool selected = i == app.selected_layer;
-
-    // Label cell: colour tag pill, name, and a small keyframe diamond.
-    dl.rect({0, ry, label_w, row_h}, selected ? t.surface : t.panel_alt);
-    if (selected) {
-      dl.rect({label_w, ry, w - label_w, row_h}, with_alpha(t.accent, t.dark ? 0.07f : 0.05f));
-      dl.round_rect({0.f, ry + 4.f, 3.f, row_h - 8.f}, 1.5f, t.accent);
-    }
-    dl.round_rect({8.f, ry + 10.f, 4.f, row_h - 20.f}, 2.f, hex(layer.tag));
-    const bool has_keys = layer_has_keys(layer);
-    const float name_x = 18.f;
-    const float name_w = label_w - name_x - (has_keys ? 15.f : 7.f);
-    dl.text({name_x, ry, name_w, row_h},
-            elide(dl, layer.name, name_s, selected ? FontRole::Semibold : FontRole::Medium, name_w),
-            name_s, selected ? t.text : t.text_muted,
-            selected ? FontRole::Semibold : FontRole::Medium, Align::Left, TextAnchor::Middle, 1.f);
-    if (has_keys) {
-      const float kx = label_w - 11.f, ky = ry + row_h * 0.5f;
-      const Colour kc = selected ? t.accent : t.text_dim;
-      for (int d = -2; d <= 2; ++d) {
-        const float hw = 2.6f * (1.f - std::fabs(static_cast<float>(d)) / 2.8f);
-        dl.line(kx - hw, ky + static_cast<float>(d), kx + hw, ky + static_cast<float>(d), kc, 1.f);
-      }
-    }
-
-    // Track cell with the clip block.
-    const float c0 = label_w + layer.start * pps;
-    const float cw = std::max(8.f, layer.duration * pps);
-    const Rect clip{c0, ry + 6.f, cw, row_h - 12.f};
-    if (clip.right() > label_w) {
-      const Colour tag = hex(layer.tag);
-      const Colour fill = mix(lane_bg, tag,
-                              selected ? (t.dark ? 0.80f : 0.86f) : (t.dark ? 0.62f : 0.72f));
-      const Colour fill_top = mix(fill, white(), t.dark ? 0.16f : 0.22f);
-      const Colour fill_bot = mix(fill, black(), t.dark ? 0.26f : 0.12f);
-      const Colour strip = mix(tag, white(), 0.40f);
-      const Colour ink = t.dark ? white(0.97f) : t.text;
-      const float cr = 7.f;
-      dl.push_clip({label_w, ry, w - label_w, row_h});
-      // Soft colour halo under the selected clip.
-      if (selected)
-        dl.glow(clip.cx(), clip.cy() + 2.f, std::min(clip.w * 0.55f, 90.f),
-                with_alpha(tag, t.dark ? 0.34f : 0.20f));
-      // Clip body: vertical gradient, lighter tag stripe, top sheen, border.
-      dl.round_rect_grad_v(clip, cr, fill_top, fill_bot);
-      dl.round_rect({clip.x + 2.f, clip.y + 2.5f, 4.f, clip.h - 5.f}, 2.f, strip);
-      dl.line(clip.x + cr, clip.y + 1.4f, clip.right() - cr, clip.y + 1.4f,
-              with_alpha(white(), t.dark ? 0.28f : 0.50f), 1.f);
-      dl.round_rect_stroke(clip, cr,
-                           selected ? sel_line : with_alpha(tag, t.dark ? 0.75f : 0.9f),
-                           selected ? 1.8f : 1.f);
-      if (cw >= 36.f) {
-        const float tx0 = std::max(clip.x + 13.f, label_w + 6.f);
-        const float tw = clip.right() - 8.f - tx0;
-        if (tw > 12.f) {
-          const std::string dur_txt = fmt_value(layer.duration, 1, "s");
-          const float dur_w =
-              cw >= 116.f ? dl.text_width(dur_txt, fs(8.5f), FontRole::Mono) + 6.f : 0.f;
-          dl.text({tx0, clip.y, std::max(8.f, tw - dur_w), clip.h},
-                  elide(dl, layer.name, clip_s, FontRole::Medium, std::max(8.f, tw - dur_w)),
-                  clip_s, ink, FontRole::Medium, Align::Left, TextAnchor::Middle, 1.f);
-          if (dur_w > 0.f)
-            dl.text({clip.x, clip.y, clip.w - (selected ? 16.f : 9.f), clip.h}, dur_txt, fs(8.5f),
-                    with_alpha(ink, 0.72f), FontRole::Mono, Align::Right, TextAnchor::Middle,
-                    1.f);
-        }
-      }
-      if (cw >= 52.f) {
-        // Keyframe rail with diamonds along the bottom of the clip.
-        const float rail_y = clip.bottom() - 7.f;
-        dl.line(clip.x + 11.f, rail_y, clip.right() - 10.f, rail_y,
-                with_alpha(ink, 0.22f), 1.f);
-        for (const auto& track : layer.keys) {
-          for (const Keyframe& kf : track) {
-            if (kf.time < layer.start - 1e-4f || kf.time > layer.start + layer.duration + 1e-4f)
-              continue;
-            const float kx = label_w + kf.time * pps;
-            if (kx < clip.x + 6.f || kx > clip.right() - 6.f) continue;
-            const Colour kc = with_alpha(ink, 0.95f);
-            for (int d = -3; d <= 3; ++d) {
-              const float hw = 3.3f * (1.f - std::fabs(static_cast<float>(d)) / 3.6f);
-              dl.line(kx - hw, rail_y + static_cast<float>(d), kx + hw, rail_y + static_cast<float>(d),
-                      kc, 1.1f);
-            }
-          }
-        }
-      }
-      if (selected && cw >= 22.f) {
-        // Rounded trim grips at both ends of the selected clip.
-        dl.round_rect({clip.x + 7.f, clip.cy() - 9.f, 4.f, 18.f}, 2.f,
-                      with_alpha(ink, 0.65f));
-        dl.round_rect({clip.right() - 11.f, clip.cy() - 9.f, 4.f, 18.f}, 2.f,
-                      with_alpha(ink, 0.65f));
-      }
-      dl.pop_clip();
-    }
-    dl.line(0, ry + row_h - 0.5f, w, ry + row_h - 0.5f, row_sep, 1.f);
-  }
-  dl.pop_clip();
-
-  // Playhead (thin line, pointed head, time bubble) and the magnetic snap guide.
-  if (app.tl_pps > 0.f) {
-    dl.push_clip({label_w, ruler_y, w - label_w, bottom - ruler_y});
-    if (app.tl_snap_active) {
-      const float gx = label_w + std::clamp(app.tl_snap_time, 0.f, dur) * pps;
-      dl.glow(gx, rows_y + rows_h * 0.5f, std::min(46.f, rows_h * 0.5f + 10.f),
-              with_alpha(t.accent, t.dark ? 0.30f : 0.18f));
-      dl.line(gx, ruler_y + 2.f, gx, bottom, t.accent, 1.5f);
-      const float dy = rows_y;
-      for (int d = -5; d <= 5; ++d) {
-        const float hw = 5.5f * (1.f - std::fabs(static_cast<float>(d)) / 6.f);
-        dl.line(gx - hw, dy + static_cast<float>(d), gx + hw, dy + static_cast<float>(d),
-                t.accent, 1.3f);
-      }
-    }
-    const float phx = label_w + std::clamp(app.current_time, 0.f, dur) * pps;
-    dl.glow(phx, ruler_y + 6.f, 22.f, with_alpha(t.playhead, t.dark ? 0.28f : 0.16f));
-    dl.line(phx, ruler_y + 3.f, phx, bottom, t.playhead, 1.2f);
-    const float hy = rows_y - 0.5f;
-    for (int j = 0; j < 7; ++j) {
-      const float hw = 5.f * (1.f - static_cast<float>(j) / 7.f);
-      dl.line(phx - hw, hy + static_cast<float>(j), phx + hw, hy + static_cast<float>(j),
-              t.playhead, 1.f);
-    }
-    const std::string tc = format_timecode(app.current_time, app.fps);
-    const float bs = fs(8.5f);
-    const float bw = dl.text_width(tc, bs, FontRole::Mono) + 12.f;
-    const float bh = 16.f;
-    const float bx =
-        std::clamp(phx - bw * 0.5f, label_w + 2.f, std::max(label_w + 2.f, w - bw - 2.f));
-    const Rect bubble{bx, ruler_y + 3.f, bw, bh};
-    dl.round_rect({bubble.x, bubble.y + 1.f, bubble.w, bubble.h}, 5.f, black(0.30f));
-    dl.round_rect(bubble, 5.f, t.playhead);
-    dl.line(bubble.x + 4.f, bubble.y + 1.f, bubble.right() - 4.f, bubble.y + 1.f,
-            with_alpha(white(), 0.40f), 1.f);
-    dl.text(bubble, tc, bs, hex(0x140d02), FontRole::Mono, Align::Center, TextAnchor::Middle,
-            1.f);
-    dl.pop_clip();
-  }
-  dl.line(0, bottom - 0.5f, w, bottom - 0.5f, t.line, 1.f);
-}
-
-// ----------------------------------------------------------- graph editor ---
+// ------------------------------------------------------------ graph helpers ---
 
 namespace {
+
+const float kTickSteps[] = {0.05f, 0.1f, 0.2f, 0.25f, 0.5f, 1.f,   2.f,   5.f,
+                            10.f,  15.f, 30.f, 60.f, 120.f, 300.f};
+
+float choose_tick_step(float pps, float min_px) {
+  for (float s : kTickSteps)
+    if (s * pps >= min_px) return s;
+  return kTickSteps[13];
+}
+
+std::string ruler_label(float seconds, float step) {
+  const float safe = std::max(0.f, seconds);
+  char buf[32];
+  if (step < 1.f) {
+    std::snprintf(buf, sizeof(buf), step < 0.25f ? "%.2fs" : "%.1fs", safe);
+    return buf;
+  }
+  const int total = static_cast<int>(std::lround(safe));
+  const int mins = total / 60;
+  const int secs = total % 60;
+  if (mins > 0) std::snprintf(buf, sizeof(buf), "%d:%02d", mins, secs);
+  else std::snprintf(buf, sizeof(buf), "%ds", secs);
+  return buf;
+}
 
 const char* kPropLabels[] = {"X", "Y", "Scale", "Rotation", "Opacity"};
 const char* kInterpLabels[] = {"Linear", "Ease In", "Ease Out", "Bezier", "Hold", "Smooth"};
@@ -1057,71 +668,6 @@ void layout_graph(App& app, DrawList& dl, const Theme& t, float w, float h, floa
               elide(dl, hint, fs(8.f), FontRole::Mono, panel.w - 28.f), fs(8.f), t.text_dim,
               FontRole::Mono, Align::Left, TextAnchor::Middle, 1.f);
     }
-  }
-}
-
-// ------------------------------------------------------- clip long press ---
-
-void layout_clip_menu(App& app, DrawList& dl, const Theme& t, float w, float h) {
-  const int li = app.clip_menu_layer;
-  if (li < 0 || li >= static_cast<int>(app.layers.size())) {
-    app.clip_menu_layer = -1;
-    app.clip_menu_rect = {};
-    return;
-  }
-  const Layer& layer = app.layers[static_cast<size_t>(li)];
-  const float mw = std::min(w - 16.f, 216.f);
-  const float hdr = 28.f, row_h = 44.f, pad = 6.f;
-  const float mh = pad + hdr + 4.f * row_h + pad;
-  const float x = std::clamp(app.clip_menu_x - 14.f, 8.f, std::max(8.f, w - mw - 8.f));
-  float y = app.clip_menu_y + 12.f;
-  if (y + mh > h - 8.f) y = app.clip_menu_y - mh - 12.f;
-  y = std::clamp(y, 8.f, std::max(8.f, h - mh - 8.f));
-  const Rect box{x, y, mw, mh};
-  app.clip_menu_rect = box;
-
-  // Tapping outside the popup closes it. The scrim hit is added before the
-  // item hits so hit_at() (last match wins) prefers the menu items.
-  app.hits.push_back({{0, 0, w, h}, ActClipMenuClose, 0});
-
-  ui_card(dl, t, box, 16.f);
-
-  // Header: clip colour tag and layer name.
-  const float hy = box.y + pad;
-  dl.round_rect({box.x + 12.f, hy + 7.f, 3.f, 14.f}, 1.5f, hex(layer.tag));
-  const float title_w = box.w - 12.f - 9.f - 12.f;
-  dl.text({box.x + 21.f, hy, title_w, hdr},
-          elide(dl, layer.name, fs(10.5f), FontRole::Semibold, title_w), fs(10.5f),
-          t.text_muted, FontRole::Semibold, Align::Left, TextAnchor::Middle, 1.f);
-  dl.line(box.x + pad, hy + hdr, box.right() - pad, hy + hdr, t.line_soft, 1.f);
-
-  struct Item {
-    const char* label;
-    Icon icon;
-    int action;
-    bool enabled;
-    bool danger;
-  };
-  const bool can_split = app.can_split_layer(li);
-  const Item items[4] = {
-      {"Duplicate", Icon::Copy, ActLayerDuplicate, true, false},
-      {"Split at Playhead", Icon::Scissors, ActLayerSplit, can_split, false},
-      {"Ripple Delete", Icon::Trash, ActLayerRippleDelete, true, false},
-      {"Delete", Icon::Trash, ActLayerDelete, true, true},
-  };
-  const Colour danger_c = t.dark ? hex(0xfb7185) : hex(0xbe123c);
-  float ry = hy + hdr;
-  for (int i = 0; i < 4; ++i) {
-    const Rect r{box.x + pad, ry + 2.f, box.w - 2.f * pad, row_h - 4.f};
-    const Colour fg = !items[i].enabled ? t.text_dim : items[i].danger ? danger_c : t.text;
-    const Colour ic = !items[i].enabled ? t.text_dim : items[i].danger ? danger_c : t.text_muted;
-    const float ix = r.x + 10.f;
-    const float iy = r.cy() - 8.f;
-    draw_icon(dl, items[i].icon, {ix, iy, 16.f, 16.f}, ic, 1.6f);
-    dl.text({r.x + 34.f, r.y, r.w - 44.f, r.h}, items[i].label, fs(11.5f), fg,
-            FontRole::Medium, Align::Left, TextAnchor::Middle, 1.f);
-    if (items[i].enabled) app.hits.push_back({r, items[i].action, li});
-    ry += row_h;
   }
 }
 

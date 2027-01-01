@@ -36,6 +36,7 @@ struct Shell {
   int frame_w = 0, frame_h = 0;
   bool rendered = false;        // a frame exists and can be shown
   DrawList list;                // draw list of the last layout (dp)
+  std::string timeline_sent;    // last timeline state text given to the host
 };
 
 /** One video export job the host encoder must run. */
@@ -104,6 +105,18 @@ int shell_export_audio(Shell& s, long long start, int frames, void* pcm, size_t 
  *  ends: `result` 0 saved (`path`, `message`), 1 failed, 2 cancelled. */
 void shell_export_status(Shell& s, int done_frames, bool finished, int result,
                          const std::string& path, const std::string& message);
+
+/** Timeline state text for the Kotlin Compose timeline ("\n"-separated
+ *  key=value lines). Returns true and fills `out` when the state changed since
+ *  the last call (dock rect in pixels, visibility, fps, duration, playhead,
+ *  playing, selection, layers). */
+bool shell_timeline_state(Shell& s, std::string* out);
+/** Timeline commands from the Kotlin Compose timeline. */
+void shell_timeline_seek(Shell& s, int frame);
+void shell_timeline_select(Shell& s, long long uid);
+void shell_timeline_play(Shell& s, bool playing);
+void shell_timeline_edit(Shell& s, const std::string& payload);
+void shell_timeline_op(Shell& s, const std::string& op, long long uid);
 
 /** Scales every draw command of `in` by `s` (dp -> pixels) into `out`. */
 void scale_draw_list(const DrawList& in, float s, DrawList& out);

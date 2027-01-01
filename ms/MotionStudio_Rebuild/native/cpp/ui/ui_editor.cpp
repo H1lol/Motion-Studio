@@ -826,8 +826,13 @@ void layout_editor(App& app, DrawList& dl, float w, float h) {
         layout_graph(app, dl, t, w, h, dock_top, dock_h);
       else if (app.workspace == Workspace::Compositing)
         layout_effects(app, dl, t, w, h, dock_top, dock_h);
-      else
-        layout_timeline(app, dl, t, w, h, dock_top, dock_h);
+      else {
+        // Edit workspace: the Kotlin timeline overlay covers this dock area.
+        app.compose_dock_rect = {0, dock_top, w, dock_h};
+        dl.round_rect_grad_v({0, dock_top, w, dock_h}, 0.f, mix(t.panel, t.card_top, 0.35f),
+                             t.panel);
+        dl.line(0, dock_top, w, dock_top, t.line, 1.f);
+      }
     }
   } else if (app.workspace == Workspace::Export) {
     layout_export(app, dl, t, w, h, body_top);

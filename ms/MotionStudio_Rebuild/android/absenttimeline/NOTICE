@@ -1,0 +1,12 @@
+This module contains source files copied from AbsentMotion
+(https://github.com/Comett1225/AbsentMotion), Copyright the AbsentMotion
+contributors, licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Copied files: app/absentmotion/model/*.kt, i18n/UiText.kt, ui/theme/Am.kt,
+ui/theme/Motion.kt, ui/editor/Timeline.kt, ui/editor/TimelineIcons.kt,
+ui/editor/RowDrag.kt, ui/editor/desk/DeskTimelineRuler.kt,
+ui/editor/AudioTimeline.kt and res/values/strings.xml.
+
+Files under app/absentmotion/editor/EditorCompat.kt, server stubs, ui/CompatUi.kt,
+ui/editor/CompatTimeline.kt and the other stub files are written for Motion Studio
+to connect the timeline to the native C++ app.

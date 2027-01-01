@@ -595,7 +595,6 @@ void pull_layers(App& app, float inv) {
       app.layers.empty() ? 0
                          : std::clamp(app.selected_layer, 0, static_cast<int>(app.layers.size()) - 1);
   app.selected_key = -1;
-  app.close_clip_menu();
 }
 
 /** Mirrors the engine master grade back into the App grade. */
@@ -769,8 +768,6 @@ bool bridge_import_kdenlive(App& app, const std::string& path) {
   app.selected_layer = 0;
   app.selected_key = -1;
   app.inspector_open = false;
-  app.clip_menu_layer = -1;
-  app.clip_menu_rect = {};
   app.ws_scroll = 0.f;
   app.qs_scroll = 0.f;
   app.page_scroll = 0.f;
@@ -817,8 +814,6 @@ bool bridge_import_mesh(App& app, const std::string& path) {
   app.selected_layer = 0;
   app.selected_key = -1;
   app.inspector_open = false;
-  app.clip_menu_layer = -1;
-  app.clip_menu_rect = {};
   app.page_scroll = 0.f;
   app.workspace = app.last_workspace = Workspace::Stage3D;
   app.ws_show_active = true;
@@ -1168,8 +1163,6 @@ bool bridge_import_image(App& app, const std::string& path) {
   app.selected_layer = 0;
   app.selected_key = -1;
   app.inspector_open = false;
-  app.clip_menu_layer = -1;
-  app.clip_menu_rect = {};
   app.page_scroll = 0.f;
   app.workspace = app.last_workspace = Workspace::Edit;
   app.ws_show_active = true;
@@ -1214,8 +1207,6 @@ bool bridge_import_audio(App& app, const std::string& path) {
   app.selected_layer = 0;
   app.selected_key = -1;
   app.inspector_open = false;
-  app.clip_menu_layer = -1;
-  app.clip_menu_rect = {};
   app.page_scroll = 0.f;
   app.workspace = app.last_workspace = Workspace::Audio;
   app.ws_show_active = true;
@@ -1252,6 +1243,7 @@ bool bridge_split_vocals(App& app, int layer_index) {
   voc.media_path = res.vocals_path;
   voc.tag = 0xa78bfa;
   Layer inst = base;
+  inst.uid = 0;
   inst.name = base.name + " \xC2\xB7 Instrumental";
   inst.media_path = res.instrumental_path;
   inst.tag = 0x2dd4bf;
@@ -1259,13 +1251,182 @@ bool bridge_split_vocals(App& app, int layer_index) {
   app.layers.insert(app.layers.begin() + layer_index + 1, std::move(inst));
   app.selected_layer = layer_index;
   app.selected_key = -1;
-  app.clip_menu_layer = -1;
-  app.clip_menu_rect = {};
   bridge_sync(app);
   app.project_dirty = true;
   app.bridge_notice = "Saved " + base_name(res.vocals_path) + " + " + base_name(res.instrumental_path);
   app.needs_frame = true;
   return true;
+}
+
+// ------------------------------------------------------ Kotlin timeline bridge ---
+
+namespace {
+
+uint64_t g_timeline_uid = 1;
+
+std::string tl_escape(const std::string& in) {
+  std::string out;
+  out.reserve(in.size());
+  for (char c : in) {
+    if (c == '%') out += "%25";
+    else if (c == '|') out += "%7C";
+    else if (c == '\n' || c == '\r') continue;
+    else out += c;
+  }
+  return out;
+}
+
+std::string tl_unescape(const std::string& in) {
+  std::string out;
+  out.reserve(in.size());
+  for (size_t i = 0; i < in.size(); ++i) {
+    if (in[i] == '%' && i + 2 < in.size()) {
+      const std::string h = in.substr(i + 1, 2);
+      if (h == "25") { out += '%'; i += 2; continue; }
+      if (h == "7C") { out += '|'; i += 2; continue; }
+    }
+    out += in[i];
+  }
+  return out;
+}
+
+std::vector<std::string> tl_split(const std::string& line) {
+  std::vector<std::string> out;
+  size_t start = 0;
+  while (true) {
+    const size_t p = line.find('|', start);
+    if (p == std::string::npos) {
+      out.push_back(line.substr(start));
+      break;
+    }
+    out.push_back(line.substr(start, p - start));
+    start = p + 1;
+  }
+  return out;
+}
+
+int tl_atoi(const std::string& s) {
+  return static_cast<int>(std::strtol(s.c_str(), nullptr, 10));
+}
+
+}  // namespace
+
+void bridge_timeline_ensure_uids(App& app) {
+  for (Layer& l : app.layers)
+    if (l.uid == 0) l.uid = g_timeline_uid++;
+}
+
+std::string bridge_timeline_layer_line(const Layer& l) {
+  const int start_ms = static_cast<int>(std::lround(std::max(0.f, l.start) * 1000.f));
+  int end_ms = static_cast<int>(std::lround((l.start + l.duration) * 1000.f));
+  if (end_ms <= start_ms) end_ms = start_ms + 100;
+  // Keyframe times relative to the clip start (ms), unique and sorted.
+  std::vector<int> keys;
+  for (const auto& track : l.keys) {
+    for (const Keyframe& k : track) {
+      const int km = static_cast<int>(std::lround(k.time * 1000.f));
+      if (km < start_ms - 1 || km > end_ms + 1) continue;
+      keys.push_back(std::clamp(km - start_ms, 0, end_ms - start_ms));
+    }
+  }
+  std::sort(keys.begin(), keys.end());
+  keys.erase(std::unique(keys.begin(), keys.end()), keys.end());
+  std::string ks;
+  for (size_t i = 0; i < keys.size(); ++i) {
+    if (i) ks += ',';
+    ks += std::to_string(keys[i]);
+  }
+  char tf[16];
+  std::snprintf(tf, sizeof(tf), "%06x", static_cast<unsigned>(l.tag & 0xFFFFFFu));
+  const char* kind = l.kind == 1 ? "shape" : l.kind == 2 ? "audio" : "text";
+  return std::to_string(l.uid) + "|" + kind + "|" + tl_escape(l.name) + "|" +
+         std::to_string(start_ms) + "|" + std::to_string(end_ms) + "|" + ks + "|" + tf;
+}
+
+void bridge_timeline_edit(App& app, const std::string& payload) {
+  bridge_timeline_ensure_uids(app);
+  const int total_ms =
+      std::max(100, static_cast<int>(std::lround(std::max(1, app.duration) * 1000.f)));
+  std::vector<Layer> next;
+  size_t start = 0;
+  while (start < payload.size()) {
+    size_t end = payload.find('\n', start);
+    if (end == std::string::npos) end = payload.size();
+    const std::string line = payload.substr(start, end - start);
+    start = end + 1;
+    if (line.empty()) continue;
+    const std::vector<std::string> f = tl_split(line);
+    if (f.size() < 4) continue;
+    const uint64_t uid = std::strtoull(f[0].c_str(), nullptr, 10);
+    if (uid == 0) continue;
+    int old = -1;
+    for (int i = 0; i < static_cast<int>(app.layers.size()); ++i) {
+      if (app.layers[static_cast<size_t>(i)].uid == uid) {
+        old = i;
+        break;
+      }
+    }
+    if (old < 0) continue;
+    Layer l = app.layers[static_cast<size_t>(old)];
+    const std::string name = tl_unescape(f[1]);
+    if (!name.empty()) {
+      l.name = name;
+      if (l.kind == 0) l.text = name;
+    }
+    const int s_ms = std::clamp(tl_atoi(f[2]), 0, total_ms - 50);
+    const int e_ms = std::clamp(tl_atoi(f[3]), s_ms + 50, total_ms);
+    const float ns = static_cast<float>(s_ms) / 1000.f;
+    const float nd = static_cast<float>(e_ms - s_ms) / 1000.f;
+    if (std::fabs(ns - l.start) > 1e-4f || std::fabs(nd - l.duration) > 1e-4f) {
+      // Keyframes stay on the clip when it moves or is trimmed.
+      const float delta = ns - l.start;
+      for (auto& track : l.keys)
+        for (Keyframe& k : track) k.time = std::clamp(k.time + delta, ns, ns + nd);
+      l.start = ns;
+      l.duration = nd;
+    }
+    next.push_back(std::move(l));
+  }
+  bool changed = next.size() != app.layers.size();
+  if (!changed) {
+    for (size_t i = 0; i < next.size(); ++i) {
+      const Layer& a = app.layers[i];
+      const Layer& b = next[i];
+      if (a.uid != b.uid || a.name != b.name || a.text != b.text ||
+          std::fabs(a.start - b.start) > 1e-4f ||
+          std::fabs(a.duration - b.duration) > 1e-4f) {
+        changed = true;
+        break;
+      }
+    }
+  }
+  if (!changed) return;
+  bridge_push_undo(app);
+  app.layers = std::move(next);
+  if (app.selected_layer >= static_cast<int>(app.layers.size()))
+    app.selected_layer =
+        app.layers.empty() ? 0 : static_cast<int>(app.layers.size()) - 1;
+  app.selected_key = -1;
+  bridge_sync(app);
+  app.needs_frame = true;
+}
+
+void bridge_timeline_op(App& app, const std::string& op, long long uid) {
+  bridge_timeline_ensure_uids(app);
+  int idx = -1;
+  for (int i = 0; i < static_cast<int>(app.layers.size()); ++i) {
+    if (app.layers[static_cast<size_t>(i)].uid == static_cast<uint64_t>(uid)) {
+      idx = i;
+      break;
+    }
+  }
+  if (idx < 0) return;
+  if (op == "duplicate") {
+    app.dispatch(ActLayerDuplicate, idx);
+  } else if (op == "split") {
+    if (app.can_split_layer(idx)) app.dispatch(ActLayerSplit, idx);
+  }
+  app.needs_frame = true;
 }
 
 }  // namespace ui

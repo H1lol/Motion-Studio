@@ -90,5 +90,15 @@ bool bridge_export_audio(App& app, long long start, int frames, int16_t* pcm);
 /** Restores the preview scale and the viewer after an export job. */
 void bridge_export_end(App& app);
 
+/** Gives every layer without one a stable uid (shared with the Kotlin timeline UI). */
+void bridge_timeline_ensure_uids(App& app);
+/** One timeline layer line: uid|kind|name|startMs|endMs|keys|tag for the Kotlin timeline. */
+std::string bridge_timeline_layer_line(const Layer& layer);
+/** Applies a timeline edit: "uid|name|startMs|endMs" lines in display order.
+ *  Layers missing from the lines are deleted; unknown uids are ignored. */
+void bridge_timeline_edit(App& app, const std::string& payload);
+/** Runs a timeline action on the layer with `uid`: "duplicate" or "split". */
+void bridge_timeline_op(App& app, const std::string& op, long long uid);
+
 }  // namespace ui
 }  // namespace ms

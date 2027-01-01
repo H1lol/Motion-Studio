@@ -49,6 +49,8 @@ object NativeUi {
             audioChannels: Int,
             audioFrames: Long,
         )
+        /** Timeline state text for the Compose timeline ("\n"-separated key=value lines). */
+        fun onTimelineState(state: String)
     }
 
     // ---- called from Kotlin (UI thread) ------------------------------------
@@ -110,6 +112,19 @@ object NativeUi {
         message: String,
     )
 
+    /** Compose timeline commands: seek to frame, select layer uid (0 = none). */
+    external fun nativeTimelineSeek(frame: Int)
+    external fun nativeTimelineSelect(uid: Long)
+
+    /** Compose timeline: start / stop playback. */
+    external fun nativeTimelinePlay(playing: Boolean)
+
+    /** Compose timeline edit: "uid|name|startMs|endMs" lines in display order. */
+    external fun nativeTimelineEdit(payload: String)
+
+    /** Compose timeline action on a layer uid: "duplicate" or "split". */
+    external fun nativeTimelineOp(op: String, uid: Long)
+
     // ---- called from native (same UI thread) -------------------------------
 
     @JvmStatic
@@ -139,5 +154,10 @@ object NativeUi {
         audioFrames: Long,
     ) {
         host?.onExportStart(name, width, height, fps, frames, audioRate, audioChannels, audioFrames)
+    }
+
+    @JvmStatic
+    fun onTimelineState(state: String) {
+        host?.onTimelineState(state)
     }
 }

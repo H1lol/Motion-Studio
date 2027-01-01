@@ -23,6 +23,8 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
 import java.io.File
 import java.util.concurrent.Executors
 
@@ -44,6 +46,8 @@ class NativeUiActivity : Activity(), NativeUi.Host {
 
     private lateinit var container: FrameLayout
     private lateinit var view: NativeUiSurfaceView
+    private lateinit var timeline: TimelineController
+    private lateinit var timelineView: ComposeView
     private val handler = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor()
     private var tickPosted = false
@@ -101,6 +105,31 @@ class NativeUiActivity : Activity(), NativeUi.Host {
                 )
             }
             insets
+        }
+        // The AbsentMotion Compose timeline sits over the native Edit dock.
+        timeline = TimelineController(this)
+        timelineView = ComposeView(this).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindowOrReleasedFromPool)
+            setContent { AbsentTimelinePanel(timeline) }
+            visibility = View.GONE
+        }
+        container.addView(timelineView, FrameLayout.LayoutParams(0, 0))
+        timeline.onLayout = { visible, dock ->
+            if (!visible || dock[2] <= 0 || dock[3] <= 0) {
+                if (timelineView.visibility != View.GONE) timelineView.visibility = View.GONE
+            } else {
+                val lp = timelineView.layoutParams as FrameLayout.LayoutParams
+                if (lp.width != dock[2] || lp.height != dock[3] ||
+                    lp.leftMargin != dock[0] || lp.topMargin != dock[1]
+                ) {
+                    lp.width = dock[2]
+                    lp.height = dock[3]
+                    lp.leftMargin = dock[0]
+                    lp.topMargin = dock[1]
+                    timelineView.layoutParams = lp
+                }
+                if (timelineView.visibility != View.VISIBLE) timelineView.visibility = View.VISIBLE
+            }
         }
         view.setOnTouchListener { _, ev -> onTouch(ev) }
         view.isFocusable = true
@@ -213,6 +242,10 @@ class NativeUiActivity : Activity(), NativeUi.Host {
             this, name, width, height, fps, frames, audioRate, audioChannels, audioFrames,
         )
         scheduleTick()
+    }
+
+    override fun onTimelineState(state: String) {
+        timeline.onState(state)
     }
 
     override fun onSaveDone(path: String) {

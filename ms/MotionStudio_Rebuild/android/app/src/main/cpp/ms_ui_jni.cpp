@@ -30,6 +30,7 @@ jmethodID g_on_pick = nullptr;     // onPickRequest(int)
 jmethodID g_on_keyboard = nullptr; // onKeyboard(boolean)
 jmethodID g_on_save = nullptr;     // onSaveDone(String)
 jmethodID g_on_export = nullptr;   // onExportStart(String, int, int, int, int)
+jmethodID g_on_timeline = nullptr; // onTimelineState(String)
 bool g_keyboard_shown = false;
 int g_pick_sent = 0;  // picker request the host was already told about
 
@@ -89,6 +90,15 @@ void after_event(JNIEnv* env) {
     }
   }
 
+  std::string tls;
+  if (ms::ui::shell_timeline_state(s, &tls)) {
+    jstring jstate = env->NewStringUTF(tls.c_str());
+    if (jstate) {
+      env->CallStaticVoidMethod(g_cls, g_on_timeline, jstate);
+      env->DeleteLocalRef(jstate);
+    }
+  }
+
   if (env->ExceptionCheck()) {
     env->ExceptionDescribe();
     env->ExceptionClear();
@@ -128,6 +138,7 @@ Java_com_motionstudio_app_nativeui_NativeUi_nativeStart(JNIEnv* env, jclass, job
       g_on_keyboard = env->GetStaticMethodID(g_cls, "onKeyboard", "(Z)V");
       g_on_save = env->GetStaticMethodID(g_cls, "onSaveDone", "(Ljava/lang/String;)V");
       g_on_export = env->GetStaticMethodID(g_cls, "onExportStart", "(Ljava/lang/String;IIIIIIJ)V");
+      g_on_timeline = env->GetStaticMethodID(g_cls, "onTimelineState", "(Ljava/lang/String;)V");
       if (env->ExceptionCheck()) env->ExceptionClear();
     }
   }
@@ -252,6 +263,46 @@ Java_com_motionstudio_app_nativeui_NativeUi_nativeExportStatus(JNIEnv* env, jcla
   if (g_shell == nullptr) return;
   ms::ui::shell_export_status(*g_shell, static_cast<int>(done), finished == JNI_TRUE,
                               static_cast<int>(result), jstr(env, path), jstr(env, message));
+  after_event(env);
+}
+
+
+// ---- Kotlin Compose timeline bridge commands --------------------------------
+
+JNIEXPORT void JNICALL
+Java_com_motionstudio_app_nativeui_NativeUi_nativeTimelineSeek(JNIEnv* env, jclass, jint frame) {
+  if (g_shell == nullptr) return;
+  ms::ui::shell_timeline_seek(*g_shell, static_cast<int>(frame));
+  after_event(env);
+}
+
+JNIEXPORT void JNICALL
+Java_com_motionstudio_app_nativeui_NativeUi_nativeTimelineSelect(JNIEnv* env, jclass, jlong uid) {
+  if (g_shell == nullptr) return;
+  ms::ui::shell_timeline_select(*g_shell, static_cast<long long>(uid));
+  after_event(env);
+}
+
+JNIEXPORT void JNICALL
+Java_com_motionstudio_app_nativeui_NativeUi_nativeTimelinePlay(JNIEnv* env, jclass,
+                                                               jboolean playing) {
+  if (g_shell == nullptr) return;
+  ms::ui::shell_timeline_play(*g_shell, playing == JNI_TRUE);
+  after_event(env);
+}
+
+JNIEXPORT void JNICALL
+Java_com_motionstudio_app_nativeui_NativeUi_nativeTimelineEdit(JNIEnv* env, jclass, jstring payload) {
+  if (g_shell == nullptr) return;
+  ms::ui::shell_timeline_edit(*g_shell, jstr(env, payload));
+  after_event(env);
+}
+
+JNIEXPORT void JNICALL
+Java_com_motionstudio_app_nativeui_NativeUi_nativeTimelineOp(JNIEnv* env, jclass, jstring op,
+                                                             jlong uid) {
+  if (g_shell == nullptr) return;
+  ms::ui::shell_timeline_op(*g_shell, jstr(env, op), static_cast<long long>(uid));
   after_event(env);
 }
 

@@ -445,7 +445,7 @@ int main() {
     }
   }
 
-  // -------------------------------------------------- timeline & graph ---
+  // ------------------------------------------ timeline dock & bridge ---
   {
     App tl;
     DrawList tdl;
@@ -454,202 +454,69 @@ int main() {
     CHECK(tl.layers.size() == 3, "template seeds three timeline layers");
     CHECK(tl.layers[0].name == "Title" && tl.layers[0].keys[1].size() == 3,
           "template layers carry keyframes");
-    CHECK(tl.tl_pps > 0.f && tl.tl_ruler_rect.w > 100.f && tl.tl_track_rect.h > 80.f,
-          "Edit workspace lays out the timeline dock");
+    CHECK(tl.compose_dock_rect.h > 100.f && tl.compose_dock_rect.y > 104.f + 100.f &&
+              tl.compose_dock_rect.bottom() <= H + 0.01f,
+          "Edit workspace reserves the bottom dock for the Compose timeline");
     const Hit* tl_play = find_hit(tl, ActPlayToggle);
-    CHECK(tl.tl_dock_rect.y > 104.f + 100.f && tl.tl_dock_rect.bottom() <= H + 0.01f,
-          "timeline dock fills the bottom of the editor");
-    CHECK(tl_play != nullptr && tl_play->rect.bottom() <= tl.tl_dock_rect.y + 0.01f &&
+    CHECK(tl_play != nullptr && tl_play->rect.bottom() <= tl.compose_dock_rect.y + 0.01f &&
               tl_play->rect.y >= tl.qs_rect.bottom(),
           "transport sits between the viewer and the timeline");
     CHECK(tl_play != nullptr && find_hit(tl, ActExport) != nullptr,
           "timeline dock keeps the transport and top bar");
-    {
-      const Hit* curves = nullptr;
-      for (const Hit& hh : tl.hits)
-        if (hh.action == ActWorkspace && hh.param == static_cast<int>(Workspace::Animation) &&
-            hh.rect.y >= tl.tl_dock_rect.y)
-          curves = &hh;
-      CHECK(curves != nullptr && curves->rect.x >= 0.f && curves->rect.right() <= W,
-            "timeline header has a Curves chip inside the dock");
-    }
-    {
-      bool has_title = false, has_ruler = false, has_layer = false;
-      int tc_count = 0;
-      for (const DrawCmd& c : tdl.cmds) {
-        if (c.type == CmdType::Text && c.text == "Timeline") has_title = true;
-        if (c.type == CmdType::Text && c.text == "0s") has_ruler = true;
-        if (c.type == CmdType::Text && c.text == "Title") has_layer = true;
-        if (c.type == CmdType::Text && c.text == "00:00:00:00") ++tc_count;
-      }
-      CHECK(has_title, "timeline dock draws its header title");
-      CHECK(has_ruler, "ruler draws time labels");
-      CHECK(has_layer, "track rows draw the clip and layer names");
-      CHECK(tc_count >= 2, "timeline shows the playhead timecode");
-    }
+    // The old C++ timeline is gone: the dock draws no timeline hits and no text.
+    for (const Hit& hh : tl.hits)
+      CHECK(hh.rect.y < tl.compose_dock_rect.y - 0.01f, "Edit dock has no C++ timeline hits");
+    for (const DrawCmd& c : tdl.cmds)
+      if (c.type == CmdType::Text)
+        CHECK(c.text != "Timeline" && c.text != "Curves", "Edit dock draws no old timeline text");
 
-    // Scrub on the ruler.
-    tl.layout(tdl, W, H);
-    const float ry = tl.tl_ruler_rect.cy();
-    tl.pointer_down(tl.tl_origin_x + 2.f * tl.tl_pps, ry);
-    CHECK(std::fabs(tl.current_time - 2.f) < 0.02f, "tapping the ruler seeks to that time");
-    tl.pointer_move(tl.tl_origin_x + 3.5f * tl.tl_pps, ry);
-    tl.pointer_up(tl.tl_origin_x + 3.5f * tl.tl_pps, ry);
-    CHECK(std::fabs(tl.current_time - 3.5f) < 0.02f, "dragging on the ruler scrubs the playhead");
-    tl.dispatch(ActPlayToggle);
-    CHECK(tl.is_playing, "playback starts before a scrub");
-    tl.pointer_down(tl.tl_origin_x + 1.f * tl.tl_pps, ry);
-    tl.pointer_up(tl.tl_origin_x + 1.f * tl.tl_pps, ry);
-    CHECK(!tl.is_playing && std::fabs(tl.current_time - 1.f) < 0.02f,
-          "scrubbing stops playback");
-
-    // Tap a clip: selects its layer.
-    tl.dispatch(ActTemplate, 0);
-    tl.layout(tdl, W, H);
-    const float row1_y = tl.tl_row_y + 1.5f * tl.tl_row_h;
-    float cx1 = tl.tl_origin_x + (tl.layers[1].start + tl.layers[1].duration * 0.5f) * tl.tl_pps;
-    tap(tl, cx1, row1_y, tdl, W, H);
-    CHECK(tl.selected_layer == 1, "tapping a clip selects its layer");
-    // Label tap selects too.
-    tl.layout(tdl, W, H);
-    tap(tl, tl.tl_label_w * 0.5f, tl.tl_row_y + 2.5f * tl.tl_row_h, tdl, W, H);
-    CHECK(tl.selected_layer == 2, "tapping a layer label selects that layer");
-
-    // Drag a clip body: moves the clip by whole frames.
-    tl.dispatch(ActTemplate, 0);
-    tl.layout(tdl, W, H);
-    const float orig_dur = tl.layers[1].duration;
-    const float orig_start = tl.layers[1].start;
-    cx1 = tl.tl_origin_x + (orig_start + orig_dur * 0.5f) * tl.tl_pps;
-    tl.pointer_down(cx1, row1_y);
-    tl.pointer_move(cx1 + 6.f, row1_y);
-    tl.pointer_move(cx1 + tl.tl_pps, row1_y);
-    tl.pointer_up(cx1 + tl.tl_pps, row1_y);
-    CHECK(std::fabs(tl.layers[1].start - (orig_start + 1.f)) < 1e-3f &&
-              std::fabs(tl.layers[1].duration - orig_dur) < 1e-3f,
-          "dragging a clip moves it one second and keeps its length");
+    // The host shell bridge feeds the Kotlin Compose timeline.
     {
-      const auto& sk = tl.layers[1].keys[static_cast<size_t>(Prop::Scale)];
-      CHECK(sk.size() == 2 && std::fabs(sk.front().time - 1.4f) < 1e-3f &&
-                std::fabs(sk.back().time - 2.3f) < 1e-3f,
-            "moving a clip moves its keyframes with it");
-    }
-    // Drag far right: clamped inside the composition duration.
-    tl.layout(tdl, W, H);
-    cx1 = tl.tl_origin_x + (tl.layers[1].start + tl.layers[1].duration * 0.5f) * tl.tl_pps;
-    tl.pointer_down(cx1, row1_y);
-    tl.pointer_move(cx1 + 30.f * tl.tl_pps, row1_y);
-    tl.pointer_up(cx1 + 30.f * tl.tl_pps, row1_y);
-    CHECK(std::fabs(tl.layers[1].start - (6.f - orig_dur)) < 1e-3f,
-          "clip drag clamps at the end of the composition");
-
-    // Trim the end of a clip.
-    tl.dispatch(ActTemplate, 0);
-    tl.layout(tdl, W, H);
-    const float l1_end = tl.layers[1].start + tl.layers[1].duration;
-    const float edge_r = tl.tl_origin_x + l1_end * tl.tl_pps;
-    tl.pointer_down(edge_r - 2.f, row1_y);
-    tl.pointer_move(edge_r - 2.f - tl.tl_pps, row1_y);
-    tl.pointer_up(edge_r - 2.f - tl.tl_pps, row1_y);
-    CHECK(std::fabs(tl.layers[1].start - 0.4f) < 1e-3f &&
-              std::fabs(tl.layers[1].duration - (2.4f - 1.f)) < 0.04f,
-          "dragging the right edge trims the clip end by one second");
-    // Trim the start of a clip: the end stays put.
-    tl.layout(tdl, W, H);
-    const float trimmed_end = tl.layers[1].start + tl.layers[1].duration;
-    const float edge_l = tl.tl_origin_x + tl.layers[1].start * tl.tl_pps;
-    const float v_at_11 = tl.eval_prop(1, static_cast<int>(Prop::Scale), 1.1f);
-    tl.pointer_down(edge_l + 2.f, row1_y);
-    tl.pointer_move(edge_l + 2.f + 0.5f * tl.tl_pps, row1_y);
-    tl.pointer_up(edge_l + 2.f + 0.5f * tl.tl_pps, row1_y);
-    CHECK(std::fabs(tl.layers[1].start - 0.9f) < 1e-3f &&
-              std::fabs(tl.layers[1].start + tl.layers[1].duration - trimmed_end) < 1e-3f,
-          "dragging the left edge trims the clip start and keeps the end");
-    {
-      const auto& sk = tl.layers[1].keys[static_cast<size_t>(Prop::Scale)];
-      CHECK(!sk.empty() && sk.front().time >= tl.layers[1].start - 1e-4f &&
-                sk.back().time <= tl.layers[1].start + tl.layers[1].duration + 1e-4f,
-            "trim keeps keyframes inside the clip");
-      CHECK(!sk.empty() && std::fabs(sk.front().time - tl.layers[1].start) < 1e-3f &&
-                std::fabs(tl.eval_prop(1, static_cast<int>(Prop::Scale), 1.1f) - v_at_11) < 0.3f,
-            "trim adds a boundary key that holds the curve value");
-    }
-    // Trim clamps to the minimum clip length.
-    tl.dispatch(ActTemplate, 0);
-    tl.layout(tdl, W, H);
-    const float bg_r = tl.tl_origin_x + 6.f * tl.tl_pps;
-    const float row2_y = tl.tl_row_y + 2.5f * tl.tl_row_h;
-    tl.pointer_down(bg_r - 1.f, row2_y);
-    tl.pointer_move(bg_r - 10.f * tl.tl_pps, row2_y);
-    tl.pointer_up(bg_r - 10.f * tl.tl_pps, row2_y);
-    CHECK(std::fabs(tl.layers[2].duration - 0.1f) < 1e-3f,
-          "trim clamps to the minimum clip length");
-
-    // Magnetic snapping: clip edges, playhead and composition ends pull a
-    // dragged edge; the Snap chip turns it off and on.
-    tl.dispatch(ActTemplate, 0);
-    tl.layout(tdl, W, H);
-    CHECK(tl.tl_snap, "magnetic snapping starts on");
-    {
-      const Hit* sh = find_hit(tl, ActTlSnap);
-      CHECK(sh != nullptr && sh->rect.y >= tl.tl_dock_rect.y,
-            "timeline ruler has a Snap toggle chip");
-      tap(tl, tl.tl_label_w * 0.5f, sh->rect.cy(), tdl, W, H);
-      CHECK(!tl.tl_snap, "tapping Snap turns magnetic snapping off");
-      tl.layout(tdl, W, H);
-      tap(tl, tl.tl_label_w * 0.5f, tl.tl_ruler_rect.cy(), tdl, W, H);
-      CHECK(tl.tl_snap, "tapping Snap again turns magnetic snapping on");
-    }
-    // Move a clip toward the playhead at 2 s: its start snaps to the playhead.
-    tl.seek(2.f);
-    tl.layout(tdl, W, H);
-    {
-      const float cy1 = tl.tl_row_y + 1.5f * tl.tl_row_h;
-      float cx = tl.tl_origin_x + (tl.layers[1].start + tl.layers[1].duration * 0.5f) * tl.tl_pps;
-      tl.pointer_down(cx, cy1);
-      tl.pointer_move(cx + 1.5f * tl.tl_pps, cy1);  // raw start 1.9 s
-      CHECK(std::fabs(tl.layers[1].start - 2.f) < 1e-3f && tl.tl_snap_active &&
-                std::fabs(tl.tl_snap_time - 2.f) < 1e-3f,
-            "dragging a clip near the playhead snaps its start to the playhead");
-      tl.pointer_up(cx + 1.5f * tl.tl_pps, cy1);
-      CHECK(!tl.tl_snap_active, "the snap guide clears when the finger lifts");
-    }
-    // With snapping off the same drag lands on the frame grid (1.9 s).
-    tl.dispatch(ActTemplate, 0);
-    tl.seek(2.f);
-    tl.dispatch(ActTlSnap);
-    tl.layout(tdl, W, H);
-    {
-      const float cy1 = tl.tl_row_y + 1.5f * tl.tl_row_h;
-      float cx = tl.tl_origin_x + (tl.layers[1].start + tl.layers[1].duration * 0.5f) * tl.tl_pps;
-      tl.pointer_down(cx, cy1);
-      tl.pointer_move(cx + 1.5f * tl.tl_pps, cy1);
-      CHECK(std::fabs(tl.layers[1].start - 1.9f) < 1e-3f && !tl.tl_snap_active,
-            "snapping off lets a clip land one frame grid step from the playhead");
-      tl.pointer_up(cx + 1.5f * tl.tl_pps, cy1);
-    }
-    // Trim an end near another clip's edge: it snaps to that edge.
-    tl.dispatch(ActTemplate, 0);
-    tl.dispatch(ActTlSnap);
-    tl.layout(tdl, W, H);
-    {
-      const float cy1 = tl.tl_row_y + 1.5f * tl.tl_row_h;
-      const float end = tl.layers[1].start + tl.layers[1].duration;  // 2.8 s
-      const float tgt = tl.layers[0].start + tl.layers[0].duration;  // 4.84 s
-      const float ex = tl.tl_origin_x + end * tl.tl_pps;
-      tl.pointer_down(ex - 2.f, cy1);
-      tl.pointer_move(ex - 2.f + (tgt - 0.14f - end) * tl.tl_pps, cy1);
-      CHECK(std::fabs((tl.layers[1].start + tl.layers[1].duration) - tgt) < 1e-3f &&
-                tl.tl_snap_active,
-            "trimming a clip end near another clip edge snaps to that edge");
-      tl.pointer_up(ex - 2.f + (tgt - 0.14f - end) * tl.tl_pps, cy1);
+      Shell sh;
+      sh.app.dispatch(ActTemplate, 0);
+      shell_resize(sh, 1080, 2400, 3.f);
+      shell_render(sh);
+      std::string st;
+      CHECK(shell_timeline_state(sh, &st), "timeline state is sent once");
+      CHECK(st.find("visible=1") != std::string::npos && st.find("dock=") != std::string::npos,
+            "timeline state carries visibility and the dock rect");
+      CHECK(st.find("layer=") != std::string::npos && st.find("|text|Title|") != std::string::npos,
+            "timeline state lists the native layers with uids");
+      CHECK(!shell_timeline_state(sh, &st), "unchanged timeline state is not sent again");
+      const uint64_t uid1 = sh.app.layers[1].uid;
+      CHECK(uid1 != 0 && sh.app.layers[0].uid != uid1, "layers get stable uids");
+      shell_timeline_select(sh, static_cast<long long>(uid1));
+      CHECK(sh.app.selected_layer == 1, "timeline select selects the native layer");
+      shell_timeline_seek(sh, 45);
+      CHECK(std::fabs(sh.app.current_time - 1.5f) < 0.01f, "timeline seek moves the playhead");
+      shell_timeline_play(sh, true);
+      CHECK(sh.app.is_playing, "timeline play starts playback");
+      shell_timeline_play(sh, false);
+      std::string edit;
+      edit += std::to_string(sh.app.layers[0].uid) + "|Title%7COne|100|2100\n";
+      edit += std::to_string(uid1) + "|Title B|500|2500\n";
+      shell_timeline_edit(sh, edit);
+      CHECK(sh.app.layers.size() == 2, "timeline edit deletes layers missing from the list");
+      CHECK(sh.app.layers[0].name == "Title|One" && sh.app.layers[1].name == "Title B",
+            "timeline edit renames layers and keeps order");
+      CHECK(std::fabs(sh.app.layers[0].start - 0.1f) < 1e-3f &&
+                std::fabs(sh.app.layers[0].duration - 2.f) < 1e-3f,
+            "timeline edit moves and trims clips");
+      CHECK(sh.app.layers[1].uid == uid1, "timeline edit keeps the layer identity");
+      shell_timeline_op(sh, "duplicate", static_cast<long long>(uid1));
+      CHECK(sh.app.layers.size() == 3 && sh.app.layers[1].uid == 0,
+            "timeline duplicate adds a copy without a shared uid");
+      shell_timeline_select(sh, static_cast<long long>(sh.app.layers[2].uid));
+      shell_timeline_seek(sh, 18);
+      shell_timeline_op(sh, "split", static_cast<long long>(sh.app.layers[2].uid));
+      CHECK(sh.app.layers.size() == 4, "timeline split cuts the layer at the playhead");
     }
 
     // Graph editor in the Animation workspace.
     tl.dispatch(ActTemplate, 0);
     tl.dispatch(ActWorkspace, static_cast<int>(Workspace::Animation));
     tl.layout(tdl, W, H);
-    CHECK(tl.tl_track_rect.w == 0.f && tl.graph_plot_rect.h > 60.f && tl.graph_pps > 0.f,
+    CHECK(tl.compose_dock_rect.h == 0.f && tl.graph_plot_rect.h > 60.f && tl.graph_pps > 0.f,
           "Animation workspace shows the graph editor dock");
     CHECK(tl.graph_prop == static_cast<int>(Prop::Y), "graph editor starts on the Y curve");
     for (int i = 0; i < 5; ++i) {
@@ -827,11 +694,11 @@ int main() {
         if (hh.action == ActWorkspace && hh.param == static_cast<int>(Workspace::Edit)) to_tl = &hh;
       if (to_tl) tap_hit(tl, to_tl, tdl, W, H);
     }
-    CHECK(tl.workspace == Workspace::Edit && tl.tl_track_rect.w > 0.f,
+    CHECK(tl.workspace == Workspace::Edit && tl.compose_dock_rect.h > 100.f,
           "Timeline chip returns to the timeline dock");
     tl.dispatch(ActWorkspace, static_cast<int>(Workspace::Compositing));
     tl.layout(tdl, W, H);
-    CHECK(tl.tl_track_rect.w == 0.f && tl.fx_dock_rect.h > 100.f,
+    CHECK(tl.compose_dock_rect.h == 0.f && tl.fx_dock_rect.h > 100.f,
           "Compositing workspace shows the effects dock instead of the timeline");
 
     // Small phones: timeline and graph fit the width and keep viewer space.
@@ -847,11 +714,11 @@ int main() {
         if (hh.rect.x < -0.01f || hh.rect.right() > sw + 0.01f) inside = false;
       CHECK(inside, "timeline hits fit the screen width at 320 and 360 dp");
       const Hit* spl3 = find_hit(small3, ActPlayToggle);
-      CHECK(small3.tl_dock_rect.bottom() <= sh + 0.01f && spl3 != nullptr &&
-                spl3->rect.bottom() <= small3.tl_dock_rect.y + 0.01f &&
-                small3.tl_dock_rect.y - 104.f > 160.f,
+      CHECK(small3.compose_dock_rect.bottom() <= sh + 0.01f && spl3 != nullptr &&
+                spl3->rect.bottom() <= small3.compose_dock_rect.y + 0.01f &&
+                small3.compose_dock_rect.y - 104.f > 160.f,
             "timeline leaves the viewer and transport usable on small phones");
-      CHECK(small3.tl_track_rect.h > 80.f, "timeline rows fit on small phones");
+      CHECK(small3.compose_dock_rect.h > 100.f, "timeline dock fits on small phones");
       small3.dispatch(ActWorkspace, static_cast<int>(Workspace::Animation));
       small3.layout(sdl3, sw, sh);
       inside = true;
@@ -869,7 +736,7 @@ int main() {
     ql.dispatch(ActTemplate, 0);  // Title Reveal, 6 s, 3 layers
     ql.layout(qdl, W, H);
     CHECK(ql.qs_rect.h >= 40.f && ql.qs_rect.y >= 104.f - 0.01f &&
-              ql.qs_rect.bottom() <= ql.tl_dock_rect.y,
+              ql.qs_rect.bottom() <= ql.compose_dock_rect.y,
           "quick layer strip sits under the viewer above the timeline dock");
     for (int i = 0; i < 3; ++i)
       CHECK(find_hit(ql, ActLayerSelect, i) != nullptr, "quick strip has a pill for each layer");
@@ -886,7 +753,7 @@ int main() {
     CHECK(ql.insp_rect.bottom() <= H + 0.01f && ql.insp_rect.h > 200.f &&
               ql.insp_rect.y >= ql.qs_rect.bottom() + 100.f,
           "inspector fills the dock below the transport");
-    CHECK(ql.tl_track_rect.w == 0.f && ql.insp_slider_rect.w > 60.f,
+    CHECK(ql.compose_dock_rect.h == 0.f && ql.insp_slider_rect.w > 60.f,
           "inspector replaces the timeline dock and exposes slider tracks");
     {
       bool has_title = false;
@@ -985,7 +852,7 @@ int main() {
     tap_hit(ql, find_hit(ql, ActInspectorToggle), qdl, W, H);
     CHECK(!ql.inspector_open, "Adjust closes the inspector");
     ql.layout(qdl, W, H);
-    CHECK(ql.tl_track_rect.w > 0.f && ql.insp_rect.w == 0.f,
+    CHECK(ql.compose_dock_rect.h > 0.f && ql.insp_rect.w == 0.f,
           "the timeline dock returns when the inspector closes");
 
     // The inspector also shows in Animation and Escape closes it first.
@@ -1024,57 +891,17 @@ int main() {
     }
   }
 
-  // --------------------------------------------- clip long-press menu ---
+  // ----------------------------------------------- layer edit actions ---
   {
     App cm;
     DrawList cdl;
     cm.dispatch(ActTemplate, 0);  // Title 0.24..4.84, Accent 0.4..2.8, Background 0..6
     cm.layout(cdl, W, H);
-    const float row1_y = cm.tl_row_y + 1.5f * cm.tl_row_h;
-    const float cx1 = cm.tl_origin_x + (cm.layers[1].start + cm.layers[1].duration * 0.5f) * cm.tl_pps;
-    cm.pointer_down(cx1, row1_y);
-    cm.tick(0.2f);
-    cm.layout(cdl, W, H);
-    CHECK(cm.clip_menu_layer == -1, "a short press does not open the clip menu");
-    cm.tick(0.35f);
-    cm.layout(cdl, W, H);
-    CHECK(cm.clip_menu_layer == 1 && cm.clip_menu_rect.w >= 180.f,
-          "holding a clip opens the clip menu after half a second");
-    CHECK(cm.clip_menu_rect.x >= 0.f && cm.clip_menu_rect.right() <= W &&
-              cm.clip_menu_rect.y >= 0.f && cm.clip_menu_rect.bottom() <= H,
-          "clip menu fits the screen");
-    CHECK(cm.selected_layer == 1, "long press selects the clip layer");
-    CHECK(find_hit(cm, ActClipMenuClose) != nullptr, "clip menu has an outside-tap scrim");
-    cm.pointer_up(cx1, row1_y);
-    cm.layout(cdl, W, H);
-    CHECK(cm.clip_menu_layer == 1, "lifting the finger keeps the clip menu open");
-    {
-      bool has_hdr = false;
-      for (const DrawCmd& c : cdl.cmds)
-        if (c.type == CmdType::Text && c.text == "Split at Playhead") has_hdr = true;
-      CHECK(has_hdr, "clip menu draws its Split at Playhead row");
-    }
-    CHECK(find_hit(cm, ActLayerSplit) == nullptr,
-          "Split is disabled when the playhead is outside the clip");
-    CHECK(find_hit(cm, ActLayerDuplicate) != nullptr &&
-              find_hit(cm, ActLayerRippleDelete) != nullptr &&
-              find_hit(cm, ActLayerDelete) != nullptr,
-          "clip menu offers Duplicate, Ripple Delete and Delete");
 
     // Split at the playhead inside the clip.
     cm.seek(1.5f);
-    cm.layout(cdl, W, H);
-    Hit split_hit{};
-    bool has_split = false;
-    for (const Hit& hh : cm.hits)
-      if (hh.action == ActLayerSplit && hh.param == 1) {
-        split_hit = hh;
-        has_split = true;
-      }
-    CHECK(has_split, "Split is enabled when the playhead is inside the clip");
     const float orig_start = cm.layers[1].start, orig_dur = cm.layers[1].duration;
-    if (has_split) tap_hit(cm, &split_hit, cdl, W, H);
-    CHECK(cm.clip_menu_layer == -1, "choosing a clip menu item closes the menu");
+    cm.dispatch(ActLayerSplit, 1);
     CHECK(cm.layers.size() == 4, "Split at Playhead adds a second clip");
     if (cm.layers.size() == 4) {
       CHECK(std::fabs(cm.layers[1].start - orig_start) < 1e-3f &&
@@ -1090,7 +917,7 @@ int main() {
             "split copies the clip colour and keeps the curve value on the right half");
     }
 
-    // Duplicate from the menu inserts a copy above the clip and selects it.
+    // Duplicate inserts a copy above the clip and selects it.
     cm.dispatch(ActLayerDuplicate, 1);
     CHECK(cm.layers.size() == 5 && cm.layers[1].name == "Accent Line Copy" &&
               cm.selected_layer == 1,
@@ -1098,42 +925,6 @@ int main() {
     cm.dispatch(ActLayerDelete, 1);
     CHECK(cm.layers.size() == 4 && cm.layers[1].name == "Accent Line",
           "Delete removes the clip without moving the others");
-
-    // Tapping outside the menu closes it; Escape closes it too.
-    cm.layout(cdl, W, H);
-    const float r1y = cm.tl_row_y + 1.5f * cm.tl_row_h;
-    const float c1x = cm.tl_origin_x + (cm.layers[1].start + cm.layers[1].duration * 0.5f) * cm.tl_pps;
-    cm.pointer_down(c1x, r1y);
-    cm.tick(0.5f);
-    cm.pointer_up(c1x, r1y);
-    cm.layout(cdl, W, H);
-    CHECK(cm.clip_menu_layer == 1, "clip menu reopens on the left half");
-    tap(cm, 20.f, 20.f, cdl, W, H);
-    CHECK(cm.clip_menu_layer == -1 && cm.screen == Screen::Editor,
-          "tapping outside the clip menu closes it");
-    cm.layout(cdl, W, H);
-    cm.pointer_down(c1x, r1y);
-    cm.tick(0.5f);
-    cm.pointer_up(c1x, r1y);
-    cm.key_escape();
-    CHECK(cm.clip_menu_layer == -1 && cm.screen == Screen::Editor,
-          "Escape closes the clip menu first");
-
-    // Dragging a clip cancels the long-press menu.
-    {
-      App dg;
-      DrawList ddl;
-      dg.dispatch(ActTemplate, 0);
-      dg.layout(ddl, W, H);
-      const float dx0 = dg.tl_origin_x + (dg.layers[1].start + dg.layers[1].duration * 0.5f) * dg.tl_pps;
-      const float dy0 = dg.tl_row_y + 1.5f * dg.tl_row_h;
-      dg.pointer_down(dx0, dy0);
-      dg.pointer_move(dx0 + 8.f, dy0);
-      dg.tick(0.6f);
-      dg.layout(ddl, W, H);
-      CHECK(dg.clip_menu_layer == -1, "dragging a clip cancels the long-press menu");
-      dg.pointer_up(dx0 + 8.f, dy0);
-    }
 
     // Ripple Delete closes the gap: later clips slide left by the removed length.
     {

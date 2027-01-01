@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "MotionStudio"
 include(":app")
+include(":absenttimeline")

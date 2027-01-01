@@ -110,9 +110,6 @@ void draw_export_image_layers(App& app, DrawList& dl, float t, int w, int h);
 void layout_home(App& app, DrawList& dl, float w, float h);
 void layout_sheet(App& app, DrawList& dl, float w, float h);
 void layout_editor(App& app, DrawList& dl, float w, float h);
-/** Timeline dock (ruler, tracks, clips, playhead) drawn in [top, top + dock_h). */
-void layout_timeline(App& app, DrawList& dl, const Theme& t, float w, float h, float top,
-                     float dock_h);
 /** Graph editor dock (property chips, interpolation chips, keyframe curve). */
 void layout_graph(App& app, DrawList& dl, const Theme& t, float w, float h, float top,
                   float dock_h);
@@ -121,8 +118,6 @@ void layout_quick_strip(App& app, DrawList& dl, const Theme& t, float w, float t
 /** Inspector dock: 5 transform slider rows with keyframe toggles. */
 void layout_inspector(App& app, DrawList& dl, const Theme& t, float w, float h, float top,
                       float dock_h);
-/** Clip long-press popup (Duplicate, Split at Playhead, Ripple Delete, Delete). */
-void layout_clip_menu(App& app, DrawList& dl, const Theme& t, float w, float h);
 /** Effect stack dock (Compositing workspace): the selected layer's effects. */
 void layout_effects(App& app, DrawList& dl, const Theme& t, float w, float h, float top,
                     float dock_h);

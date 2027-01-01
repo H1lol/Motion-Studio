@@ -2,6 +2,7 @@
 #include "ui_bridge.hpp"
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 
 namespace ms {
@@ -28,6 +29,7 @@ void shell_resize(Shell& s, int w_px, int h_px, float density) {
   s.render_scale = std::max(1.f, std::min(density, cap));
   s.app.needs_frame = true;
   s.app.ws_show_active = true;
+  s.timeline_sent.clear();
 }
 
 bool shell_pointer_down(Shell& s, float x_px, float y_px) {
@@ -208,6 +210,76 @@ void shell_export_status(Shell& s, int done_frames, bool finished, int result,
   a.export_abort.store(false);
   bridge_export_end(a);
   a.needs_frame = true;
+}
+
+
+bool shell_timeline_state(Shell& s, std::string* out) {
+  App& a = s.app;
+  bridge_timeline_ensure_uids(a);
+  const bool visible = a.screen == Screen::Editor && a.sheet == Sheet::None &&
+                       a.workspace == Workspace::Edit && !a.inspector_open &&
+                       a.compose_dock_rect.h > 0.f;
+  auto px = [&](float v) {
+    return std::to_string(static_cast<int>(std::lround(v * s.density)));
+  };
+  const Rect& d = a.compose_dock_rect;
+  const int fps = std::max(1, a.fps);
+  std::string st;
+  st.reserve(320 + a.layers.size() * 64);
+  st += "visible=" + std::to_string(visible ? 1 : 0) + "\n";
+  st += "dock=" + px(d.x) + ";" + px(d.y) + ";" + px(d.w) + ";" + px(d.h) + "\n";
+  st += "fps=" + std::to_string(fps) + "\n";
+  st += "total=" +
+        std::to_string(static_cast<int>(std::lround(static_cast<float>(std::max(0, a.duration)) * 1000.f))) + "\n";
+  st += "frame=" +
+        std::to_string(static_cast<int>(std::lround(std::max(0.f, a.current_time) *
+                                                     static_cast<float>(fps)))) + "\n";
+  st += "playing=" + std::to_string(a.is_playing ? 1 : 0) + "\n";
+  uint64_t sel = 0;
+  if (a.selected_layer >= 0 && a.selected_layer < static_cast<int>(a.layers.size()))
+    sel = a.layers[static_cast<size_t>(a.selected_layer)].uid;
+  st += "selected=" + std::to_string(sel) + "\n";
+  for (const Layer& l : a.layers)
+    st += "layer=" + bridge_timeline_layer_line(l) + "\n";
+  if (st == s.timeline_sent) return false;
+  s.timeline_sent = st;
+  if (out) *out = st;
+  return true;
+}
+
+void shell_timeline_seek(Shell& s, int frame) {
+  App& a = s.app;
+  a.seek(static_cast<float>(frame) / static_cast<float>(std::max(1, a.fps)));
+}
+
+void shell_timeline_select(Shell& s, long long uid) {
+  App& a = s.app;
+  if (uid == 0) return;
+  bridge_timeline_ensure_uids(a);
+  for (int i = 0; i < static_cast<int>(a.layers.size()); ++i) {
+    if (a.layers[static_cast<size_t>(i)].uid == static_cast<uint64_t>(uid)) {
+      a.selected_layer = i;
+      a.selected_key = -1;
+      a.needs_frame = true;
+      return;
+    }
+  }
+}
+
+void shell_timeline_play(Shell& s, bool playing) {
+  App& a = s.app;
+  a.is_playing = playing;
+  if (playing && a.current_time >= static_cast<float>(std::max(1, a.duration)))
+    a.current_time = 0.f;
+  a.needs_frame = true;
+}
+
+void shell_timeline_edit(Shell& s, const std::string& payload) {
+  bridge_timeline_edit(s.app, payload);
+}
+
+void shell_timeline_op(Shell& s, const std::string& op, long long uid) {
+  bridge_timeline_op(s.app, op, uid);
 }
 
 void scale_draw_list(const DrawList& in, float s, DrawList& out) {
