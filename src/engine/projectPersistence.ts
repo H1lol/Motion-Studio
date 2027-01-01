@@ -160,9 +160,12 @@ export async function loadProjectCollection<T>(
   try {
     stored = await backend.read();
   } catch (error) {
-    if (preference !== 'none') throw error;
-    // Only an installation with no declared primary backend may continue with
-    // an empty legacy fallback when IndexedDB is unavailable.
+    if (preference !== 'none') {
+      throw new Error(
+        'The saved project database is temporarily unavailable. Your projects have not been deleted; reopen Motion Studio and retry before creating or importing new projects.',
+        { cause: error },
+      );
+    }
     return previous;
   }
 
