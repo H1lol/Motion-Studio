@@ -2,8 +2,9 @@ import type { MotionProject } from './types';
 import type { PersistenceResult } from './storagePersistence';
 
 const DATABASE_NAME = 'motion-studio-projects';
-const DATABASE_VERSION = 1;
+const DATABASE_VERSION = 2;
 const COLLECTION_STORE = 'collections';
+export const MODEL_ASSET_STORE = 'model-assets';
 const PROJECTS_COLLECTION_KEY = 'projects-v1';
 export const PROJECT_AUTOSAVE_INTERVAL_MS = 10 * 60 * 1000;
 
@@ -34,6 +35,9 @@ function openDatabase(factory: IDBFactory): Promise<IDBDatabase> {
       if (!database.objectStoreNames.contains(COLLECTION_STORE)) {
         database.createObjectStore(COLLECTION_STORE);
       }
+      if (!database.objectStoreNames.contains(MODEL_ASSET_STORE)) {
+        database.createObjectStore(MODEL_ASSET_STORE, { keyPath: 'id' });
+      }
     };
     request.onerror = () => reject(request.error ?? new Error('Could not open project storage.'));
     request.onblocked = () => reject(new Error('Project storage upgrade is blocked by another app window.'));
@@ -43,6 +47,14 @@ function openDatabase(factory: IDBFactory): Promise<IDBDatabase> {
       resolve(database);
     };
   });
+}
+
+/** Shared database handle for binary assets stored beside the project collection. */
+export function openProjectAssetDatabase(): Promise<IDBDatabase> {
+  if (typeof window === 'undefined' || !window.indexedDB) {
+    return Promise.reject(new Error('IndexedDB is unavailable in this browser.'));
+  }
+  return openDatabase(window.indexedDB);
 }
 
 /** IndexedDB keeps binary-sized project payloads out of the small localStorage quota. */
