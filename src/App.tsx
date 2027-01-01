@@ -64,10 +64,21 @@ function writeLegacyProjects(projects: MotionProject[]) {
 }
 
 function clearLegacyProjects() {
-  // Write the primary-store marker before deleting the old copy. If marking the
-  // database fails, leave the fallback untouched so it remains recoverable.
-  localStorage.setItem(PROJECTS_BACKEND_KEY, 'indexeddb');
-  localStorage.removeItem(PROJECTS_KEY);
+  // IndexedDB has already committed the newer collection before this runs.
+  // Mark it authoritative first; if localStorage is full, remove the old large
+  // payload to free quota and then retry the small marker write.
+  try {
+    localStorage.setItem(PROJECTS_BACKEND_KEY, 'indexeddb');
+    localStorage.removeItem(PROJECTS_KEY);
+    return;
+  } catch (firstError) {
+    try {
+      localStorage.removeItem(PROJECTS_KEY);
+      localStorage.setItem(PROJECTS_BACKEND_KEY, 'indexeddb');
+    } catch {
+      throw firstError;
+    }
+  }
 }
 
 function getLegacyProjectPreference(): 'legacy' | 'indexeddb' | 'none' {
