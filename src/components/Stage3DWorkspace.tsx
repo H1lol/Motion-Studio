@@ -1,7 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { Box, Download, RotateCcw } from 'lucide-react';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
+import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js';
+import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
+import { Box, Download, RotateCcw, Upload } from 'lucide-react';
 import type {
   Layer3DProps,
   MotionProject,
@@ -10,6 +14,7 @@ import type {
 } from '../engine/types';
 import { isLayerActiveAtTime, resolveLayerTransformWithHierarchy } from '../engine/interpolator';
 import { exportProjectToObj } from '../engine/interchange';
+import { loadModelAsset, validateModelAssetFile, type ModelAssetRecord } from '../engine/modelAssetStore';
 
 interface Stage3DWorkspaceProps {
   project: MotionProject;
@@ -23,6 +28,7 @@ interface Stage3DWorkspaceProps {
     threeDPatch?: Partial<Layer3DProps>,
   ) => void;
   onUpdateCameraFov?: (fov: number) => void;
+  onImportModel: (file: File) => Promise<void>;
 }
 
 function detectSoftwareWebGL(renderer: THREE.WebGLRenderer): boolean {
@@ -41,6 +47,7 @@ function detectSoftwareWebGL(renderer: THREE.WebGLRenderer): boolean {
 
 function disposeObject3D(obj: THREE.Object3D) {
   obj.traverse((child) => {
+    if (child.userData.sharedModelResource) return;
     if (child instanceof THREE.Mesh || child instanceof THREE.LineSegments || child instanceof THREE.Points) {
       child.geometry.dispose();
       const mats = Array.isArray(child.material) ? child.material : [child.material];
@@ -50,6 +57,77 @@ function disposeObject3D(obj: THREE.Object3D) {
       });
     }
   });
+}
+
+async function parseImportedModel(asset: ModelAssetRecord): Promise<THREE.Object3D> {
+  if (asset.format === 'glb' || asset.format === 'gltf') {
+    if (asset.format === 'gltf') {
+      const json = await asset.blob.text();
+      if (/"uri"\s*:\s*"(?!data:)/i.test(json)) {
+        throw new Error('This glTF references external .bin or texture files. Export it as a self-contained GLB from Blender and import the GLB instead.');
+      }
+    }
+    const buffer = await asset.blob.arrayBuffer();
+    const loader = new GLTFLoader();
+    return new Promise<THREE.Object3D>((resolve, reject) => {
+      loader.parse(buffer, '', (gltf) => resolve(gltf.scene), reject);
+    });
+  }
+  if (asset.format === 'obj') {
+    return new OBJLoader().parse(await asset.blob.text());
+  }
+  if (asset.format === 'stl') {
+    const geometry = new STLLoader().parse(await asset.blob.arrayBuffer());
+    geometry.computeVertexNormals();
+    return new THREE.Mesh(
+      geometry,
+      new THREE.MeshStandardMaterial({ color: 0xb7b3c9, metalness: 0.18, roughness: 0.62 }),
+    );
+  }
+  if (asset.format === 'fbx') {
+    return new FBXLoader().parse(await asset.blob.arrayBuffer(), '');
+  }
+  throw new Error(`Unsupported model format: ${asset.format}`);
+}
+
+function normalizeImportedModel(object: THREE.Object3D) {
+  object.updateMatrixWorld(true);
+  const bounds = new THREE.Box3().setFromObject(object);
+  if (bounds.isEmpty()) return;
+  const center = bounds.getCenter(new THREE.Vector3());
+  const size = bounds.getSize(new THREE.Vector3());
+  const maxExtent = Math.max(size.x, size.y, size.z);
+  if (!Number.isFinite(maxExtent) || maxExtent <= 1e-6) return;
+  const scale = 2.8 / maxExtent;
+  object.position.sub(center);
+  object.scale.multiplyScalar(scale);
+  object.updateMatrixWorld(true);
+}
+
+function createImportedModelInstance(
+  source: THREE.Object3D,
+  mode: ViewportShadingMode,
+  settings: Layer3DProps,
+  opacity: number,
+) {
+  const instance = source.clone(true);
+  instance.traverse((child) => {
+    child.userData.sharedModelResource = true;
+    if (!(child instanceof THREE.Mesh)) return;
+    const sources = Array.isArray(child.material) ? child.material : [child.material];
+    const materials = sources.map((sourceMaterial) => {
+      const material = sourceMaterial.clone();
+      if ('wireframe' in material) material.wireframe = mode === 'wireframe' || settings.wireframe;
+      if ('roughness' in material) material.roughness = settings.roughness;
+      if ('metalness' in material) material.metalness = settings.metalness;
+      material.transparent = material.transparent || opacity < 99;
+      material.opacity = Math.min(material.opacity, Math.max(0.05, opacity / 100));
+      material.side = THREE.DoubleSide;
+      return material;
+    });
+    child.material = Array.isArray(child.material) ? materials : materials[0];
+  });
+  return instance;
 }
 
 function createLayerCardTexture(layer: StudioLayer): THREE.CanvasTexture | null {
@@ -92,6 +170,7 @@ export const Stage3DWorkspace: React.FC<Stage3DWorkspaceProps> = ({
   onSelectLayer,
   onUpdateLayer3D,
   onUpdateCameraFov,
+  onImportModel,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
@@ -106,8 +185,76 @@ export const Stage3DWorkspace: React.FC<Stage3DWorkspaceProps> = ({
   const [orbitPitch, setOrbitPitch] = useState(18);
   const [cameraFov, setCameraFov] = useState(project.cameraFov ?? 45);
   const [webglUnavailable, setWebglUnavailable] = useState(false);
+  const [modelImporting, setModelImporting] = useState(false);
+  const [modelImportError, setModelImportError] = useState<string | null>(null);
+  const [modelLoadErrors, setModelLoadErrors] = useState<Record<string, string>>({});
+  const [modelAssetRevision, setModelAssetRevision] = useState(0);
+  const modelInputRef = useRef<HTMLInputElement>(null);
+  const importedModelsRef = useRef<Map<string, THREE.Object3D>>(new Map());
 
   const selectedLayer = project.layers.find((l) => l.id === selectedLayerId) ?? project.layers[0] ?? null;
+  const requiredModelIds = Array.from(new Set(
+    project.layers
+      .map((layer) => layer.threeD?.modelAssetId)
+      .filter((id): id is string => Boolean(id)),
+  )).sort();
+  const requiredModelIdsKey = requiredModelIds.join('|');
+
+  useEffect(() => {
+    let cancelled = false;
+    for (const id of requiredModelIds) {
+      if (importedModelsRef.current.has(id)) continue;
+      void loadModelAsset(id).then(async (asset) => {
+        if (!asset) throw new Error('The saved model binary is missing from project storage.');
+        const object = await parseImportedModel(asset);
+        normalizeImportedModel(object);
+        if (cancelled) {
+          disposeObject3D(object);
+          return;
+        }
+        importedModelsRef.current.set(id, object);
+        setModelLoadErrors((current) => {
+          if (!(id in current)) return current;
+          const next = { ...current };
+          delete next[id];
+          return next;
+        });
+        setModelAssetRevision((revision) => revision + 1);
+      }).catch((error: unknown) => {
+        if (cancelled) return;
+        const message = error instanceof Error ? error.message : 'Could not load this 3D model.';
+        setModelLoadErrors((current) => ({ ...current, [id]: message }));
+        setModelAssetRevision((revision) => revision + 1);
+      });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [requiredModelIdsKey]);
+
+  useEffect(() => () => {
+    for (const model of importedModelsRef.current.values()) disposeObject3D(model);
+    importedModelsRef.current.clear();
+  }, []);
+
+  const handleModelFile = async (file?: File) => {
+    if (!file) return;
+    const validation = validateModelAssetFile(file);
+    if (!validation.ok) {
+      setModelImportError(validation.message);
+      return;
+    }
+    setModelImportError(null);
+    setModelImporting(true);
+    try {
+      await onImportModel(file);
+    } catch (error) {
+      setModelImportError(error instanceof Error ? error.message : 'The model could not be stored.');
+    } finally {
+      setModelImporting(false);
+      if (modelInputRef.current) modelInputRef.current.value = '';
+    }
+  };
 
   useEffect(() => {
     const el = containerRef.current;
@@ -343,6 +490,21 @@ export const Stage3DWorkspace: React.FC<Stage3DWorkspaceProps> = ({
         }
         geo.computeVertexNormals();
         group.add(new THREE.Mesh(geo, makeMaterial()));
+      } else if (td.geometryKind === 'imported-mesh') {
+        const modelId = td.modelAssetId ?? '';
+        const model = importedModelsRef.current.get(modelId);
+        if (model) {
+          group.add(createImportedModelInstance(model, shadingMode, td, t.opacity));
+        } else {
+          const placeholder = new THREE.Mesh(
+            new THREE.BoxGeometry(1.1, 1.1, 1.1),
+            new THREE.MeshStandardMaterial({
+              color: modelLoadErrors[modelId] ? '#7f1d1d' : '#5b4b85',
+              wireframe: shadingMode === 'wireframe',
+            }),
+          );
+          group.add(placeholder);
+        }
       } else if (td.geometryKind === 'particles') {
         const count = td.particleCount ?? 360;
         const positions = new Float32Array(count * 3);
@@ -385,7 +547,7 @@ export const Stage3DWorkspace: React.FC<Stage3DWorkspaceProps> = ({
     });
 
     renderer.render(scene, camera);
-  }, [project, currentTime, selectedLayer, shadingMode]);
+  }, [project, currentTime, selectedLayer, shadingMode, modelAssetRevision, modelLoadErrors]);
 
   const activeThreeD: Layer3DProps = selectedLayer?.threeD ?? {
     geometryKind: selectedLayer?.type === '3d' ? 'studio-rig' : 'plane',
@@ -468,6 +630,30 @@ export const Stage3DWorkspace: React.FC<Stage3DWorkspaceProps> = ({
         <div className="ms-label" style={{ color: 'var(--ms-text-muted)' }}>
           3D Stage & Material
         </div>
+        <input
+          ref={modelInputRef}
+          type="file"
+          accept=".glb,.gltf,.obj,.stl,.fbx,.blend"
+          className="hidden"
+          onChange={(event) => void handleModelFile(event.target.files?.[0])}
+        />
+        <button
+          type="button"
+          disabled={modelImporting}
+          onClick={() => modelInputRef.current?.click()}
+          className="ms-btn ms-btn--accent min-h-10 px-3 inline-flex items-center justify-center gap-2 disabled:opacity-60"
+        >
+          <Upload className="w-4 h-4" />
+          {modelImporting ? 'Importing model…' : 'Import 3D model'}
+        </button>
+        <p className="text-[10px] leading-relaxed" style={{ color: 'var(--ms-text-dim)' }}>
+          GLB, self-contained glTF, OBJ, STL and FBX · max 1026 MB. For .blend files, export from Blender as GLB first.
+        </p>
+        {modelImportError && (
+          <div role="alert" className="rounded-[9px] border px-2.5 py-2 text-[11px] leading-relaxed" style={{ borderColor: '#b45309', backgroundColor: 'color-mix(in srgb, #b45309 10%, var(--ms-panel))', color: 'var(--ms-text)' }}>
+            {modelImportError}
+          </div>
+        )}
         <select
           aria-label="3D target layer"
           value={selectedLayer?.id ?? ''}
@@ -503,8 +689,17 @@ export const Stage3DWorkspace: React.FC<Stage3DWorkspaceProps> = ({
                 <option value="torus-knot">Torus Knot</option>
                 <option value="terrain">Displaced Heightfield</option>
                 <option value="particles">Particle Cloud</option>
+                {activeThreeD.modelAssetId && (
+                  <option value="imported-mesh">Imported · {activeThreeD.modelFileName || '3D model'}</option>
+                )}
               </select>
             </label>
+
+            {activeThreeD.modelAssetId && modelLoadErrors[activeThreeD.modelAssetId] && (
+              <div role="alert" className="rounded-[9px] border px-2.5 py-2 text-[10px] leading-relaxed" style={{ borderColor: '#b45309', color: 'var(--ms-text-muted)' }}>
+                {modelLoadErrors[activeThreeD.modelAssetId]}
+              </div>
+            )}
 
             {(
               [
