@@ -107,7 +107,7 @@ interface EditorShellProps {
   onRedo: () => void;
   canUndo: boolean;
   canRedo: boolean;
-  saveStatus: 'Saved' | 'Unsaved';
+  saveStatus: 'Saved' | 'Unsaved' | 'Error';
   onSave: () => void;
   onBackHome: () => void;
   onOpenSettings: () => void;
