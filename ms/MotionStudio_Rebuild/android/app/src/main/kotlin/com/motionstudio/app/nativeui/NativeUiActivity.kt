@@ -199,8 +199,19 @@ class NativeUiActivity : Activity(), NativeUi.Host {
         }
     }
 
-    override fun onExportStart(name: String, width: Int, height: Int, fps: Int, frames: Int) {
-        NativeUiExporter.start(this, name, width, height, fps, frames)
+    override fun onExportStart(
+        name: String,
+        width: Int,
+        height: Int,
+        fps: Int,
+        frames: Int,
+        audioRate: Int,
+        audioChannels: Int,
+        audioFrames: Long,
+    ) {
+        NativeUiExporter.start(
+            this, name, width, height, fps, frames, audioRate, audioChannels, audioFrames,
+        )
         scheduleTick()
     }
 

@@ -82,7 +82,9 @@ void after_event(JNIEnv* env) {
     if (jname) {
       env->CallStaticVoidMethod(g_cls, g_on_export, jname, static_cast<jint>(er.width),
                                 static_cast<jint>(er.height), static_cast<jint>(er.fps),
-                                static_cast<jint>(er.frames));
+                                static_cast<jint>(er.frames), static_cast<jint>(er.audio_rate),
+                                static_cast<jint>(er.audio_channels),
+                                static_cast<jlong>(er.audio_frames));
       env->DeleteLocalRef(jname);
     }
   }
@@ -125,7 +127,7 @@ Java_com_motionstudio_app_nativeui_NativeUi_nativeStart(JNIEnv* env, jclass, job
       g_on_pick = env->GetStaticMethodID(g_cls, "onPickRequest", "(I)V");
       g_on_keyboard = env->GetStaticMethodID(g_cls, "onKeyboard", "(Z)V");
       g_on_save = env->GetStaticMethodID(g_cls, "onSaveDone", "(Ljava/lang/String;)V");
-      g_on_export = env->GetStaticMethodID(g_cls, "onExportStart", "(Ljava/lang/String;IIII)V");
+      g_on_export = env->GetStaticMethodID(g_cls, "onExportStart", "(Ljava/lang/String;IIIIIIJ)V");
       if (env->ExceptionCheck()) env->ExceptionClear();
     }
   }
@@ -225,6 +227,22 @@ Java_com_motionstudio_app_nativeui_NativeUi_nativeExportFrame(JNIEnv* env, jclas
   if (ptr == nullptr || cap <= 0) return 1;
   return static_cast<jint>(ms::ui::shell_export_frame(
       *g_shell, static_cast<int>(frame), ptr, static_cast<size_t>(cap)));
+}
+
+// Fills one chunk of the export audio mix into the direct ByteBuffer the
+// encoder thread gave us: int16 little-endian stereo. Returns 0 ok, 1 error,
+// 2 cancelled.
+JNIEXPORT jint JNICALL
+Java_com_motionstudio_app_nativeui_NativeUi_nativeExportAudio(JNIEnv* env, jclass,
+                                                              jlong start, jint frames,
+                                                              jobject buffer) {
+  if (g_shell == nullptr || buffer == nullptr) return 1;
+  void* ptr = env->GetDirectBufferAddress(buffer);
+  const jlong cap = env->GetDirectBufferCapacity(buffer);
+  if (ptr == nullptr || cap <= 0) return 1;
+  return static_cast<jint>(ms::ui::shell_export_audio(
+      *g_shell, static_cast<long long>(start), static_cast<int>(frames), ptr,
+      static_cast<size_t>(cap)));
 }
 
 JNIEXPORT void JNICALL

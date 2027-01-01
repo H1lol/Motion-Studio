@@ -159,6 +159,7 @@ bool shell_take_export_request(Shell& s, ExportRequest* req) {
     req->height = a.export_h;
     req->fps = std::max(1, a.fps);
     req->frames = std::max(1, a.export_frames_total);
+    bridge_export_audio_info(a, &req->audio_rate, &req->audio_channels, &req->audio_frames);
   }
   return true;
 }
@@ -168,6 +169,15 @@ int shell_export_frame(Shell& s, int frame, void* rgba, size_t bytes) {
   if (a.export_state != static_cast<int>(ExportState::Running)) return 1;
   if (a.export_abort.load()) return 2;
   if (!bridge_export_frame(a, frame, rgba, bytes)) return 1;
+  return a.export_abort.load() ? 2 : 0;
+}
+
+int shell_export_audio(Shell& s, long long start, int frames, void* pcm, size_t bytes) {
+  App& a = s.app;
+  if (a.export_state != static_cast<int>(ExportState::Running)) return 1;
+  if (a.export_abort.load()) return 2;
+  if (frames <= 0 || pcm == nullptr || bytes < static_cast<size_t>(frames) * 4) return 1;
+  if (!bridge_export_audio(a, start, frames, static_cast<int16_t*>(pcm))) return 1;
   return a.export_abort.load() ? 2 : 0;
 }
 

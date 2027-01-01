@@ -42,6 +42,11 @@ struct Shell {
 struct ExportRequest {
   std::string name;  // project title (output file name)
   int width = 0, height = 0, fps = 30, frames = 0;
+  // Mixed audio track for the MP4: 48 kHz stereo int16 PCM. audio_frames is the
+  // number of sample frames per channel (0 = the project has no audible audio
+  // layers, so the host writes no audio track).
+  int audio_rate = 0, audio_channels = 0;
+  long long audio_frames = 0;
 };
 
 /** UI fonts folder, engine text fonts folder and Look LUT folder. */
@@ -91,6 +96,10 @@ bool shell_take_export_request(Shell& s, ExportRequest* req);
  *  bytes). May be called from the encoder thread. Returns 0 ok, 1 error,
  *  2 cancelled (the job was stopped from the UI). */
 int shell_export_frame(Shell& s, int frame, void* rgba, size_t bytes);
+/** Fills `pcm` with the mixed audio of export sample frames [start, start +
+ *  frames): int16 little-endian, interleaved stereo at req.audio_rate. May be
+ *  called from the encoder thread. Returns 0 ok, 1 error, 2 cancelled. */
+int shell_export_audio(Shell& s, long long start, int frames, void* pcm, size_t bytes);
 /** Reports encoder progress from the UI thread. With `finished` true the job
  *  ends: `result` 0 saved (`path`, `message`), 1 failed, 2 cancelled. */
 void shell_export_status(Shell& s, int done_frames, bool finished, int result,

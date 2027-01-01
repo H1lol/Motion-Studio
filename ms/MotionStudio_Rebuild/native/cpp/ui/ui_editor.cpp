@@ -540,12 +540,18 @@ void layout_export(App& app, DrawList& dl, const Theme& t, float w, float h, flo
 
   const float pad = 16.f;
   const float row_h = 42.f;
-  const char* labels[4] = {"FORMAT", "RESOLUTION", "FRAME RATE", "DURATION"};
-  const std::string values[4] = {
+  int audio_layers = 0;
+  for (const Layer& l : app.layers)
+    if (l.kind == 2 && !l.media_path.empty() && !l.muted) ++audio_layers;
+  const char* labels[5] = {"FORMAT", "RESOLUTION", "FRAME RATE", "DURATION", "AUDIO"};
+  const std::string values[5] = {
       "MP4 \xC2\xB7 H.264",
       std::to_string(rw) + " \xC3\x97 " + std::to_string(rh),
       std::to_string(app.fps) + " fps",
       std::to_string(app.duration) + " s",
+      audio_layers > 0 ? "AAC \xC2\xB7 " + std::to_string(audio_layers) + " layer" +
+                             (audio_layers == 1 ? "" : "s")
+                       : std::string("No audio layers"),
   };
   const int st = app.export_state;
   const bool running = st == static_cast<int>(ExportState::Running);
@@ -566,7 +572,7 @@ void layout_export(App& app, DrawList& dl, const Theme& t, float w, float h, flo
   } else if (failed) {
     status = app.export_message.empty() ? std::string("Export stopped.") : app.export_message;
   } else {
-    status = "Renders the composition to an MP4 video on this phone. Video only, no sound yet.";
+    status = "Renders the composition to an MP4 video on this phone. Audio layers are mixed into the film.";
   }
   const float status_s = fs(11.5f), status_ls = 1.45f;
   const float status_w = cw - 2.f * pad;
@@ -581,7 +587,7 @@ void layout_export(App& app, DrawList& dl, const Theme& t, float w, float h, flo
   const float btn_h = 44.f;
   const float btn_gap = 18.f;
 
-  const float card_h = 18.f + 24.f + 12.f + 4.f * row_h + 14.f + status_h + path_h + bar_gap +
+  const float card_h = 18.f + 24.f + 12.f + 5.f * row_h + 14.f + status_h + path_h + bar_gap +
                        bar_h + btn_gap + btn_h + 18.f;
   const float card_y = top + std::max(14.f, (h - top - card_h) * 0.32f);
   const Rect card{cx, card_y, cw, card_h};
@@ -592,7 +598,7 @@ void layout_export(App& app, DrawList& dl, const Theme& t, float w, float h, flo
           fs(16.f), t.text, FontRole::Bold, Align::Left, TextAnchor::Middle, 1.f, -0.2f);
 
   float y = card.y + 18.f + 24.f + 12.f;
-  for (int i = 0; i < 4; ++i) {
+  for (int i = 0; i < 5; ++i) {
     if (i > 0) dl.line(card.x + pad, y, card.right() - pad, y, t.line_soft, 1.f);
     dl.text({card.x + pad, y, 110.f, row_h}, labels[i], fs(10.f), t.text_muted,
             FontRole::Semibold, Align::Left, TextAnchor::Middle, 1.f, 1.0f);

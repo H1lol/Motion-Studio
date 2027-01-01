@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <fstream>
 #include <functional>
 #include <iterator>
@@ -943,10 +944,106 @@ bool bridge_render_viewer(App& app) {
   return true;
 }
 
+namespace {
+
+constexpr int kExportAudioRate = 48000;
+constexpr int kExportAudioChannels = 2;
+
+/** True when any non-muted audio layer is solo (mutes the other audio layers). */
+bool any_audio_solo(const App& app) {
+  for (const Layer& l : app.layers)
+    if (l.kind == 2 && l.solo) return true;
+  return false;
+}
+
+/** Decodes an audio layer's file once for the export mix (48 kHz stereo). */
+void ensure_export_audio(App& app, const Layer& l) {
+  StateBridge& b = *app.bridge();
+  if (b.export_audio.count(l.media_path)) return;
+  StateBridge::ExportAudioClip clip;
+  AudioDecoderFFmpeg dec;
+  if (dec.open(l.media_path, kExportAudioRate, kExportAudioChannels).ok() &&
+      dec.decode_all(std::min(600.0, std::max(1.0, static_cast<double>(l.duration)))).ok()) {
+    clip.rate = dec.buffer().sample_rate;
+    clip.channels = dec.buffer().channels;
+    clip.samples = dec.buffer().samples;
+  }
+  b.export_audio.emplace(l.media_path, std::move(clip));
+}
+
+}  // namespace
+
+void bridge_export_audio_info(App& app, int* rate, int* channels, long long* frames) {
+  int r = 0, c = 0;
+  long long f = 0;
+  const bool solo = any_audio_solo(app);
+  for (const Layer& l : app.layers) {
+    if (l.kind != 2 || l.media_path.empty() || l.muted) continue;
+    if (solo && !l.solo) continue;
+    r = kExportAudioRate;
+    c = kExportAudioChannels;
+    f = static_cast<long long>(std::llround(std::max(1, app.duration) * kExportAudioRate));
+    if (f > 0) break;
+  }
+  if (rate) *rate = r;
+  if (channels) *channels = c;
+  if (frames) *frames = f;
+}
+
+bool bridge_export_audio(App& app, long long start, int frames, int16_t* pcm) {
+  if (pcm == nullptr || frames <= 0 || start < 0) return false;
+  std::memset(pcm, 0, sizeof(int16_t) * static_cast<size_t>(frames) * 2);
+  const bool solo = any_audio_solo(app);
+  const float master = std::pow(10.f, app.master_gain_db / 20.f);
+  std::vector<float> mix(static_cast<size_t>(frames) * 2, 0.f);
+  for (const Layer& l : app.layers) {
+    if (l.kind != 2 || l.media_path.empty() || l.muted) continue;
+    if (solo && !l.solo) continue;
+    const double dur = std::max(0.05f, l.duration);
+    const double t0 = static_cast<double>(start) / kExportAudioRate;
+    const double t1 = static_cast<double>(start + frames) / kExportAudioRate;
+    if (t1 <= l.start || t0 >= l.start + dur) continue;
+    ensure_export_audio(app, l);
+    const auto it = app.bridge()->export_audio.find(l.media_path);
+    if (it == app.bridge()->export_audio.end()) continue;
+    const StateBridge::ExportAudioClip& clip = it->second;
+    if (clip.samples.empty()) continue;
+    const int src_ch = clip.channels > 0 ? clip.channels : 2;
+    const int src_rate = clip.rate > 0 ? clip.rate : kExportAudioRate;
+    const float gain = std::pow(10.f, l.audio_gain / 20.f) * master;
+    const float pan = std::clamp(l.audio_pan / 100.f, -1.f, 1.f);
+    // Linear pan law, same as the timeline mixer preview.
+    const float gl = gain * (1.f - std::max(0.f, pan));
+    const float gr = gain * (1.f + std::min(0.f, pan));
+    for (int i = 0; i < frames; ++i) {
+      const double t = static_cast<double>(start + i) / kExportAudioRate;
+      const double local = t - l.start;
+      if (local < 0.0 || local >= dur) continue;
+      float env = 1.f;
+      if (l.fade_in > 0.f) env = std::min(env, static_cast<float>(local / l.fade_in));
+      if (l.fade_out > 0.f) env = std::min(env, static_cast<float>((dur - local) / l.fade_out));
+      env = std::clamp(env, 0.f, 1.f);
+      const size_t si = static_cast<size_t>(local * src_rate);
+      for (int c = 0; c < 2; ++c) {
+        const size_t idx = si * static_cast<size_t>(src_ch) + static_cast<size_t>(std::min(c, src_ch - 1));
+        if (idx < clip.samples.size())
+          mix[static_cast<size_t>(i) * 2 + static_cast<size_t>(c)] +=
+              clip.samples[idx] * (c == 0 ? gl : gr) * env;
+      }
+    }
+  }
+  for (size_t k = 0; k < mix.size(); ++k) {
+    const float v = std::clamp(mix[k], -1.f, 1.f);
+    pcm[k] = static_cast<int16_t>(std::lround(v * 32767.f));
+  }
+  return true;
+}
+
 bool bridge_export_begin(App& app) {
   StateBridge& b = *app.bridge();
   if (!b.ready) return false;
   ensure_text_fonts();
+  b.export_audio.clear();
   Engine& e = eng();
   const int pw = std::max(1, b.project_w);
   int ew = 1920, eh = 1080;
@@ -1019,6 +1116,7 @@ bool bridge_export_frame(App& app, int frame, void* rgba, size_t bytes) {
 
 void bridge_export_end(App& app) {
   StateBridge& b = *app.bridge();
+  b.export_audio.clear();
   if (!b.export_active) return;
   b.export_active = false;
   if (!b.ready) return;

@@ -3102,6 +3102,99 @@ int main() {
       CHECK(panel.app.workspace == Workspace::Edit, "Export closes again after the cancel");
     }
 
+    // ---- export audio: audio layers are mixed into the film ----
+    {
+      // 0.5 s stereo sine WAV at 48 kHz; written by hand so the test needs no
+      // media fixture (the decoder reads it through ffmpeg).
+      const std::string wav = "/tmp/ms_ui_export_tone.wav";
+      {
+        const int rate = 48000;
+        const int frames = rate / 2;
+        const uint32_t data_bytes = static_cast<uint32_t>(frames * 2 * 2);
+        std::ofstream f(wav, std::ios::binary);
+        auto u32 = [&](uint32_t v) {
+          char b[4] = {static_cast<char>(v & 255), static_cast<char>((v >> 8) & 255),
+                       static_cast<char>((v >> 16) & 255), static_cast<char>((v >> 24) & 255)};
+          f.write(b, 4);
+        };
+        auto u16 = [&](uint16_t v) {
+          char b[2] = {static_cast<char>(v & 255), static_cast<char>((v >> 8) & 255)};
+          f.write(b, 2);
+        };
+        f.write("RIFF", 4);
+        u32(36 + data_bytes);
+        f.write("WAVEfmt ", 8);
+        u32(16);
+        u16(1);
+        u16(2);
+        u32(rate);
+        u32(rate * 2 * 2);
+        u16(4);
+        u16(16);
+        f.write("data", 4);
+        u32(data_bytes);
+        for (int i = 0; i < frames; ++i) {
+          const float s = std::sin(2.f * 3.14159265f * 440.f * static_cast<float>(i) / rate);
+          const int16_t v = static_cast<int16_t>(s * 8000.f);
+          u16(static_cast<uint16_t>(v));
+          u16(static_cast<uint16_t>(v));
+        }
+      }
+      Shell au;
+      shell_resize(au, 1080, 2340, 3.f);
+      shell_render(au);
+      au.app.dispatch(ActTemplate, 0);
+      Layer tone;
+      tone.name = "Tone";
+      tone.kind = 2;
+      tone.media_path = wav;
+      tone.start = 0.f;
+      tone.duration = 0.5f;
+      au.app.layers.insert(au.app.layers.begin(), tone);
+      au.app.fps = 30;
+      au.app.duration = 1;
+      au.app.dispatch(ActExport);
+      au.app.dispatch(ActExportStart);
+      ExportRequest req;
+      CHECK(shell_take_export_request(au, &req), "audio export request is handed out");
+      CHECK(req.audio_rate == 48000 && req.audio_channels == 2 &&
+                req.audio_frames == 48000,
+            "the host gets a 1 s 48 kHz stereo audio track");
+      std::vector<int16_t> pcm(static_cast<size_t>(1024) * 2, 0);
+      CHECK(shell_export_audio(au, 0, 1024, pcm.data(), pcm.size() * 2) == 0,
+            "the first audio chunk renders for the host");
+      long energy = 0;
+      for (int16_t s : pcm) energy += std::abs(static_cast<int>(s));
+      CHECK(energy > 1000, "the exported audio mix is not silent");
+      std::vector<int16_t> tail(static_cast<size_t>(1024) * 2, 1);
+      CHECK(shell_export_audio(au, 40000, 1024, tail.data(), tail.size() * 2) == 0,
+            "the tail audio chunk renders for the host");
+      long tail_energy = 0;
+      for (int16_t s : tail) tail_energy += std::abs(static_cast<int>(s));
+      CHECK(tail_energy == 0, "audio past the clip end is silent");
+      au.app.dispatch(ActExportCancel);
+      CHECK(shell_export_audio(au, 0, 1024, pcm.data(), pcm.size() * 2) == 2,
+            "cancelled export stops the audio mix");
+      shell_export_status(au, 0, true, 2, "", "Export cancelled.");
+      CHECK(au.app.export_state == static_cast<int>(ExportState::Cancelled),
+            "the audio export ends on cancel");
+
+      // A muted audio layer gives no audio track.
+      Shell mute;
+      shell_resize(mute, 1080, 2340, 3.f);
+      shell_render(mute);
+      mute.app.dispatch(ActTemplate, 0);
+      Layer quiet = tone;
+      quiet.muted = true;
+      mute.app.layers.insert(mute.app.layers.begin(), quiet);
+      mute.app.duration = 1;
+      mute.app.dispatch(ActExportStart);
+      ExportRequest mreq;
+      CHECK(shell_take_export_request(mute, &mreq) && mreq.audio_frames == 0,
+            "a muted audio layer gives no audio track");
+      shell_export_status(mute, 0, true, 2, "", "Export cancelled.");
+    }
+
     // ---- draw-list scaling for the GL texture ----
     {
       DrawList dp, px;

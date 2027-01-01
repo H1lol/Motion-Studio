@@ -37,8 +37,18 @@ object NativeUi {
         fun onPickRequest(kind: Int)
         fun onKeyboard(show: Boolean)
         fun onSaveDone(path: String)
-        /** Start encoding a video: frames rendered by nativeExportFrame. */
-        fun onExportStart(name: String, width: Int, height: Int, fps: Int, frames: Int)
+        /** Start encoding a video: frames rendered by nativeExportFrame and
+         *  mixed audio pulled by nativeExportAudio (audioFrames 0 = no track). */
+        fun onExportStart(
+            name: String,
+            width: Int,
+            height: Int,
+            fps: Int,
+            frames: Int,
+            audioRate: Int,
+            audioChannels: Int,
+            audioFrames: Long,
+        )
     }
 
     // ---- called from Kotlin (UI thread) ------------------------------------
@@ -82,6 +92,13 @@ object NativeUi {
     external fun nativeExportFrame(frame: Int, rgba: ByteBuffer): Int
 
     /**
+     * Fills the direct buffer with `frames` sample frames of the export audio
+     * mix (int16 stereo at the request's audioRate). Called from the encoder
+     * thread. Returns 0 ok, 1 error, 2 cancelled.
+     */
+    external fun nativeExportAudio(start: Long, frames: Int, pcm: ByteBuffer): Int
+
+    /**
      * Export progress from the UI thread. With `finished` true the job ends:
      * result 0 saved (path, message), 1 failed, 2 cancelled.
      */
@@ -111,7 +128,16 @@ object NativeUi {
     }
 
     @JvmStatic
-    fun onExportStart(name: String, width: Int, height: Int, fps: Int, frames: Int) {
-        host?.onExportStart(name, width, height, fps, frames)
+    fun onExportStart(
+        name: String,
+        width: Int,
+        height: Int,
+        fps: Int,
+        frames: Int,
+        audioRate: Int,
+        audioChannels: Int,
+        audioFrames: Long,
+    ) {
+        host?.onExportStart(name, width, height, fps, frames, audioRate, audioChannels, audioFrames)
     }
 }

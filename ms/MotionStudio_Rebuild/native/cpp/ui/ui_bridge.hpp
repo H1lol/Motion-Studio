@@ -17,6 +17,8 @@
 #include "ui_internal.hpp"
 #include "ms_engine.hpp"
 #include <string>
+#include <unordered_map>
+#include <vector>
 
 namespace ms {
 namespace ui {
@@ -35,6 +37,12 @@ struct StateBridge {
   bool export_active = false;
   int export_prev_w = 0, export_prev_h = 0;
   float export_prev_scale = 1.f;
+  // Decoded PCM of each audio layer for the export mix (path -> samples).
+  struct ExportAudioClip {
+    int rate = 0, channels = 0;
+    std::vector<float> samples;
+  };
+  std::unordered_map<std::string, ExportAudioClip> export_audio;
 };
 
 /** Text / LUT asset folders for the engine side (hosts call this once). */
@@ -75,6 +83,10 @@ bool bridge_export_begin(App& app);
 /** Renders export frame `frame` (composition time frame / fps) as RGBA8 into
  *  `rgba` (`bytes` = export_w * export_h * 4), with the UI cutout layers on top. */
 bool bridge_export_frame(App& app, int frame, void* rgba, size_t bytes);
+/** Audio track of the export job (48 kHz stereo; frames 0 = no track). */
+void bridge_export_audio_info(App& app, int* rate, int* channels, long long* frames);
+/** Mixes export audio sample frames [start, start + frames) to int16 stereo. */
+bool bridge_export_audio(App& app, long long start, int frames, int16_t* pcm);
 /** Restores the preview scale and the viewer after an export job. */
 void bridge_export_end(App& app);
 
