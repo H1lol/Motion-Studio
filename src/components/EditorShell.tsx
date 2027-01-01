@@ -41,6 +41,8 @@ import type {
   WorkspaceId,
 } from '../engine/types';
 import { createNewLayer, upsertLayerKeyframe } from '../engine/projectStore';
+import { createUniqueId } from '../engine/uniqueId';
+import { saveModelAsset } from '../engine/modelAssetStore';
 import { getPlaybackBounds, rippleDeleteLayer as rippleDeleteLayers } from '../engine/timelineOps';
 import { probeMediaDuration } from '../engine/mediaProbe';
 import { evaluateLayerTransform } from '../engine/interpolator';
@@ -1828,6 +1830,30 @@ export const EditorShell: React.FC<EditorShellProps> = ({
                   onUpdateCameraFov={(cameraFov) =>
                     onChangeProject({ ...project, cameraFov }, false)
                   }
+                  onImportModel={async (file) => {
+                    const assetId = createUniqueId('model');
+                    const stored = await saveModelAsset(file, assetId);
+                    const importedLayer = {
+                      ...createNewLayer('3d', project.duration, project.layers.length + 1),
+                      is3D: true,
+                      name: stored.name.replace(/\.[^/.]+$/, '') || 'Imported Model',
+                      threeD: {
+                        geometryKind: 'imported-mesh' as const,
+                        modelAssetId: stored.id,
+                        modelFileName: stored.name,
+                        modelFormat: stored.format,
+                        roughness: 0.42,
+                        metalness: 0.25,
+                        wireframe: false,
+                      },
+                    };
+                    onChangeProject({
+                      ...project,
+                      updatedAt: 'Just now',
+                      layers: [importedLayer, ...project.layers],
+                    });
+                    setSelectedLayerId(importedLayer.id);
+                  }}
                 />
               ) : (
                 <CompositionViewer
