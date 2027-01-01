@@ -47,12 +47,13 @@ function detectSoftwareWebGL(renderer: THREE.WebGLRenderer): boolean {
 
 function disposeObject3D(obj: THREE.Object3D) {
   obj.traverse((child) => {
-    if (child.userData.sharedModelResource) return;
     if (child instanceof THREE.Mesh || child instanceof THREE.LineSegments || child instanceof THREE.Points) {
-      child.geometry.dispose();
+      if (!child.userData.sharedModelGeometry) child.geometry.dispose();
       const mats = Array.isArray(child.material) ? child.material : [child.material];
       mats.forEach((m) => {
-        if ('map' in m && m.map instanceof THREE.Texture) m.map.dispose();
+        if (!child.userData.sharedModelTextures && 'map' in m && m.map instanceof THREE.Texture) {
+          m.map.dispose();
+        }
         m.dispose();
       });
     }
@@ -112,7 +113,8 @@ function createImportedModelInstance(
 ) {
   const instance = source.clone(true);
   instance.traverse((child) => {
-    child.userData.sharedModelResource = true;
+    child.userData.sharedModelGeometry = true;
+    child.userData.sharedModelTextures = true;
     if (!(child instanceof THREE.Mesh)) return;
     const sources = Array.isArray(child.material) ? child.material : [child.material];
     const materials = sources.map((sourceMaterial) => {
