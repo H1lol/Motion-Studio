@@ -209,8 +209,8 @@ export function saveProjectCollection<T>(
     } catch {
       if (backend.canFallbackToLegacy && !backend.canFallbackToLegacy()) {
         return {
-          ok: false,
-          reason: 'unavailable',
+          ok: false as const,
+          reason: 'unavailable' as const,
           message: 'Save failed: the existing project database could not be updated. Your last committed project copy is kept intact; the latest edits are still unsaved. Reopen the app or retry when device storage is available.',
         };
       }
