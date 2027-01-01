@@ -160,9 +160,9 @@ export async function loadProjectCollection<T>(
   try {
     stored = await backend.read();
   } catch (error) {
-    if (preference === 'indexeddb') throw error;
-    // Old installations can continue from their legacy collection if IndexedDB
-    // is unavailable. A known primary IndexedDB store must fail closed.
+    if (preference !== 'none') throw error;
+    // Only an installation with no declared primary backend may continue with
+    // an empty legacy fallback when IndexedDB is unavailable.
     return previous;
   }
 
