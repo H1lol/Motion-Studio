@@ -77,7 +77,13 @@ class TimelineController(private val context: Context) : TimelineHost {
             }
         }
         onLayout?.invoke(visible, dock)
-        state.applyRemote(Scene(buildScene(fps, total, list)), frame, selected, playing, 0f)
+        val scene = Scene(buildScene(fps, total, list))
+        // The native side echoes every edit back. Skip the copy when nothing
+        // changed, so a drag in the timeline is not disturbed every frame.
+        if (scene == state.scene && frame == state.frame &&
+            selected == state.selectedId && playing == state.playing
+        ) return
+        state.applyRemote(scene, frame, selected, playing, 0f)
         state.engine.mediaRevision.value = state.engine.mediaRevision.value + 1
     }
 

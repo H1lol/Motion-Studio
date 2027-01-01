@@ -254,7 +254,15 @@ void shell_timeline_seek(Shell& s, int frame) {
 
 void shell_timeline_select(Shell& s, long long uid) {
   App& a = s.app;
-  if (uid == 0) return;
+  if (uid == 0) {
+    // The Compose timeline cleared the selection.
+    if (a.selected_layer != -1 || a.selected_key != -1) {
+      a.selected_layer = -1;
+      a.selected_key = -1;
+      a.needs_frame = true;
+    }
+    return;
+  }
   bridge_timeline_ensure_uids(a);
   for (int i = 0; i < static_cast<int>(a.layers.size()); ++i) {
     if (a.layers[static_cast<size_t>(i)].uid == static_cast<uint64_t>(uid)) {

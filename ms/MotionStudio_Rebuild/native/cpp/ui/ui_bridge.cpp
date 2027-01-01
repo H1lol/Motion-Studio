@@ -1369,19 +1369,24 @@ void bridge_timeline_edit(App& app, const std::string& payload) {
     if (old < 0) continue;
     Layer l = app.layers[static_cast<size_t>(old)];
     const std::string name = tl_unescape(f[1]);
-    if (!name.empty()) {
-      l.name = name;
-      if (l.kind == 0) l.text = name;
-    }
+    if (!name.empty()) l.name = name;
     const int s_ms = std::clamp(tl_atoi(f[2]), 0, total_ms - 50);
     const int e_ms = std::clamp(tl_atoi(f[3]), s_ms + 50, total_ms);
     const float ns = static_cast<float>(s_ms) / 1000.f;
     const float nd = static_cast<float>(e_ms - s_ms) / 1000.f;
     if (std::fabs(ns - l.start) > 1e-4f || std::fabs(nd - l.duration) > 1e-4f) {
-      // Keyframes stay on the clip when it moves or is trimmed.
-      const float delta = ns - l.start;
+      const float old_end = l.start + l.duration;
+      const float new_end = ns + nd;
+      // A move shifts both ends by the same amount, so the keys travel with the
+      // clip. A trim keeps the keys where they are on the timeline and only
+      // clamps the ones that fall outside the new clip.
+      const float move = ns - l.start;
+      const bool moved = std::fabs((new_end - old_end) - move) < 1e-4f;
       for (auto& track : l.keys)
-        for (Keyframe& k : track) k.time = std::clamp(k.time + delta, ns, ns + nd);
+        for (Keyframe& k : track) {
+          if (moved) k.time += move;
+          k.time = std::clamp(k.time, ns, new_end);
+        }
       l.start = ns;
       l.duration = nd;
     }
@@ -1392,7 +1397,7 @@ void bridge_timeline_edit(App& app, const std::string& payload) {
     for (size_t i = 0; i < next.size(); ++i) {
       const Layer& a = app.layers[i];
       const Layer& b = next[i];
-      if (a.uid != b.uid || a.name != b.name || a.text != b.text ||
+      if (a.uid != b.uid || a.name != b.name ||
           std::fabs(a.start - b.start) > 1e-4f ||
           std::fabs(a.duration - b.duration) > 1e-4f) {
         changed = true;
