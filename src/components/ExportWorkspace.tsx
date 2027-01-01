@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import type { MotionProject, RenderJob } from '../engine/types';
+import { createUniqueId } from '../engine/uniqueId';
 import {
   exportCaptionsToSrt,
   exportProjectToEdl,
@@ -111,7 +112,7 @@ export const ExportWorkspace: React.FC<ExportWorkspaceProps> = ({
             ? 'png'
             : 'mp4';
     onQueueRender({
-      id: `job_${Date.now().toString(36)}`,
+      id: createUniqueId('job'),
       projectId: project.id,
       projectName: project.name,
       preset,
