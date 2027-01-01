@@ -43,6 +43,12 @@ ctest --test-dir build --output-on-failure
 - Effects: chroma key + spill, unsharp, poster-edge, light leak, grain, and more (CPU path).
 - Device export: MediaCodec MP4 via bridge + FileProvider share sheet.
 
+### 3D model import
+- The React 3D workspace imports GLB, self-contained glTF, OBJ, STL, and FBX models.
+- Model binaries are stored as IndexedDB Blobs and referenced from 3D layers; they are not copied into the JSON project collection.
+- The importer enforces a 1026 MiB per-file limit. Actual preview memory use depends on model complexity and the device GPU/RAM.
+- Blender `.blend` source projects must be exported from Blender as GLB before importing. glTF files with external sidecar buffers or textures should also be exported as a self-contained GLB.
+
 ## Contributing / multi-agent
 
 Several agents work in parallel. Read **[AGENT_COORD.md](AGENT_COORD.md)** before large UI edits.
