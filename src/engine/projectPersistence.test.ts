@@ -48,7 +48,7 @@ test('fails closed when a legacy marker remains but its payload is empty and Ind
   const legacy = legacyStorage<{ id: string }>([], false, 'legacy');
   await assert.rejects(
     () => loadProjectCollection(db, legacy.legacy),
-    /IndexedDB unavailable/,
+    /saved project database is temporarily unavailable/i,
   );
 });
 
