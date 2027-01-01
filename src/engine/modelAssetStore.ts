@@ -34,7 +34,7 @@ export function validateModelAssetFile(
     if (file.name.toLowerCase().endsWith('.blend')) {
       return {
         ok: false,
-        message: 'Blender project files (.blend) need Blender to convert them. In Blender, use File → Export → glTF 2.0 (.glb), then import that GLB here.',
+        message: 'Blender .blend projects cannot be opened directly in the mobile editor. In Blender, export glTF 2.0 (.glb) using File → Export → glTF 2.0, then import the resulting GLB here.',
       };
     }
     return {
