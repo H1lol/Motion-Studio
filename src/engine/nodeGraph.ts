@@ -1,4 +1,5 @@
 import type { GraphEdge, GraphNode, GraphNodeCategory } from './types';
+import { createUniqueId } from './uniqueId';
 
 /** Operator metadata for the compositor graph (Nuke / Houdini style). */
 export interface GraphOperatorDef {
@@ -114,7 +115,7 @@ export const GRAPH_OPERATORS: GraphOperatorDef[] = [
 ];
 
 function uid(prefix: string): string {
-  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+  return createUniqueId(prefix);
 }
 
 export function createOperatorNode(
