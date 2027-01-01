@@ -1,5 +1,6 @@
 import type { CaptionCue, MotionProject, TimelineMarker } from './types';
 import { evaluateLayerTransform } from './interpolator';
+import { createUniqueId } from './uniqueId';
 
 function parseTimestampToSeconds(ts: string): number {
   const clean = ts.trim().replace(',', '.');
@@ -40,7 +41,7 @@ export function parseSubtitles(text: string): CaptionCue[] {
     const captionText = lines.slice(arrowLineIdx + 1).join(' ').trim();
     if (captionText && endTime > startTime) {
       cues.push({
-        id: `cap_${idx + 1}_${Math.round(startTime * 100)}`,
+        id: createUniqueId('caption_import'),
         startTime,
         endTime,
         text: captionText,
