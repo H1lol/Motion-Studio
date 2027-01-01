@@ -1939,20 +1939,24 @@ export const EditorShell: React.FC<EditorShellProps> = ({
                     });
                   }}
                   onImportMedia={handleImportMedia}
-                  onAddMediaToTimeline={(asset) => {
-                    const layerType: LayerType =
-                      asset.kind === 'audio' ? 'audio' : asset.kind === 'video' ? 'video' : 'image';
-                    const layer = createNewLayer(
-                      layerType,
-                      project.duration,
-                      project.layers.length + 1,
-                      asset,
-                    );
+                  onAddMediaToTimeline={(assets) => {
+                    if (assets.length === 0) return;
+                    const newLayers = assets.map((asset, index) => {
+                      const layerType: LayerType =
+                        asset.kind === 'audio' ? 'audio' : asset.kind === 'video' ? 'video' : 'image';
+                      return createNewLayer(
+                        layerType,
+                        project.duration,
+                        project.layers.length + assets.length - index,
+                        asset,
+                      );
+                    });
                     onChangeProject({
                       ...project,
-                      layers: [layer, ...project.layers],
+                      updatedAt: 'Just now',
+                      layers: [...newLayers, ...project.layers],
                     });
-                    setSelectedLayerId(layer.id);
+                    setSelectedLayerId(newLayers[0]?.id ?? null);
                   }}
                 />
               </div>
